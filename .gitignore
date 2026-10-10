@@ -1,0 +1,21 @@
+node_modules/
+target/
+_out/
+gen/
+.env
+
+.cdsrc-private.json
+default-*.json
+*.sqlite
+default-env.json
+
+# MTA
+mta_archives/
+*_mta_build_tmp
+*.mtar
+
+# Other
+.DS_Store
+
+# @cap-js/cds-typer
+@cds-models
