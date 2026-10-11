@@ -19,3 +19,12 @@ mta_archives/
 
 # @cap-js/cds-typer
 @cds-models
+node_modules/
+gen/
+*.sqlite
+*.db
+.env
+default-env.json
+*.postman_collection.json
+app/documents/webapp/webviewer/
+.DS_Store

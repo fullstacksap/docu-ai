@@ -19,7 +19,8 @@ entity Documents : cuid, managed {
   fileHash      : String(64);
   content       : LargeBinary
                   @Core.MediaType                  : mimeType
-                  @Core.ContentDisposition.Filename: fileName;
+                  @Core.ContentDisposition.Filename: fileName
+                  @Core.ContentDisposition.Type    : 'inline';   // show in the browser/viewer instead of downloading
   status        : DocStatus default #Uploaded;
   errorText     : String(500);
   source        : String(20) default 'Manual';   // Manual | Inbox
