@@ -126,6 +126,7 @@ sap.ui.define([], function () {
   }
 
   async function tick () {
+    if (!state.logged) { state.logged = true; console.log('[docx] preview watcher running') }
     if (state.busy) return
     state.busy = true
     try {
@@ -134,9 +135,9 @@ sap.ui.define([], function () {
       if (!host || !key) return
       const base = `${state.serviceUrl}Documents(ID=${key.ID},IsActiveEntity=${key.active})`
       const stamp = key.ID + '|' + key.active
-      if (state.stamp !== stamp) {
-        state.stamp = stamp
-        state.status = null
+      if (host.dataset.drawn !== stamp) { // new key, or Fiori re-created the empty div
+        host.dataset.drawn = stamp
+        if (state.stamp !== stamp) { state.stamp = stamp; state.status = null }
         await draw(host, base)
       }
       if (key.active) await watchStatus(base)
