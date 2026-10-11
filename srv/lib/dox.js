@@ -92,6 +92,19 @@ async function extract (buffer, meta) {
   throw new Error(`DOX job ${created.id} timed out`)
 }
 
+// Readable names for the invoice fields (the sample data only has technical names like "senderName").
+const LABELS = {
+  documentNumber: 'Invoice Number', documentDate: 'Invoice Date', dueDate: 'Due Date',
+  grossAmount: 'Gross Amount', netAmount: 'Net Amount', taxAmount: 'Tax Amount', taxRate: 'Tax Rate', taxName: 'Tax Name',
+  currencyCode: 'Currency', paymentTerms: 'Payment Terms', purchaseOrderNumber: 'Purchase Order',
+  senderName: 'Supplier Name', senderAddress: 'Supplier Address', senderStreet: 'Supplier Street',
+  senderCity: 'Supplier City', senderPostalCode: 'Supplier Postal Code', senderExtraAddressPart: 'Supplier Address (extra)',
+  materialNumber: 'Material Number', unitOfMeasure: 'Unit of Measure'
+}
+// anything not in the list: "unitPrice" -> "Unit Price"
+const humanize = name => LABELS[name] || String(name).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase())
+const labelOf = f => (f.label && f.label !== f.name ? f.label : humanize(f.name))
+
 const asText = v => (v === null || v === undefined ? null : String(v))
 
 /** Flatten a DOX job into rows for docx.ExtractedFields. */
@@ -101,7 +114,7 @@ function toFieldRows (job) {
     lineNo,
     category: f.category,
     name: f.name,
-    label: f.label || f.name,
+    label: labelOf(f),
     type: f.type,
     extractedValue: asText(f.value),
     value: asText(f.value),
