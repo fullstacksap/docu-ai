@@ -46,3 +46,15 @@ To get field highlights: download the Apryse WebViewer package, copy its `lib` f
 
 - `.env` and `*.postman_collection.json` are git-ignored. Never commit credentials.
 - Use SAP sample documents only, never real client files.
+
+## Review screen (freestyle)
+
+`app/review/` is a plain HTML + JavaScript page (no framework, no build step) that talks to the same CAP service.
+Open http://localhost:4004/review/index.html
+
+- left: the PDF (PDF.js from a CDN) with a coloured box around every extracted value
+- right: the fields, editable, with the confidence filter (0-51 / 51-80 / 80-100) which also hides boxes on the PDF
+- click a field to highlight its box, click a box to jump to its field
+- Save changes (draft edit + activate), Extract again, Submit to SAP (mock)
+
+The Fiori Elements app in `app/documents/` is still there as an admin view.
