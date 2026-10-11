@@ -65,7 +65,8 @@ async function extract (buffer, meta) {
   if (mode() === 'mock') {
     await sleep(1500) // pretend the robot is thinking
     const sample = JSON.parse(fs.readFileSync(path.join(__dirname, '../../test-data/sample-dox-job.json'), 'utf8'))
-    return { ...sample, fileName: meta.fileName }
+    // every file gets the same SAP sample invoice data; the job id says so on screen (Extraction details)
+    return { ...sample, id: 'MOCK - sample data, no DOX call', fileName: meta.fileName }
   }
 
   // 1. upload (multipart: file + options). Verify the exact options in your Swagger page.
