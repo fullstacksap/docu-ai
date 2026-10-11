@@ -1,0 +1,449 @@
+{
+  "status": "DONE",
+  "id": "a3a03e7a-9fc0-4338-b1f4-0db032e58f87",
+  "fileName": "Sample_Vendor_Invoice_TEST1.pdf",
+  "documentType": "invoice",
+  "created": "2026-10-09T07:44:42.656463+00:00",
+  "finished": "2026-10-09T07:44:47.693685+00:00",
+  "clientId": "default",
+  "languageCodes": [
+    "en"
+  ],
+  "pageCount": 1,
+  "schemaId": "cf8cc8a9-1eee-42d9-9a3e-507a61baac23",
+  "schemaVersion": "1",
+  "schemaName": "SAP_invoice_schema",
+  "width": 1985,
+  "height": 2807,
+  "country": "MY",
+  "bocrVersion": "2.50.0",
+  "doxVersion": "2.24.0-3447059",
+  "fileType": "pdf",
+  "dataForRetrainingStatus": "notUsedForTraining",
+  "extraction": {
+    "headerFields": [
+      {
+        "name": "senderCity",
+        "category": "sender",
+        "value": "Lahad Datu",
+        "rawValue": "Lahad Datu",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.84,
+        "coordinates": {
+          "x": 0.29521411657333374,
+          "y": 0.07516922056674957,
+          "w": 0.07556673884391785,
+          "h": 0.013537585735321045
+        },
+        "model": "ai",
+        "label": "senderCity",
+        "description": "senderCity"
+      },
+      {
+        "name": "senderExtraAddressPart",
+        "category": "sender",
+        "value": "Lot 7,",
+        "rawValue": "Lot 7,",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.63,
+        "coordinates": {
+          "x": 0.08513853698968887,
+          "y": 0.07196295261383057,
+          "w": 0.03677581995725632,
+          "h": 0.013181328773498535
+        },
+        "model": "ai",
+        "group": 1,
+        "label": "senderExtraAddressPart",
+        "description": "senderExtraAddressPart"
+      },
+      {
+        "name": "senderStreet",
+        "category": "sender",
+        "value": "Jalan Corner Kiri,",
+        "rawValue": "Jalan Corner Kiri,",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.77,
+        "coordinates": {
+          "x": 0.1264483630657196,
+          "y": 0.07267545163631439,
+          "w": 0.11586901545524597,
+          "h": 0.014250092208385468
+        },
+        "model": "ai",
+        "label": "senderStreet",
+        "description": "senderStreet"
+      },
+      {
+        "name": "senderPostalCode",
+        "category": "sender",
+        "value": "89000",
+        "rawValue": "89000",
+        "type": "string",
+        "page": 1,
+        "confidence": 1,
+        "coordinates": {
+          "x": 0.2488664984703064,
+          "y": 0.07445671409368515,
+          "w": 0.040302276611328125,
+          "h": 0.013181336224079132
+        },
+        "model": "ai",
+        "label": "senderPostalCode",
+        "description": "senderPostalCode"
+      },
+      {
+        "name": "paymentTerms",
+        "category": "payment",
+        "value": "60 Days net",
+        "rawValue": "60 Days net",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.9097424149513245,
+        "coordinates": {
+          "x": 0.8292191435768262,
+          "y": 0.24011400071250447,
+          "w": 0.0826196473551637,
+          "h": 0.01104381902386889
+        },
+        "model": "ai",
+        "label": "paymentTerms",
+        "description": "paymentTerms"
+      },
+      {
+        "name": "taxName",
+        "category": "amounts",
+        "value": "Input Tax",
+        "rawValue": "Input Tax",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.5854081809520721,
+        "coordinates": {
+          "x": 0.6856423173803526,
+          "y": 0.41895261845386533,
+          "w": 0.062468513853904284,
+          "h": 0.011400071250445343
+        },
+        "model": "ai",
+        "group": 1,
+        "label": "taxName",
+        "description": "taxName"
+      },
+      {
+        "name": "taxRate",
+        "category": "amounts",
+        "value": 0,
+        "rawValue": "0%)",
+        "type": "number",
+        "page": 1,
+        "confidence": 0.8614888191223145,
+        "coordinates": {
+          "x": 0.7531486146095718,
+          "y": 0.4185963662272889,
+          "w": 0.023677581863979835,
+          "h": 0.011400071250445343
+        },
+        "model": "ai",
+        "group": 1,
+        "label": "taxRate",
+        "description": "taxRate"
+      },
+      {
+        "name": "purchaseOrderNumber",
+        "category": "details",
+        "value": "4100000189",
+        "rawValue": "4100000189",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.8947924971580505,
+        "coordinates": {
+          "x": 0.8292191435768262,
+          "y": 0.2215888849305308,
+          "w": 0.0826196473551637,
+          "h": 0.009618810117563242
+        },
+        "model": "ai",
+        "label": "purchaseOrderNumber",
+        "description": "purchaseOrderNumber"
+      },
+      {
+        "name": "taxAmount",
+        "category": "amounts",
+        "value": 0,
+        "rawValue": "0.00",
+        "type": "number",
+        "page": 1,
+        "confidence": 0.8921477198600769,
+        "coordinates": {
+          "x": 0.8841309823677582,
+          "y": 0.4182401140007125,
+          "w": 0.02670025188916869,
+          "h": 0.011400071250445343
+        },
+        "model": "ai",
+        "group": 1,
+        "label": "taxAmount",
+        "description": "taxAmount"
+      },
+      {
+        "name": "grossAmount",
+        "category": "amounts",
+        "value": 300,
+        "rawValue": "300.00",
+        "type": "number",
+        "page": 1,
+        "confidence": 0.9076708555221558,
+        "coordinates": {
+          "x": 0.8564231738035264,
+          "y": 0.4531528322052013,
+          "w": 0.055415617128463546,
+          "h": 0.014606341289633062
+        },
+        "model": "ai",
+        "label": "grossAmount",
+        "description": "grossAmount"
+      },
+      {
+        "name": "dueDate",
+        "category": "payment",
+        "value": "2025-09-07",
+        "rawValue": "07.09.2025",
+        "type": "date",
+        "page": 1,
+        "confidence": 0.9095739126205444,
+        "coordinates": {
+          "x": 0.8377833753148615,
+          "y": 0.2593516209476309,
+          "w": 0.07455919395465993,
+          "h": 0.008193801211257568
+        },
+        "model": "ai",
+        "label": "dueDate",
+        "description": "dueDate"
+      },
+      {
+        "name": "documentNumber",
+        "category": "document",
+        "value": "TEST1",
+        "rawValue": "TEST1",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.9125530123710632,
+        "coordinates": {
+          "x": 0.8664987405541562,
+          "y": 0.16636978981118633,
+          "w": 0.04332493702770779,
+          "h": 0.008906305664410391
+        },
+        "model": "ai",
+        "label": "documentNumber",
+        "description": "documentNumber"
+      },
+      {
+        "name": "senderAddress",
+        "category": "sender",
+        "value": "Lot 7, Jalan Corner Kiri, 89000 Lahad Datu",
+        "rawValue": "Lot 7, Jalan Corner Kiri, 89000 Lahad Datu",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.8597888126969337,
+        "coordinates": {
+          "x": 0.08513853904282116,
+          "y": 0.07196294976843605,
+          "w": 0.2856423173803527,
+          "h": 0.01674385464909156
+        },
+        "model": "ai",
+        "label": "senderAddress",
+        "description": "senderAddress"
+      },
+      {
+        "name": "netAmount",
+        "category": "amounts",
+        "value": 300,
+        "rawValue": "300.00",
+        "type": "number",
+        "page": 1,
+        "confidence": 0.907724916934967,
+        "coordinates": {
+          "x": 0.8670025188916877,
+          "y": 0.3982899893124332,
+          "w": 0.044332493702770814,
+          "h": 0.008906305664410419
+        },
+        "model": "ai",
+        "label": "netAmount",
+        "description": "netAmount"
+      },
+      {
+        "name": "currencyCode",
+        "category": "amounts",
+        "value": "MYR",
+        "rawValue": "MYR",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.824775218963623,
+        "coordinates": {
+          "x": 0.8806045340050378,
+          "y": 0.2764517278232989,
+          "w": 0.031234256926952142,
+          "h": 0.010687566797292491
+        },
+        "model": "ai",
+        "label": "currencyCode",
+        "description": "currencyCode"
+      },
+      {
+        "name": "documentDate",
+        "category": "document",
+        "value": "2025-07-09",
+        "rawValue": "09.07.2025",
+        "type": "date",
+        "page": 1,
+        "confidence": 0.9155409336090088,
+        "coordinates": {
+          "x": 0.8377833753148615,
+          "y": 0.18525115781973636,
+          "w": 0.07355163727959702,
+          "h": 0.008193801211257595
+        },
+        "model": "ai",
+        "label": "documentDate",
+        "description": "documentDate"
+      },
+      {
+        "name": "senderName",
+        "category": "sender",
+        "value": "TS SUPPLY ENTERPRISE",
+        "rawValue": "TS SUPPLY ENTERPRISE",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.7153496940930685,
+        "coordinates": {
+          "x": 0.08513853904282116,
+          "y": 0.03740648379052369,
+          "w": 0.40906801007556676,
+          "h": 0.02992518703241895
+        },
+        "model": "ai",
+        "label": "senderName",
+        "description": "senderName"
+      }
+    ],
+    "lineItems": [
+      [
+        {
+          "name": "quantity",
+          "category": "details",
+          "value": 100,
+          "rawValue": "100",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.90461665391922,
+          "coordinates": {
+            "x": 0.5753148614609572,
+            "y": 0.3469896686854293,
+            "w": 0.02267002518891681,
+            "h": 0.011756323477021713
+          },
+          "model": "ai",
+          "label": "quantity",
+          "description": "quantity"
+        },
+        {
+          "name": "unitPrice",
+          "category": "details",
+          "value": 3,
+          "rawValue": "3.00",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.9048740863800049,
+          "coordinates": {
+            "x": 0.7269521410579345,
+            "y": 0.3469896686854293,
+            "w": 0.028211586901763286,
+            "h": 0.011756323477021713
+          },
+          "model": "ai",
+          "label": "unitPrice",
+          "description": "unitPrice"
+        },
+        {
+          "name": "netAmount",
+          "category": "amounts",
+          "value": 300,
+          "rawValue": "300.00",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.9022159576416016,
+          "coordinates": {
+            "x": 0.8523929471032745,
+            "y": 0.3469896686854293,
+            "w": 0.041813602015113416,
+            "h": 0.012112575703598139
+          },
+          "model": "ai",
+          "label": "netAmount",
+          "description": "netAmount"
+        },
+        {
+          "name": "description",
+          "category": "details",
+          "value": "Fried Rice",
+          "rawValue": "Fried Rice",
+          "type": "string",
+          "page": 1,
+          "confidence": 0.900172084569931,
+          "coordinates": {
+            "x": 0.3002518891687657,
+            "y": 0.3469896686854293,
+            "w": 0.06700251889168768,
+            "h": 0.011756323477021713
+          },
+          "model": "ai",
+          "label": "description",
+          "description": "description"
+        },
+        {
+          "name": "materialNumber",
+          "category": "details",
+          "value": "100000003",
+          "rawValue": "100000003",
+          "type": "string",
+          "page": 1,
+          "confidence": 0.8832584023475647,
+          "coordinates": {
+            "x": 0.15717884130982368,
+            "y": 0.3469896686854293,
+            "w": 0.07355163727959699,
+            "h": 0.011756323477021713
+          },
+          "model": "ai",
+          "label": "materialNumber",
+          "description": "materialNumber"
+        },
+        {
+          "name": "unitOfMeasure",
+          "category": "details",
+          "value": "EA",
+          "rawValue": "EA",
+          "type": "string",
+          "page": 1,
+          "confidence": 0.8991344571113586,
+          "coordinates": {
+            "x": 0.6332493702770781,
+            "y": 0.3469896686854293,
+            "w": 0.01813602015113358,
+            "h": 0.011756323477021713
+          },
+          "model": "ai",
+          "label": "unitOfMeasure",
+          "description": "unitOfMeasure"
+        }
+      ]
+    ]
+  }
+}
