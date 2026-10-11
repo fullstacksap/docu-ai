@@ -1,12 +1,29 @@
 sap.ui.define([], function () {
   'use strict'
 
-  // Where the Apryse WebViewer files live (see README, step "WebViewer").
-  // If they are missing, the section falls back to the browser's built-in PDF viewer (no highlights).
+  /**
+   * Document preview section.
+   *
+   * It does not depend on UI5 data binding. It reads the document key from the URL hash
+   * (#/Documents(ID=...,IsActiveEntity=true)), so it also works for drafts and after "Create".
+   * A timer does two jobs:
+   *   1. draws the PDF whenever the shown document changes
+   *   2. while a saved document is still Uploaded/Extracting, watches its status and reloads the page
+   *      once extraction has finished, so the fields table and status appear without pressing F5
+   */
+
   const absolute = p => new URL(sap.ui.require.toUrl(p), document.baseURI).href
   const LIB_PATH = () => absolute('docx/documents/webviewer/lib')
+  const COLORS = { 1: [226, 75, 74], 2: [239, 159, 39], 3: [59, 160, 80] } // red / amber / green
+  const TICK_MS = 1500
+  const PENDING = ['Uploaded', 'Extracting']
 
-  const COLORS = { 1: [226, 75, 74], 2: [239, 159, 39], 3: [59, 160, 80] } // criticality -> red / amber / green
+  const state = { timer: null, busy: false, stamp: null, status: null, serviceUrl: '/odata/v4/documents/' }
+
+  const parseHash = () => {
+    const m = /Documents\(ID=([0-9a-fA-F-]{36}),IsActiveEntity=(true|false)\)/.exec(decodeURIComponent(location.hash))
+    return m ? { ID: m[1], active: m[2] === 'true' } : null
+  }
 
   let loading
   function loadWebViewer () {
@@ -74,37 +91,70 @@ sap.ui.define([], function () {
     host.innerHTML = ''
     const frame = document.createElement('iframe')
     frame.src = pdfUrl
+    frame.title = 'Document preview'
     frame.style.cssText = 'width:100%;height:100%;border:0'
     host.appendChild(frame)
   }
 
-  return {
-    async onRendered (event) {
-      const control = event.getSource()
-      const host = control.getDomRef()
-      const ctx = control.getBindingContext()
-      if (!host || !ctx) return
+  async function draw (host, base) {
+    try {
+      const head = await (await fetch(base + '?$select=mimeType')).json()
+      if (!head.mimeType) return message(host, 'Upload a PDF to see the preview.')
 
-      const ID = ctx.getProperty('ID')
-      const active = ctx.getProperty('IsActiveEntity')
-      const stamp = `${ID}|${active}|${ctx.getProperty('status') || ''}`
-      if (host.dataset.stamp === stamp) return // already drawn for this document and status
-      host.dataset.stamp = stamp
-
-      const base = `${ctx.getModel().getServiceUrl()}Documents(ID=${ID},IsActiveEntity=${active})`
+      const pdfUrl = base + '/content'
+      let fields = []
       try {
-        const head = await (await fetch(base + '?$select=mimeType')).json()
-        if (!head.mimeType) return message(host, 'Upload a PDF to see the preview.')
-
-        const pdfUrl = base + '/content'
         const res = await fetch(base + '/fields?$select=label,name,x,y,w,h,page,confidenceCriticality&$top=500')
-        const fields = res.ok ? (await res.json()).value : []
+        if (res.ok) fields = (await res.json()).value || []
+      } catch (e) { /* no fields yet, the PDF is still shown */ }
 
-        if (await loadWebViewer()) await showWebViewer(host, pdfUrl, fields)
-        else showFallback(host, pdfUrl)
-      } catch (e) {
-        message(host, 'Could not load the preview: ' + e.message)
+      if (await loadWebViewer()) await showWebViewer(host, pdfUrl, fields)
+      else showFallback(host, pdfUrl)
+    } catch (e) {
+      message(host, 'Could not load the preview: ' + e.message)
+    }
+  }
+
+  // reload once when a saved document leaves Uploaded/Extracting
+  async function watchStatus (base) {
+    const res = await fetch(base + '?$select=status')
+    if (!res.ok) return
+    const { status } = await res.json()
+    const before = state.status
+    state.status = status
+    if (before && PENDING.includes(before) && !PENDING.includes(status)) location.reload()
+  }
+
+  async function tick () {
+    if (state.busy) return
+    state.busy = true
+    try {
+      const host = document.querySelector('.docxViewerHost')
+      const key = parseHash()
+      if (!host || !key) return
+      const base = `${state.serviceUrl}Documents(ID=${key.ID},IsActiveEntity=${key.active})`
+      const stamp = key.ID + '|' + key.active
+      if (state.stamp !== stamp) {
+        state.stamp = stamp
+        state.status = null
+        await draw(host, base)
       }
+      if (key.active) await watchStatus(base)
+    } catch (e) {
+      // network hiccup: try again on the next tick
+    } finally {
+      state.busy = false
+    }
+  }
+
+  return {
+    onRendered (event) {
+      try {
+        const url = event?.getSource?.()?.getModel?.()?.getServiceUrl?.()
+        if (url) state.serviceUrl = url
+      } catch (e) { /* keep the default */ }
+      if (!state.timer) state.timer = setInterval(tick, TICK_MS)
+      tick()
     }
   }
 })
