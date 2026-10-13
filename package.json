@@ -7,27 +7,37 @@
     "start": "cds-serve",
     "watch": "cds watch",
     "test": "node test/smoke.js",
-    "check:dox": "node test/dox-check.js"
+    "check:dox": "node test/dox-check.js",
+    "sample:large": "node test/make-large-sample.js"
   },
   "dependencies": {
-    "@cap-js/sqlite": "^3.1.1",
     "@sap/cds": "^10.1.1",
     "@sap/cds-fiori": "^2.3.0",
-    "express": "^4.21.0"
+    "express": "^4.21.0",
+    "@cap-js/hana": "^3",
+    "@sap/xssec": "^4"
   },
   "devDependencies": {
-    "@sap/cds-dk": "^10.1.0"
+    "@sap/cds-dk": "^10.1.0",
+    "@cap-js/sqlite": "^3.1.1"
   },
   "cds": {
     "server": {
       "max_body_size": "20mb"
     },
     "requires": {
-      "db": {
-        "kind": "sqlite",
-        "credentials": {
-          "url": ":memory:"
-        }
+      "[development]": {
+        "db": {
+          "kind": "sqlite",
+          "credentials": {
+            "url": ":memory:"
+          }
+        },
+        "auth": "dummy"
+      },
+      "[production]": {
+        "db": "hana",
+        "auth": "xsuaa"
       }
     }
   }
