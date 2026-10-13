@@ -20,7 +20,6 @@
       <tnt:SideNavigation
         id="sideNav"
         expanded="{shell>/expanded}"
-        selectedKey="{shell>/key}"
         itemSelect=".onNavSelect"
         class="docaiNav">
         <tnt:NavigationList>

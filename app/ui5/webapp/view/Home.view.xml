@@ -6,44 +6,59 @@
 
   <Page id="page" showHeader="false" class="docaiPage">
     <content>
+      <VBox renderType="Bare" class="docaiHomeWrap">
 
-      <!-- Counts -->
-      <HBox wrap="Wrap" class="docaiTiles">
-        <GenericTile header="Extracted" subheader="Nothing to review yet" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">
-          <customData><core:CustomData key="status" value="extracted"/></customData>
-          <TileContent><NumericContent value="{home>/counts/extracted}" withMargin="false"/></TileContent>
-        </GenericTile>
-        <GenericTile header="Needs review" subheader="Flagged fields open" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">
-          <customData><core:CustomData key="status" value="review"/></customData>
-          <TileContent><NumericContent value="{home>/counts/review}" valueColor="Critical" withMargin="false"/></TileContent>
-        </GenericTile>
-        <GenericTile header="Ready" subheader="All fields resolved" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">
-          <customData><core:CustomData key="status" value="ready"/></customData>
-          <TileContent><NumericContent value="{home>/counts/ready}" valueColor="Good" withMargin="false"/></TileContent>
-        </GenericTile>
-        <GenericTile header="Submitted" subheader="Sent to Grow / RISE" press=".onTile" class="docaiTile sapUiSmallMarginTop">
-          <customData><core:CustomData key="status" value="submitted"/></customData>
-          <TileContent><NumericContent value="{home>/counts/submitted}" withMargin="false"/></TileContent>
-        </GenericTile>
-      </HBox>
+        <!-- search + Extract -->
+        <HBox alignItems="Center" renderType="Bare" class="docaiHomeTop">
+          <SearchField
+            id="search"
+            width="100%"
+            placeholder="Search documents and folders"
+            search=".onSearch"
+            class="docaiHomeSearch"/>
+          <Button
+            text="Extract"
+            icon="sap-icon://upload"
+            type="Emphasized"
+            press=".onExtract"
+            class="sapUiSmallMarginBegin"/>
+        </HBox>
 
-      <!-- Recent -->
-      <List
-        id="recentList"
-        class="docaiRecent sapUiSmallMarginTop"
-        headerText="Recent documents"
-        noDataText="Nothing uploaded yet"
-        items="{home>/recent}">
-        <StandardListItem
-          title="{home>fileName}"
-          description="{home>folder}"
-          info="{home>stage}"
-          infoState="{home>state}"
-          icon="sap-icon://pdf-attachment"
-          type="Navigation"
-          press=".onOpenDoc"/>
-      </List>
+        <!-- stage bar: Extracted > Needs review > Ready > Submitted -->
+        <HBox
+          renderType="Bare"
+          class="docaiStages"
+          items="{path: 'home>/stages', templateShareable: false}">
+          <VBox renderType="Bare" class="docaiStage">
+            <customData>
+              <core:CustomData key="stage" value="{home>key}" writeToDom="true"/>
+            </customData>
+            <Title text="{home>count}" level="H2" class="docaiStageCount"/>
+            <Link text="{home>text}" press=".onStage" class="docaiStageLabel">
+              <customData>
+                <core:CustomData key="stage" value="{home>key}"/>
+              </customData>
+            </Link>
+          </VBox>
+        </HBox>
 
+        <!-- latest documents -->
+        <core:Fragment fragmentName="doccap.ui5.view.DocTable" type="XML"/>
+
+        <HBox justifyContent="Center" alignItems="Center" renderType="Bare" class="docaiMoreRow">
+          <Button
+            text="Show more"
+            icon="sap-icon://slim-arrow-down"
+            type="Transparent"
+            visible="{home>/canShowMore}"
+            press=".onShowMore"/>
+          <Link
+            text="View all documents"
+            visible="{home>/showAll}"
+            press=".onViewAll"/>
+        </HBox>
+
+      </VBox>
     </content>
   </Page>
 </mvc:View>

@@ -1,0 +1,45 @@
+<core:FragmentDefinition
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core">
+
+  <!--
+    The document rows, shared by Home and Documents.
+    The view's controller provides .onOpen; the view provides a model named "docs":
+      { headerText, growing, rows: [ normalised documents from model/api.js ] }
+  -->
+  <Table
+    items="{path: 'docs>/rows', templateShareable: false}"
+    headerText="{docs>/headerText}"
+    growing="{docs>/growing}"
+    growingThreshold="25"
+    noDataText="No documents match"
+    class="docaiDocTable">
+    <columns>
+      <Column><Text text="Document"/></Column>
+      <Column minScreenWidth="Tablet" demandPopin="true"><Text text="Folder"/></Column>
+      <Column minScreenWidth="Tablet" demandPopin="true" width="7rem"><Text text="Date"/></Column>
+      <Column width="9rem"><Text text="Stage"/></Column>
+      <Column minScreenWidth="Desktop" demandPopin="true" width="10rem"><Text text="Fields resolved"/></Column>
+      <Column minScreenWidth="Tablet" demandPopin="true" hAlign="End" width="5.5rem"><Text text="Flagged"/></Column>
+    </columns>
+    <items>
+      <ColumnListItem type="Navigation" press=".onOpen">
+        <cells>
+          <ObjectIdentifier title="{docs>fileName}" text="{docs>sourceText}"/>
+          <Text text="{docs>folder}"/>
+          <Text text="{docs>uploadedLabel}"/>
+          <ObjectStatus text="{docs>stage}" state="{docs>state}" icon="{docs>icon}"/>
+          <ProgressIndicator
+            visible="{= ${docs>resolvedPct} !== null }"
+            percentValue="{= ${docs>resolvedPct} || 0 }"
+            displayValue="{= ${docs>resolvedPct} + '%' }"
+            state="{docs>barState}"
+            width="8rem"/>
+          <ObjectNumber
+            number="{= ${docs>flaggedCount} === null ? '–' : ${docs>flaggedCount} }"
+            state="{= ${docs>flaggedCount} > 0 ? 'Warning' : 'None' }"/>
+        </cells>
+      </ColumnListItem>
+    </items>
+  </Table>
+</core:FragmentDefinition>

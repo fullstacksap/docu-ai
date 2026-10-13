@@ -19,10 +19,10 @@ sap.ui.define([], function () {
   "use strict";
 
   const STAGES = [
-    { key: "extracted", text: "Extracted", state: "Information", icon: "sap-icon://document-text" },
-    { key: "review", text: "Needs review", state: "Warning", icon: "sap-icon://alert" },
-    { key: "ready", text: "Ready", state: "Success", icon: "sap-icon://accept" },
-    { key: "submitted", text: "Submitted", state: "None", icon: "sap-icon://paper-plane" }
+    { key: "extracted", text: "Extracted", state: "Information", bar: "None", icon: "sap-icon://document-text" },
+    { key: "review", text: "Needs review", state: "Warning", bar: "Warning", icon: "sap-icon://alert" },
+    { key: "ready", text: "Ready", state: "Success", bar: "Success", icon: "sap-icon://accept" },
+    { key: "submitted", text: "Submitted", state: "None", bar: "Success", icon: "sap-icon://paper-plane" }
   ];
 
   const BY_KEY = {};

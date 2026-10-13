@@ -1,50 +1,91 @@
 sap.ui.define([
-  "sap/ui/core/mvc/Controller",
+  "./BaseController",
   "sap/ui/model/json/JSONModel",
   "sap/m/MessageBox",
-  "../model/api"
-], function (Controller, JSONModel, MessageBox, api) {
+  "../model/api",
+  "../model/stage"
+], function (BaseController, JSONModel, MessageBox, api, stage) {
   "use strict";
 
-  return Controller.extend("doccap.ui5.controller.Home", {
+  const FIRST = 10;   // rows shown at first
+  const MORE = 25;    // rows after "Show more"; beyond that, go to Documents
+
+  return BaseController.extend("doccap.ui5.controller.Home", {
 
     onInit: function () {
+      this._all = [];
+      this._limit = FIRST;
+
+      this.getView().setModel(new JSONModel({ headerText: "", growing: false, rows: [] }), "docs");
       this.getView().setModel(new JSONModel({
-        counts: { extracted: 0, review: 0, ready: 0, submitted: 0 },
-        recent: []
+        stages: stage.STAGES.map((s) => ({ key: s.key, text: s.text, count: 0 })),
+        canShowMore: false,
+        showAll: false
       }), "home");
 
-      this._router = this.getOwnerComponent().getRouter();
-      this._router.getRoute("home").attachPatternMatched(this._load, this);
+      this.getRouter().getRoute("home").attachPatternMatched(this._onMatched, this);
+    },
+
+    _onMatched: function () {
+      this._limit = FIRST;
+      this.byId("search").setValue("");
+      return this._load();
+    },
+
+    onExtracted: function () {
+      return this._load();
     },
 
     _load: async function () {
-      const model = this.getView().getModel("home");
       try {
-        const docs = await api.listDocuments();
-        const count = (k) => docs.filter((d) => d.stageKey === k).length;
-        model.setProperty("/counts", {
-          extracted: count("extracted"),
-          review: count("review"),
-          ready: count("ready"),
-          submitted: count("submitted")
-        });
-        model.setProperty("/recent", docs.slice(0, 6));
+        this._all = (await api.listDocuments())
+          .sort((a, b) => String(b.uploadedAt).localeCompare(String(a.uploadedAt)));
       } catch (err) {
         MessageBox.error("Could not load documents: " + err.message);
+        this._all = [];
       }
+
+      const home = this.getView().getModel("home");
+      home.setProperty("/stages", stage.STAGES.map((s) => ({
+        key: s.key,
+        text: s.text,
+        count: this._all.filter((d) => d.stageKey === s.key).length
+      })));
+      this._render();
     },
 
-    // ----- navigation -----
+    _render: function () {
+      const total = this._all.length;
+      const rows = this._all.slice(0, this._limit);
+      const docs = this.getView().getModel("docs");
+      const home = this.getView().getModel("home");
 
-    onTile: function (e) {
-      const status = e.getSource().data("status");   // extracted | review | ready | submitted
-      this._router.navTo("documents", { "?query": { status: status } });
+      docs.setProperty("/rows", rows);
+      docs.setProperty("/headerText", total ? "Latest documents · " + rows.length + " of " + total : "Latest documents");
+
+      const canShowMore = this._limit < MORE && total > this._limit;
+      home.setProperty("/canShowMore", canShowMore);
+      home.setProperty("/showAll", !canShowMore && total > FIRST);
     },
 
-    onOpenDoc: function (e) {
-      const doc = e.getSource().getBindingContext("home").getObject();
-      this._router.navTo("review", { docId: doc.id });
+    // ----- actions -----
+
+    onSearch: function (e) {
+      const q = (e.getParameter("query") || "").trim();
+      this.getRouter().navTo("documents", { "?query": q ? { q: q } : {} });
+    },
+
+    onStage: function (e) {
+      this.getRouter().navTo("documents", { "?query": { stage: e.getSource().data("stage") } });
+    },
+
+    onShowMore: function () {
+      this._limit = MORE;
+      this._render();
+    },
+
+    onViewAll: function () {
+      this.getRouter().navTo("documents");
     }
   });
 });

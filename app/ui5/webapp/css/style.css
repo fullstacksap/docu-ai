@@ -33,9 +33,51 @@
   border: 1px solid var(--sapButton_BorderColor);
 }
 
-/* ---------- home tiles + recents ---------- */
-.docaiTiles { padding: 0 1rem; }
-.docaiRecent { margin: 1rem; width: auto; }
+/* ---------- home ---------- */
+.docaiHomeWrap { padding: 1rem 1.25rem 1.5rem; }
+.docaiHomeTop { width: 100%; }
+.docaiHomeTop .docaiHomeSearch { flex: 1 1 auto; }
+
+/* stage bar */
+.docaiStages {
+  margin: 1rem 0;
+  background: var(--sapTile_Background);
+  border: 1px solid var(--sapList_BorderColor);
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+.docaiStages > .docaiStage {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.75rem 1.25rem 0.85rem;
+  border-top: 4px solid var(--sapNeutralBorderColor, var(--sapList_BorderColor));
+}
+.docaiStage + .docaiStage { border-left: 1px solid var(--sapList_BorderColor); }
+.docaiStage[data-stage="extracted"] { border-top-color: var(--sapInformativeColor); }
+.docaiStage[data-stage="review"] { border-top-color: var(--sapCriticalColor); }
+.docaiStage[data-stage="ready"] { border-top-color: var(--sapPositiveColor); }
+.docaiStage[data-stage="submitted"] { border-top-color: var(--sapNeutralColor); }
+/* a small chevron between stages shows the order */
+.docaiStage + .docaiStage::before {
+  content: "\203A";
+  position: absolute;
+  left: -0.6rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.2rem;
+  height: 1.2rem;
+  line-height: 1.05rem;
+  text-align: center;
+  border-radius: 50%;
+  background: var(--sapList_Background);
+  border: 1px solid var(--sapList_BorderColor);
+  color: var(--sapContent_IconColor);
+}
+.docaiStageCount.sapMTitle { font-size: 1.75rem; line-height: 2.1rem; margin-bottom: 0.1rem; }
+
+.docaiDocTable.sapMList { border-radius: 0.5rem; overflow: hidden; }
+.docaiMoreRow { margin-top: 0.75rem; gap: 1rem; }
 
 /* ---------- review: layout ---------- */
 .docaiReviewPage > section { padding: 0; }

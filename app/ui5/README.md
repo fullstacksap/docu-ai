@@ -1,6 +1,6 @@
 # Document AI: UI5 freestyle UI
 
-Drop this folder into your CAP project as `app/ui5` (so `index.html` is at `app/ui5/webapp/index.html`).
+Put this folder in your CAP project as `app/ui5` (so `index.html` is at `app/ui5/webapp/index.html`).
 
 ## Run it
 
@@ -9,44 +9,75 @@ cd C:\Users\MuhammadAriffAzman\cap_app\doc-cap
 cds watch
 ```
 
-- Without your backend: http://localhost:4004/ui5/webapp/index.html?mock=1
-  Uses `webapp/mock/*.json` and a sample 2-page invoice. Every mock document opens that same invoice (3 fields are flagged, 2 of them deliberately wrong).
-- With your service: drop `?mock=1`.
+- No backend needed: http://localhost:4004/ui5/webapp/index.html?mock=1
+  (30 mock documents; every one opens the same 2-page sample invoice, adjusted so its flagged-field count matches the list.)
+- Against your service: drop `?mock=1`.
 
-UI5 itself loads from `https://ui5.sap.com/1.120/`; PDF.js 3.11 is vendored in `webapp/lib/pdfjs` (no CDN). This was **not** run in a browser while building it (the UI5 CDN was unreachable from my sandbox), so expect to fix a few small things on first load. Browser console first.
+UI5 loads from `https://ui5.sap.com/1.120/`. PDF.js 3.11 is vendored in `webapp/lib/pdfjs`.
 
-## What is in it
+**What was tested:** every screen was clicked through in headless Chromium against a local copy of OpenUI5 1.120 (nav on every route and deep link, collapse, Home 10 / Show more 25 / View all, stage links, search, folder filter, Extract dialog, review with keyboard N / Enter, stage change after review, reopen). Console shows no errors. **Not tested:** against your real OData service, and the colours against the real theme (my test copy had no theme CSS variables, so I injected Horizon's values for the screenshots).
 
-| Screen | File | Notes |
+Known harmless console noise: UI5 logs a few `selectedItem association` and `page stack is empty` warnings at startup (the side navigation has two lists, each gets the same selected key).
+
+## Screens
+
+| Screen | Where | Notes |
 |---|---|---|
-| Shell | `view/App.view.xml` | `sap.f.ShellBar` + search (suggests files and folders, Enter opens Inbox filtered), `sap.tnt.SideNavigation` (Home, Inbox, Folders, Submitted, Upload; Settings pinned at the bottom) |
-| Home | `view/Home.view.xml` | AI strip (prompt + chips), count tiles, recent documents |
-| Inbox / Submitted | `view/Inbox.view.xml` | One view, two router targets. Status filter, text filter, folder filter |
-| Folders | `view/Folders.view.xml` | Folder list with file counts and flagged counts |
-| Upload | `view/Upload.view.xml` | PDF + optional folder |
-| Review | `view/Review.view.xml` | PDF.js left (page strip with flagged-count badges, zoom, field highlight), right: progress, Needs-attention queue, grouped fields, line items. Footer: target (Grow/RISE) + Submit |
-| Settings | `view/Settings.view.xml` | Confidence threshold, auto-advance (saved in localStorage) |
+| Shell | `view/App.view.xml` | No header. Side navigation: Home, Documents, Ask AI, Settings (pinned at the bottom). Toggle collapses it; it starts collapsed under 1000px wide |
+| Home | `view/Home.view.xml` | Search box (Enter opens Documents filtered), Extract button, stage bar, latest 10 documents. "Show more" gives 25, then "View all documents" |
+| Documents | `view/Documents.view.xml` | Same rows as Home with filters: stage, folder, search. Query parameters: `#/documents?stage=review&folder=Catering&q=inv` |
+| Rows | `view/DocTable.fragment.xml` | One table shared by Home and Documents |
+| Extract | `view/ExtractDialog.fragment.xml`, `controller/ExtractDialog.js` | PDF + folder, opened from Home or Documents |
+| Review | `view/Review.view.xml` | Unchanged apart from stage names; N / P next / previous flagged field, Enter confirms |
+| Ask AI | `view/Ask.view.xml` | Prompt, chips, reply. Calls `model/chatbot.js`; says "not connected" until `CHATBOT_URL` is set |
+| Settings | `view/Settings.view.xml` | Confidence threshold, auto-advance |
 
-Review keys: **N / P** next / previous flagged field (when not typing), **Enter** confirm and move on, editing a value confirms it.
+Not built yet: the floating chat, Ask AI analytics charts, Submit to Grow/RISE destinations, email intake.
+
+## Stage logic (one rule, `model/stage.js`)
+
+First match wins:
+
+1. `submitted` is true: **Submitted**
+2. no fields (`fieldCount` = 0): **Extracted** (nothing to review yet)
+3. any flagged field still open (`flaggedCount` > 0): **Needs review**
+4. otherwise: **Ready**
+
+"Fields resolved %" = (fieldCount - flaggedCount) / fieldCount. A field counts as flagged while its confidence is under the threshold and nobody has confirmed it. This is deliberately "resolved", not "confirmed": most fields are confident and never get confirmed, so a "confirmed" percentage would show about 70% on a document that is ready to submit.
+
+### Stage logic in CAP
+
+The analytics service and the agent must use the same rule, so the counts should come from CAP, not be recomputed in the UI. A sketch (untested; entity and field names are guesses, adjust to your model):
+
+```cds
+entity DocumentStages as select from Documents as d {
+  key d.ID, d.fileName, d.folder, d.createdAt, d.submitted, d.source, d.sender, d.subject, d.intakeStatus,
+  (select count(*) from ExtractedFields f where f.document.ID = d.ID) as fieldCount : Integer,
+  (select count(*) from ExtractedFields f
+     where f.document.ID = d.ID and f.reviewed = false and f.confidence < 0.85) as flaggedCount : Integer
+};
+```
+
+Expose that (or add the same two counts to `Documents`) and `api.js` picks up `fieldCount`, `flaggedCount` and `submitted` automatically. Until then it falls back to a free-text `status` column, with the % unknown.
+
+## DOX result shape
+
+`mock/dox-job.json` is in the shape of a SAP Document Information Extraction job result, and `model/doxMap.js` maps it to the UI's fields. The future importer should run the same mapping on real job results. The shape (field names, `rawValue`, relative `coordinates`) is from my knowledge of the DOX API, so **check it against your Swagger UI before relying on it**; unknown field names fall back to a readable label under "Other".
 
 ## Where to plug in your backend
 
-Everything that touches OData is in `webapp/model/api.js`; the top `CONFIG` block holds the service path and entity names. These are **assumptions**, adjust to your `srv`:
+Everything that touches OData is `webapp/model/api.js`; the `CONFIG` block at the top holds the service path and entity names. These are assumptions, adjust to your `srv`:
 
 - Entities `Documents`, `ExtractedFields`, `LineItems`; FK `document_ID`
-- Document fields: `ID, fileName, folder, status, pages, attention, createdAt`; media at `Documents(<id>)/content`
-- Field fields: `ID, group, label, value, confidence, page, bbox, reviewed`. `bbox` is normalised 0..1 from the top-left as `{x,y,w,h}` (or `[x,y,w,h]`); no bbox just means no highlight
+- Document: `ID, fileName, folder, createdAt, pages, submitted, fieldCount, flaggedCount, source, sender, subject, intakeStatus`; PDF at `Documents(<id>)/content`
+- Field: `ID, group, label, value, confidence, page, bbox, reviewed`; `bbox` normalised 0..1 from the top-left as `{x,y,w,h}`
 - Save: `PATCH ExtractedFields(<id>)` with `{ value, reviewed }`
 - Submit: bound action `ReviewService.submit` on `Documents` with `{ target: "Grow" | "RISE" }`
 - Upload: `POST Documents`, then `PUT Documents(<id>)/content`
 
-If your DOX result stores boxes in page points rather than 0..1, convert in `normField`.
-
-CSRF: `api.js` fetches a token from the service root. If the approuter route has `csrfProtection: false`, that is harmless.
-
 ## Later
 
-- **Chatbot:** set `CHATBOT_URL` in `model/chatbot.js`. The AI strip posts `{ prompt, context }` and shows `answer`. Until then it says the chatbot isn't connected.
-- **BPA inbox:** add a route + view next to Inbox and a `NavigationListItem` in `App.view.xml`.
-- **Grow / RISE destinations:** the UI only sends `target`; resolving it to a BTP destination belongs in the CAP handler behind `submit`.
-- **Deploy:** serve `app/ui5/webapp` through the approuter the same way you serve `app/review` today.
+- **Chatbot:** set `CHATBOT_URL` in `model/chatbot.js` (contract in that file).
+- **BPA inbox:** a new route + view, and an item in `App.view.xml`.
+- **Grow / RISE:** the UI sends only `target`; resolving it to a destination belongs in the CAP `submit` handler.
+- **Deploy:** serve `app/ui5/webapp` through the approuter the same way as `app/review`.

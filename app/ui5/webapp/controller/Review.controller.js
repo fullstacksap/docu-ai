@@ -535,7 +535,7 @@ sap.ui.define([
         try {
           await api.submit(this._docId, target);
           MessageToast.show("Submitted to SAP " + target + (api.isMock ? " (mock)" : ""));
-          this._router.navTo("documents", { "?query": { status: "submitted" } });
+          this._router.navTo("documents", { "?query": { stage: "submitted" } });
         } catch (err) {
           MessageBox.error("Submit failed: " + err.message);
         } finally {

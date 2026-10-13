@@ -1,94 +1,99 @@
 sap.ui.define([
-  "sap/ui/core/mvc/Controller",
+  "./BaseController",
   "sap/ui/model/json/JSONModel",
   "sap/m/MessageBox",
   "../model/api"
-], function (Controller, JSONModel, MessageBox, api) {
+], function (BaseController, JSONModel, MessageBox, api) {
   "use strict";
 
-  // stage filter keys: "all" or a stage key from model/stage.js
-  const FILTERS = {
-    all: () => true,
-    extracted: (d) => d.stageKey === "extracted",
-    review: (d) => d.stageKey === "review",
-    ready: (d) => d.stageKey === "ready",
-    submitted: (d) => d.stageKey === "submitted"
-  };
+  const ALL_FOLDERS = "__all";
+  const STAGE_KEYS = ["all", "extracted", "review", "ready", "submitted"];
 
-  return Controller.extend("doccap.ui5.controller.Documents", {
+  return BaseController.extend("doccap.ui5.controller.Documents", {
 
     onInit: function () {
       this._all = [];
 
       this.getView().setModel(new JSONModel({
-        title: "Documents",
-        status: "all",
-        q: "",
-        folder: "",
-        docs: []
-      }), "list");
+        headerText: "",
+        growing: true,
+        rows: [],
+        stage: "all",
+        folder: ALL_FOLDERS,
+        folders: [{ key: ALL_FOLDERS, text: "All folders" }],
+        q: ""
+      }), "docs");
 
-      this._router = this.getOwnerComponent().getRouter();
-      this._router.getRoute("documents").attachPatternMatched(this._onMatched, this);
+      this.getRouter().getRoute("documents").attachPatternMatched(this._onMatched, this);
     },
 
+    // Query parameters: ?stage=review&folder=Catering&q=inv
     _onMatched: async function (e) {
       const query = e.getParameter("arguments")["?query"] || {};
-      const model = this.getView().getModel("list");
+      const model = this.getView().getModel("docs");
 
+      model.setProperty("/stage", STAGE_KEYS.includes(query.stage) ? query.stage : "all");
       model.setProperty("/q", query.q || "");
-      model.setProperty("/folder", query.folder || "");
-      model.setProperty("/status", FILTERS[query.status] ? query.status : "all");
-      this._setTitle();
+      await this._load();
+      // set the folder after the list of folders exists, adding it if the data has no such folder
+      const folder = query.folder || ALL_FOLDERS;
+      if (folder !== ALL_FOLDERS && !model.getProperty("/folders").some((f) => f.key === folder)) {
+        model.getProperty("/folders").push({ key: folder, text: folder });
+        model.refresh(true);
+      }
+      model.setProperty("/folder", folder);
+      this._apply();
+    },
 
+    onExtracted: function () {
+      return this._load().then(() => this._apply());
+    },
+
+    _load: async function () {
       try {
-        this._all = await api.listDocuments();
+        this._all = (await api.listDocuments())
+          .sort((a, b) => String(b.uploadedAt).localeCompare(String(a.uploadedAt)));
       } catch (err) {
         MessageBox.error("Could not load documents: " + err.message);
         this._all = [];
       }
-      this._apply();
-    },
-
-    _setTitle: function () {
-      const model = this.getView().getModel("list");
-      const folder = model.getProperty("/folder");
-      model.setProperty("/title", folder ? "Documents · " + folder : "Documents");
+      const names = Array.from(new Set(this._all.map((d) => d.folder))).sort();
+      this.getView().getModel("docs").setProperty("/folders",
+        [{ key: ALL_FOLDERS, text: "All folders" }].concat(names.map((n) => ({ key: n, text: n }))));
     },
 
     _apply: function () {
-      const model = this.getView().getModel("list");
-      const status = model.getProperty("/status");
+      const model = this.getView().getModel("docs");
+      const stage = model.getProperty("/stage");
       const folder = model.getProperty("/folder");
       const q = (model.getProperty("/q") || "").trim().toLowerCase();
 
-      let docs = this._all.filter(FILTERS[status] || FILTERS.all);
-      if (folder) { docs = docs.filter((d) => d.folder === folder); }
-      if (q) { docs = docs.filter((d) => (d.fileName + " " + d.folder).toLowerCase().includes(q)); }
+      const rows = this._all.filter((d) => {
+        if (stage !== "all" && d.stageKey !== stage) { return false; }
+        if (folder !== ALL_FOLDERS && d.folder !== folder) { return false; }
+        if (q && !(d.fileName + " " + d.folder + " " + (d.sender || "") + " " + (d.subject || "")).toLowerCase().includes(q)) {
+          return false;
+        }
+        return true;
+      });
 
-      model.setProperty("/docs", docs);
+      model.setProperty("/rows", rows);
+      model.setProperty("/headerText", rows.length + " of " + this._all.length + " documents");
     },
 
-    onStatus: function (e) {
-      this.getView().getModel("list").setProperty("/status", e.getParameter("item").getKey());
+    onStage: function (e) {
+      this.getView().getModel("docs").setProperty("/stage", e.getParameter("item").getKey());
+      this._apply();
+    },
+
+    onFolder: function () {
       this._apply();
     },
 
     onQuery: function (e) {
       const value = e.getParameter("newValue") ?? e.getParameter("query") ?? "";
-      this.getView().getModel("list").setProperty("/q", value);
+      this.getView().getModel("docs").setProperty("/q", value);
       this._apply();
-    },
-
-    onClearFolder: function () {
-      this.getView().getModel("list").setProperty("/folder", "");
-      this._setTitle();
-      this._apply();
-    },
-
-    onOpen: function (e) {
-      const doc = e.getSource().getBindingContext("list").getObject();
-      this._router.navTo("review", { docId: doc.id });
     }
   });
 });

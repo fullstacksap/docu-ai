@@ -66,6 +66,8 @@ sap.ui.define([
       stageKey: st.key,
       stage: st.text,
       state: st.state,
+      icon: st.icon,
+      barState: st.bar,
       pages: d.pages || d.pageCount || null,
       fieldCount: hasCounts ? d.fieldCount : null,
       flaggedCount: hasCounts ? counts.flaggedCount : (typeof d.attention === "number" ? d.attention : null),

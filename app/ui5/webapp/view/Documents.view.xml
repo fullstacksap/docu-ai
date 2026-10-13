@@ -1,12 +1,13 @@
 <mvc:View
   controllerName="doccap.ui5.controller.Documents"
   xmlns:mvc="sap.ui.core.mvc"
-  xmlns="sap.m">
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core">
 
-  <Page id="page" title="{list>/title}" class="docaiPage">
+  <Page id="page" title="Documents" class="docaiPage">
     <subHeader>
       <OverflowToolbar>
-        <SegmentedButton id="statusFilter" selectedKey="{list>/status}" selectionChange=".onStatus">
+        <SegmentedButton selectedKey="{docs>/stage}" selectionChange=".onStage">
           <items>
             <SegmentedButtonItem key="all" text="All"/>
             <SegmentedButtonItem key="extracted" text="Extracted"/>
@@ -16,52 +17,25 @@
           </items>
         </SegmentedButton>
         <ToolbarSpacer/>
+        <Select
+          selectedKey="{docs>/folder}"
+          change=".onFolder"
+          width="13rem"
+          items="{path: 'docs>/folders', templateShareable: false}">
+          <core:Item key="{docs>key}" text="{docs>text}"/>
+        </Select>
         <SearchField
-          width="18rem"
-          placeholder="Filter this list"
-          value="{list>/q}"
+          width="16rem"
+          placeholder="Search"
+          value="{docs>/q}"
           liveChange=".onQuery"
           search=".onQuery"/>
+        <Button text="Extract" icon="sap-icon://upload" type="Emphasized" press=".onExtract"/>
       </OverflowToolbar>
     </subHeader>
 
     <content>
-      <MessageStrip
-        visible="{= !!${list>/folder} }"
-        text="Showing folder: {list>/folder}"
-        showIcon="true"
-        showCloseButton="true"
-        close=".onClearFolder"
-        class="sapUiSmallMargin"/>
-
-      <Table
-        id="docTable"
-        items="{list>/docs}"
-        growing="true"
-        growingThreshold="25"
-        noDataText="No documents match"
-        headerText="{= ${list>/docs}.length } documents">
-        <columns>
-          <Column><Text text="File"/></Column>
-          <Column minScreenWidth="Tablet" demandPopin="true"><Text text="Folder"/></Column>
-          <Column><Text text="Status"/></Column>
-          <Column hAlign="End" minScreenWidth="Tablet" demandPopin="true"><Text text="Flagged fields"/></Column>
-          <Column hAlign="End" minScreenWidth="Desktop" demandPopin="true"><Text text="Pages"/></Column>
-          <Column minScreenWidth="Desktop" demandPopin="true"><Text text="Uploaded"/></Column>
-        </columns>
-        <items>
-          <ColumnListItem type="Navigation" press=".onOpen">
-            <cells>
-              <ObjectIdentifier title="{list>fileName}"/>
-              <Text text="{list>folder}"/>
-              <ObjectStatus text="{list>stage}" state="{list>state}"/>
-              <Text text="{= ${list>flaggedCount} === null ? '–' : ${list>flaggedCount} }"/>
-              <Text text="{= ${list>pages} || '–' }"/>
-              <Text text="{list>uploadedLabel}"/>
-            </cells>
-          </ColumnListItem>
-        </items>
-      </Table>
+      <core:Fragment fragmentName="doccap.ui5.view.DocTable" type="XML"/>
     </content>
   </Page>
 </mvc:View>

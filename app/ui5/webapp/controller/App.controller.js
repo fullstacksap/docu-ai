@@ -17,7 +17,6 @@ sap.ui.define([
 
     onInit: function () {
       this.getView().setModel(new JSONModel({
-        key: "home",
         expanded: window.innerWidth >= 1000   // start collapsed on narrow windows
       }), "shell");
 
@@ -25,7 +24,8 @@ sap.ui.define([
       this._router.attachRouteMatched(function (e) {
         this._routeName = e.getParameter("name");
         const key = ROUTE_TO_KEY[this._routeName];
-        if (key) { this.getView().getModel("shell").setProperty("/key", key); }
+        // set in code (not bound): a bound selectedKey is applied before the items exist and logs warnings
+        if (key) { this.byId("sideNav").setSelectedKey(key); }
       }, this);
     },
 
