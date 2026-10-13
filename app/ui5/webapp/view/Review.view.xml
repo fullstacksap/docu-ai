@@ -1,0 +1,153 @@
+<mvc:View
+  controllerName="doccap.ui5.controller.Review"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core"
+  xmlns:l="sap.ui.layout"
+  height="100%">
+
+  <Page
+    id="page"
+    title="{review>/doc/fileName}"
+    showNavButton="true"
+    navButtonPress=".onBack"
+    enableScrolling="false"
+    class="docaiReviewPage">
+
+    <headerContent>
+      <ObjectStatus text="{review>/doc/status}" state="{review>/doc/state}" inverted="true" class="sapUiSmallMarginEnd"/>
+    </headerContent>
+
+    <content>
+      <l:Splitter height="100%">
+
+        <!-- ============ left: the PDF ============ -->
+        <VBox renderType="Bare" class="docaiPdfPane">
+          <layoutData><l:SplitterLayoutData size="55%" minSize="320"/></layoutData>
+
+          <OverflowToolbar class="docaiPdfToolbar">
+            <Button icon="sap-icon://navigation-left-arrow" tooltip="Previous page" press=".onPrevPage"/>
+            <Text text="{review>/pageText}"/>
+            <Button icon="sap-icon://navigation-right-arrow" tooltip="Next page" press=".onNextPage"/>
+            <ToolbarSeparator/>
+            <Button icon="sap-icon://zoom-out" tooltip="Zoom out" press=".onZoomOut"/>
+            <Button icon="sap-icon://zoom-in" tooltip="Zoom in" press=".onZoomIn"/>
+            <Button text="Fit width" press=".onZoomFit"/>
+          </OverflowToolbar>
+
+          <!-- PDF.js draws into this DOM; the controller builds the page strip + canvas inside it. -->
+          <core:HTML
+            id="pdfHost"
+            preferDOM="true"
+            content="&lt;div id=&quot;docai-pdf&quot; class=&quot;docaiPdf&quot;&gt;&lt;/div&gt;"
+            afterRendering=".onPdfHostRendered"/>
+        </VBox>
+
+        <!-- ============ right: fields ============ -->
+        <ScrollContainer id="fieldsScroll" height="100%" vertical="true" horizontal="false" class="docaiFieldsPane">
+          <layoutData><l:SplitterLayoutData size="45%" minSize="360"/></layoutData>
+
+          <VBox renderType="Bare" class="sapUiSmallMargin">
+
+            <ProgressIndicator
+              percentValue="{review>/progress}"
+              displayValue="{review>/progressText}"
+              state="{= ${review>/counts/needs} > 0 ? 'Warning' : 'Success' }"
+              class="sapUiTinyMarginBottom"/>
+            <Text text="N / P: next / previous flagged field (when not typing) · Enter: confirm and move on · editing a value confirms it" class="docaiHint sapUiSmallMarginBottom"/>
+
+            <!-- Needs-attention queue -->
+            <List
+              id="attentionList"
+              headerText="Needs attention ({review>/counts/needs})"
+              noDataText="Nothing left to check"
+              items="{review>/attention}"
+              class="docaiQueue sapUiSmallMarginBottom">
+              <StandardListItem
+                title="{review>label}"
+                description="{review>value}"
+                info="{review>confidenceText}"
+                infoState="Warning"
+                icon="sap-icon://alert"
+                type="Active"
+                press=".onAttentionPress"/>
+            </List>
+
+            <!-- Groups of fields -->
+            <VBox items="{review>/groups}" renderType="Bare">
+              <Panel
+                headerText="{review>name}"
+                expandable="true"
+                expanded="{review>expanded}"
+                class="docaiGroup sapUiTinyMarginBottom">
+                <VBox items="{review>fields}" renderType="Bare">
+                  <VBox renderType="Bare" class="docaiField">
+                    <customData>
+                      <core:CustomData key="fid" value="{review>id}" writeToDom="true"/>
+                    </customData>
+                    <Label text="{review>label}"/>
+                    <Input
+                      value="{review>value}"
+                      valueState="{review>inputState}"
+                      valueStateText="{review>stateText}"
+                      editable="{= ${review>/doc/status} !== 'Submitted' }"
+                      width="100%"
+                      change=".onFieldChange"
+                      submit=".onFieldSubmit"/>
+                    <ObjectStatus text="{review>meta}" state="{review>state}" icon="{review>icon}" class="docaiMeta"/>
+                  </VBox>
+                </VBox>
+              </Panel>
+            </VBox>
+
+            <!-- Line items -->
+            <Table
+              items="{review>/lineItems}"
+              headerText="Line items"
+              visible="{= ${review>/lineItems}.length > 0 }"
+              class="docaiLines sapUiSmallMarginTop">
+              <columns>
+                <Column width="3rem"><Text text="No"/></Column>
+                <Column><Text text="Description"/></Column>
+                <Column hAlign="End" width="4rem"><Text text="Qty"/></Column>
+                <Column hAlign="End" minScreenWidth="Tablet" demandPopin="true"><Text text="Unit price"/></Column>
+                <Column hAlign="End"><Text text="Amount"/></Column>
+              </columns>
+              <items>
+                <ColumnListItem>
+                  <cells>
+                    <Text text="{review>no}"/>
+                    <Text text="{review>description}"/>
+                    <Text text="{review>qty}"/>
+                    <Text text="{review>unitPrice}"/>
+                    <Text text="{review>amount}"/>
+                  </cells>
+                </ColumnListItem>
+              </items>
+            </Table>
+
+          </VBox>
+        </ScrollContainer>
+
+      </l:Splitter>
+    </content>
+
+    <footer>
+      <OverflowToolbar>
+        <Text text="{review>/footerText}"/>
+        <ToolbarSpacer/>
+        <Label text="Send to"/>
+        <Select selectedKey="{review>/target}" width="9rem" enabled="{= ${review>/doc/status} !== 'Submitted' }">
+          <core:Item key="Grow" text="SAP Grow"/>
+          <core:Item key="RISE" text="SAP RISE"/>
+        </Select>
+        <Button
+          text="Submit"
+          type="Emphasized"
+          icon="sap-icon://paper-plane"
+          enabled="{= ${review>/doc/status} !== 'Submitted' }"
+          press=".onSubmit"/>
+      </OverflowToolbar>
+    </footer>
+  </Page>
+</mvc:View>
