@@ -34,6 +34,9 @@ http.createServer((req, res) => {
       jobs[id] = { polls: 0, hasFile: body.includes('filename='), hasOptions: body.includes('SAP_invoice_schema') }
       return send(201, { id, status: 'PENDING' })
     }
+    if (url === '/dox/document/jobs' && req.method === 'GET') {
+      return send(200, { results: [{ status: 'DONE', id: 'a3a03e7a', fileName: 'Sample_Vendor_Invoice_TEST1.pdf', documentType: 'invoice' }] })
+    }
     const m = url.match(/^\/dox\/document\/jobs\/([^/]+)$/)
     if (m && req.method === 'GET') {
       const j = jobs[m[1]]

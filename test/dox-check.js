@@ -11,6 +11,21 @@ const cds = require('@sap/cds')
 cds.env // makes CAP read the .env file
 const env = process.env
 
+// Node's "fetch failed" hides the real reason in e.cause (DNS error, certificate error, refused ...)
+const why = e => {
+  const c = e.cause || {}
+  const hints = {
+    ENOTFOUND: 'the host name does not exist or is blocked (check DOX_URL for typos; a company proxy/DNS may block it)',
+    ECONNREFUSED: 'the connection was refused',
+    ETIMEDOUT: 'the connection timed out (a firewall or proxy may be blocking it)',
+    UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'certificate not trusted (company HTTPS inspection: set NODE_EXTRA_CA_CERTS)',
+    SELF_SIGNED_CERT_IN_CHAIN: 'certificate not trusted (company HTTPS inspection: set NODE_EXTRA_CA_CERTS)',
+    UNABLE_TO_GET_ISSUER_CERT_LOCALLY: 'certificate not trusted (company HTTPS inspection: set NODE_EXTRA_CA_CERTS)',
+    CERT_HAS_EXPIRED: 'a certificate has expired'
+  }
+  return `${e.message}${c.code ? ' [' + c.code + ']' : ''}${c.message && c.message !== e.message ? ' ' + c.message : ''}` +
+    (hints[c.code] ? '\n        -> ' + hints[c.code] : '')
+}
 const fail = msg => { console.error('FAIL  ' + msg); process.exit(1) }
 const ok = msg => console.log('PASS  ' + msg)
 
@@ -37,7 +52,7 @@ const ok = msg => console.log('PASS  ' + msg)
     if (!token) fail('Login answered but gave no token')
     ok(`login works (token of ${token.length} characters received)`)
   } catch (e) {
-    fail('Could not reach the token URL: ' + e.message)
+    fail('Could not reach the token URL: ' + why(e))
   }
 
   try {
@@ -47,7 +62,7 @@ const ok = msg => console.log('PASS  ' + msg)
     ok(`API answers: ${results.length} existing job(s)`)
     for (const j of results.slice(0, 3)) console.log(`        - ${j.fileName}  ${j.status}  ${j.documentType}`)
   } catch (e) {
-    fail('Could not reach the DOX API: ' + e.message)
+    fail('Could not reach the DOX API: ' + why(e) + '\n        host: ' + new URL(env.DOX_URL).host)
   }
 
   console.log('\nConnection looks good. Start the app with npm start and upload the SAP sample PDF.')
