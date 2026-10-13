@@ -45,6 +45,7 @@ entity ExtractedFields : cuid {
   type           : String(20);          // string | number | date
   extractedValue : String(500);         // what DOX returned (never edited)
   value          : String(500);         // final value after user correction
+  reviewed       : Boolean default false; // a person checked or corrected this value
   confidence     : Decimal(5,4);
   page           : Integer;
   x              : Decimal(9,6);        // coordinates are fractions of the page (0..1)

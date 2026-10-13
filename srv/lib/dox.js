@@ -13,6 +13,7 @@
  *   DOX_CLIENT_ID
  *   DOX_CLIENT_SECRET
  *   DOX_CLIENT        DOX client id, default "default"
+ *   DOX_MOCK_SAMPLE   mock mode only: path to another sample job json (e.g. test-data/large-sample-dox-job.json)
  *   DOX_POLL_MS       poll interval, default 2000
  *   DOX_TIMEOUT_MS    give up after, default 120000
  */
@@ -64,7 +65,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 async function extract (buffer, meta) {
   if (mode() === 'mock') {
     await sleep(1500) // pretend the robot is thinking
-    const sample = JSON.parse(fs.readFileSync(path.join(__dirname, '../../test-data/sample-dox-job.json'), 'utf8'))
+    const file = env.DOX_MOCK_SAMPLE ? path.resolve(env.DOX_MOCK_SAMPLE) : path.join(__dirname, '../../test-data/sample-dox-job.json')
+    const sample = JSON.parse(fs.readFileSync(file, 'utf8'))
     // every file gets the same SAP sample invoice data; the job id says so on screen (Extraction details)
     return { ...sample, id: 'MOCK - sample data, no DOX call', fileName: meta.fileName }
   }

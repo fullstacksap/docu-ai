@@ -1,6 +1,6 @@
 using { docx } from '../db/schema';
 
-service DocumentService @(path: '/odata/v4/documents') {
+service DocumentService @(path: '/odata/v4/documents', requires: 'authenticated-user') {
 
   @odata.draft.enabled
   entity Documents as projection on docx.Documents {
