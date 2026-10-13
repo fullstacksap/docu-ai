@@ -1,0 +1,23 @@
+<mvc:View
+  controllerName="doccap.ui5.controller.Folders"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m">
+
+  <Page id="page" title="Folders" class="docaiPage">
+    <content>
+      <List
+        items="{folders>/items}"
+        noDataText="No folders yet. Upload a document to create one."
+        class="sapUiSmallMargin">
+        <StandardListItem
+          title="{folders>name}"
+          description="{folders>count} files"
+          info="{= ${folders>attention} > 0 ? ${folders>attention} + ' flagged' : 'All clear' }"
+          infoState="{= ${folders>attention} > 0 ? 'Warning' : 'Success' }"
+          icon="sap-icon://folder-full"
+          type="Navigation"
+          press=".onOpenFolder"/>
+      </List>
+    </content>
+  </Page>
+</mvc:View>

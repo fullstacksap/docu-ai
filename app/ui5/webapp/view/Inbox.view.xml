@@ -1,0 +1,68 @@
+<mvc:View
+  controllerName="doccap.ui5.controller.Inbox"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m">
+
+  <!-- Used for both "Inbox" and "Submitted" (two router targets share this view). -->
+  <Page id="page" title="{list>/title}" class="docaiPage">
+    <subHeader>
+      <OverflowToolbar>
+        <SegmentedButton id="statusFilter" selectedKey="{list>/status}" selectionChange=".onStatus" visible="{list>/showFilter}">
+          <items>
+            <SegmentedButtonItem key="open" text="Open"/>
+            <SegmentedButtonItem key="attention" text="Needs attention"/>
+            <SegmentedButtonItem key="review" text="In review"/>
+            <SegmentedButtonItem key="ready" text="Ready"/>
+            <SegmentedButtonItem key="all" text="All"/>
+          </items>
+        </SegmentedButton>
+        <ToolbarSpacer/>
+        <SearchField
+          width="18rem"
+          placeholder="Filter this list"
+          value="{list>/q}"
+          liveChange=".onQuery"
+          search=".onQuery"/>
+      </OverflowToolbar>
+    </subHeader>
+
+    <content>
+      <MessageStrip
+        visible="{= !!${list>/folder} }"
+        text="Showing folder: {list>/folder}"
+        showIcon="true"
+        showCloseButton="true"
+        close=".onClearFolder"
+        class="sapUiSmallMargin"/>
+
+      <Table
+        id="docTable"
+        items="{list>/docs}"
+        growing="true"
+        growingThreshold="25"
+        noDataText="No documents match"
+        headerText="{= ${list>/docs}.length } documents">
+        <columns>
+          <Column><Text text="File"/></Column>
+          <Column minScreenWidth="Tablet" demandPopin="true"><Text text="Folder"/></Column>
+          <Column><Text text="Status"/></Column>
+          <Column hAlign="End" minScreenWidth="Tablet" demandPopin="true"><Text text="Flagged fields"/></Column>
+          <Column hAlign="End" minScreenWidth="Desktop" demandPopin="true"><Text text="Pages"/></Column>
+          <Column minScreenWidth="Desktop" demandPopin="true"><Text text="Uploaded"/></Column>
+        </columns>
+        <items>
+          <ColumnListItem type="Navigation" press=".onOpen">
+            <cells>
+              <ObjectIdentifier title="{list>fileName}"/>
+              <Text text="{list>folder}"/>
+              <ObjectStatus text="{list>status}" state="{list>state}"/>
+              <Text text="{= ${list>attention} === null ? '–' : ${list>attention} }"/>
+              <Text text="{= ${list>pages} || '–' }"/>
+              <Text text="{list>uploadedLabel}"/>
+            </cells>
+          </ColumnListItem>
+        </items>
+      </Table>
+    </content>
+  </Page>
+</mvc:View>
