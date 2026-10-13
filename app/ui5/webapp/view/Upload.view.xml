@@ -1,0 +1,48 @@
+<mvc:View
+  controllerName="doccap.ui5.controller.Upload"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core"
+  xmlns:u="sap.ui.unified">
+
+  <Page id="page" title="Upload" class="docaiPage">
+    <content>
+      <VBox class="sapUiMediumMargin" width="34rem" busy="{upload>/busy}">
+        <MessageStrip
+          text="PDF only for now. After upload the file is sent to SAP Document Information Extraction and appears in your Inbox."
+          showIcon="true"
+          class="sapUiSmallMarginBottom"/>
+
+        <Label text="PDF file" required="true" labelFor="uploader"/>
+        <u:FileUploader
+          id="uploader"
+          width="100%"
+          fileType="pdf"
+          mimeType="application/pdf"
+          placeholder="Choose a PDF…"
+          change=".onFileChange"
+          typeMissmatch=".onTypeMismatch"/>
+
+        <Label text="Folder" labelFor="folder" class="sapUiSmallMarginTop"/>
+        <Input
+          id="folder"
+          value="{upload>/folder}"
+          placeholder="Unfiled"
+          showSuggestion="true"
+          suggestionItems="{upload>/folders}">
+          <suggestionItems>
+            <core:Item text="{upload>name}"/>
+          </suggestionItems>
+        </Input>
+
+        <Button
+          text="Upload and extract"
+          icon="sap-icon://upload"
+          type="Emphasized"
+          enabled="{upload>/canUpload}"
+          press=".onUpload"
+          class="sapUiMediumMarginTop"/>
+      </VBox>
+    </content>
+  </Page>
+</mvc:View>

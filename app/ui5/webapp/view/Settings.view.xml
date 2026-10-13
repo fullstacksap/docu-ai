@@ -1,0 +1,32 @@
+<mvc:View
+  controllerName="doccap.ui5.controller.Settings"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m">
+
+  <Page id="page" title="Settings" class="docaiPage">
+    <content>
+      <VBox class="sapUiMediumMargin" width="34rem">
+        <Title text="Review" level="H4"/>
+
+        <Label text="Flag fields below this confidence" class="sapUiSmallMarginTop"/>
+        <Slider
+          min="0.5"
+          max="0.99"
+          step="0.01"
+          value="{settings>/threshold}"
+          showAdvancedTooltip="true"
+          change=".onSettingChange"
+          width="100%"
+          class="sapUiMediumMarginTop"/>
+        <Text text="Currently {= Math.round(${settings>/threshold} * 100) }%. Fields under this are queued as Needs attention."/>
+
+        <HBox alignItems="Center" class="sapUiSmallMarginTop">
+          <Switch state="{settings>/autoAdvance}" change=".onSettingChange"/>
+          <Label text="Jump to the next flagged field after confirming one" class="sapUiSmallMarginBegin"/>
+        </HBox>
+
+        <Button text="Reset to defaults" press=".onReset" class="sapUiMediumMarginTop"/>
+      </VBox>
+    </content>
+  </Page>
+</mvc:View>
