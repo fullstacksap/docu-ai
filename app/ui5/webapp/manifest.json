@@ -5,7 +5,7 @@
     "type": "application",
     "title": "Document AI",
     "description": "Review fields extracted from documents and submit them",
-    "applicationVersion": { "version": "0.1.0" }
+    "applicationVersion": { "version": "0.2.0" }
   },
   "sap.ui": {
     "technology": "UI5",
@@ -46,19 +46,15 @@
       },
       "routes": [
         { "name": "home", "pattern": "", "target": "home" },
-        { "name": "inbox", "pattern": "inbox:?query:", "target": "inbox" },
-        { "name": "folders", "pattern": "folders", "target": "folders" },
-        { "name": "submitted", "pattern": "submitted:?query:", "target": "submitted" },
-        { "name": "upload", "pattern": "upload", "target": "upload" },
+        { "name": "documents", "pattern": "documents:?query:", "target": "documents" },
+        { "name": "ask", "pattern": "ask", "target": "ask" },
         { "name": "settings", "pattern": "settings", "target": "settings" },
         { "name": "review", "pattern": "review/{docId}", "target": "review" }
       ],
       "targets": {
         "home": { "viewName": "Home", "viewId": "home" },
-        "inbox": { "viewName": "Inbox", "viewId": "inbox" },
-        "folders": { "viewName": "Folders", "viewId": "folders" },
-        "submitted": { "viewName": "Inbox", "viewId": "submitted" },
-        "upload": { "viewName": "Upload", "viewId": "upload" },
+        "documents": { "viewName": "Documents", "viewId": "documents" },
+        "ask": { "viewName": "Ask", "viewId": "ask" },
         "settings": { "viewName": "Settings", "viewId": "settings" },
         "review": { "viewName": "Review", "viewId": "review" }
       }

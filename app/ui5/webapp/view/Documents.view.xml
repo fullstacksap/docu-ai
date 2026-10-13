@@ -1,19 +1,18 @@
 <mvc:View
-  controllerName="doccap.ui5.controller.Inbox"
+  controllerName="doccap.ui5.controller.Documents"
   xmlns:mvc="sap.ui.core.mvc"
   xmlns="sap.m">
 
-  <!-- Used for both "Inbox" and "Submitted" (two router targets share this view). -->
   <Page id="page" title="{list>/title}" class="docaiPage">
     <subHeader>
       <OverflowToolbar>
-        <SegmentedButton id="statusFilter" selectedKey="{list>/status}" selectionChange=".onStatus" visible="{list>/showFilter}">
+        <SegmentedButton id="statusFilter" selectedKey="{list>/status}" selectionChange=".onStatus">
           <items>
-            <SegmentedButtonItem key="open" text="Open"/>
+            <SegmentedButtonItem key="all" text="All"/>
             <SegmentedButtonItem key="attention" text="Needs attention"/>
             <SegmentedButtonItem key="review" text="In review"/>
             <SegmentedButtonItem key="ready" text="Ready"/>
-            <SegmentedButtonItem key="all" text="All"/>
+            <SegmentedButtonItem key="submitted" text="Submitted"/>
           </items>
         </SegmentedButton>
         <ToolbarSpacer/>

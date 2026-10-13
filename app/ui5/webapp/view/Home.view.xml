@@ -7,34 +7,6 @@
   <Page id="page" showHeader="false" class="docaiPage">
     <content>
 
-      <!-- AI strip: prompt box + suggestion chips, wired to the future chatbot app -->
-      <VBox class="docaiAiStrip" renderType="Bare">
-        <HBox alignItems="Center" class="docaiAiTitle">
-          <core:Icon src="sap-icon://ai" class="sapUiTinyMarginEnd"/>
-          <Title text="Ask about your documents" level="H4"/>
-        </HBox>
-        <HBox alignItems="Center" renderType="Bare" class="docaiAiPromptRow">
-          <Input
-            id="aiPrompt"
-            width="100%"
-            placeholder="e.g. Which invoices are waiting on a PO number?"
-            value="{home>/prompt}"
-            submit=".onAsk"
-            class="docaiAiPrompt"/>
-          <Button text="Ask" icon="sap-icon://paper-plane" type="Emphasized" press=".onAsk" class="sapUiTinyMarginBegin"/>
-        </HBox>
-        <HBox wrap="Wrap" items="{home>/chips}" class="docaiChips">
-          <Button text="{home>text}" press=".onChip" class="docaiChip sapUiTinyMarginEnd sapUiTinyMarginTop"/>
-        </HBox>
-        <MessageStrip
-          id="aiReply"
-          visible="{= !!${home>/reply} }"
-          text="{home>/reply}"
-          type="{home>/replyType}"
-          showIcon="true"
-          class="sapUiTinyMarginTop"/>
-      </VBox>
-
       <!-- Counts -->
       <HBox wrap="Wrap" class="docaiTiles">
         <GenericTile header="Needs attention" subheader="Open the queue" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">

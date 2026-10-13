@@ -6,32 +6,31 @@ sap.ui.define([
 ], function (Controller, JSONModel, MessageBox, api) {
   "use strict";
 
+  // status filter keys (the statuses are renamed and made exact in the data piece)
   const FILTERS = {
     open: (d) => d.status !== "Submitted",
     attention: (d) => d.status === "Needs attention",
     review: (d) => d.status === "In review",
     ready: (d) => d.status === "Ready",
+    submitted: (d) => d.status === "Submitted",
     all: () => true
   };
 
-  return Controller.extend("doccap.ui5.controller.Inbox", {
+  return Controller.extend("doccap.ui5.controller.Documents", {
 
     onInit: function () {
-      // The router creates this view twice: once as "inbox", once as "submitted".
-      this._mode = /submitted$/.test(this.getView().getId()) ? "submitted" : "inbox";
       this._all = [];
 
       this.getView().setModel(new JSONModel({
-        title: this._mode === "submitted" ? "Submitted" : "Inbox",
-        status: "open",
+        title: "Documents",
+        status: "all",
         q: "",
         folder: "",
-        showFilter: this._mode !== "submitted",
         docs: []
       }), "list");
 
       this._router = this.getOwnerComponent().getRouter();
-      this._router.getRoute(this._mode).attachPatternMatched(this._onMatched, this);
+      this._router.getRoute("documents").attachPatternMatched(this._onMatched, this);
     },
 
     _onMatched: async function (e) {
@@ -40,7 +39,7 @@ sap.ui.define([
 
       model.setProperty("/q", query.q || "");
       model.setProperty("/folder", query.folder || "");
-      model.setProperty("/status", this._mode === "submitted" ? "all" : (FILTERS[query.status] ? query.status : "open"));
+      model.setProperty("/status", FILTERS[query.status] ? query.status : "all");
       this._setTitle();
 
       try {
@@ -55,7 +54,7 @@ sap.ui.define([
     _setTitle: function () {
       const model = this.getView().getModel("list");
       const folder = model.getProperty("/folder");
-      model.setProperty("/title", folder ? "Folder: " + folder : (this._mode === "submitted" ? "Submitted" : "Inbox"));
+      model.setProperty("/title", folder ? "Documents · " + folder : "Documents");
     },
 
     _apply: function () {
@@ -64,10 +63,7 @@ sap.ui.define([
       const folder = model.getProperty("/folder");
       const q = (model.getProperty("/q") || "").trim().toLowerCase();
 
-      let docs = this._all.slice();
-      docs = this._mode === "submitted"
-        ? docs.filter((d) => d.status === "Submitted")
-        : docs.filter(FILTERS[status] || FILTERS.open);
+      let docs = this._all.filter(FILTERS[status] || FILTERS.all);
       if (folder) { docs = docs.filter((d) => d.folder === folder); }
       if (q) { docs = docs.filter((d) => (d.fileName + " " + d.folder).toLowerCase().includes(q)); }
 

@@ -515,7 +515,7 @@ sap.ui.define([
       if (History.getInstance().getPreviousHash() !== undefined) {
         window.history.go(-1);
       } else {
-        this._router.navTo("inbox");
+        this._router.navTo("documents");
       }
     },
 
@@ -530,7 +530,7 @@ sap.ui.define([
         try {
           await api.submit(this._docId, target);
           MessageToast.show("Submitted to SAP " + target + (api.isMock ? " (mock)" : ""));
-          this._router.navTo("submitted");
+          this._router.navTo("documents", { "?query": { status: "submitted" } });
         } catch (err) {
           MessageBox.error("Submit failed: " + err.message);
         } finally {

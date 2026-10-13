@@ -2,55 +2,43 @@
   controllerName="doccap.ui5.controller.App"
   xmlns:mvc="sap.ui.core.mvc"
   xmlns="sap.m"
-  xmlns:f="sap.f"
   xmlns:tnt="sap.tnt"
   displayBlock="true"
   height="100%">
 
-  <VBox height="100%" renderType="Bare" class="docaiRoot">
+  <!-- No header bar: just the navigation on the left and the page on the right. -->
+  <HBox height="100%" renderType="Bare" class="docaiShell">
 
-    <f:ShellBar
-      id="shellBar"
-      title="Document AI"
-      secondTitle="Extraction review"
-      showMenuButton="true"
-      menuButtonPressed=".onToggleSideNav">
-      <f:searchManager>
-        <f:SearchManager
-          id="shellSearch"
-          placeholder="Search files and folders"
-          suggest=".onSuggest"
-          search=".onSearch"
-          suggestionItems="{shell>/suggestions}">
-          <f:suggestionItems>
-            <SuggestionItem text="{shell>text}" description="{shell>description}"/>
-          </f:suggestionItems>
-        </f:SearchManager>
-      </f:searchManager>
-    </f:ShellBar>
+    <VBox renderType="Bare" height="100%" class="docaiSide sapUiSizeCompact">
+      <Button
+        icon="sap-icon://menu2"
+        type="Transparent"
+        tooltip="Collapse or expand the menu"
+        press=".onToggleSideNav"
+        class="docaiNavToggle"/>
 
-    <tnt:ToolPage id="toolPage" class="docaiToolPage">
-      <tnt:sideContent>
-        <tnt:SideNavigation id="sideNav" selectedKey="home" itemSelect=".onNavSelect">
+      <tnt:SideNavigation
+        id="sideNav"
+        expanded="{shell>/expanded}"
+        selectedKey="{shell>/key}"
+        itemSelect=".onNavSelect"
+        class="docaiNav">
+        <tnt:NavigationList>
+          <tnt:NavigationListItem text="Home" icon="sap-icon://home" key="home"/>
+          <tnt:NavigationListItem text="Documents" icon="sap-icon://documents" key="documents"/>
+          <tnt:NavigationListItem text="Ask AI" icon="sap-icon://ai" key="ask"/>
+        </tnt:NavigationList>
+        <tnt:fixedItem>
           <tnt:NavigationList>
-            <tnt:NavigationListItem text="Home" icon="sap-icon://home" key="home"/>
-            <tnt:NavigationListItem text="Inbox" icon="sap-icon://inbox" key="inbox"/>
-            <tnt:NavigationListItem text="Folders" icon="sap-icon://folder-full" key="folders"/>
-            <tnt:NavigationListItem text="Submitted" icon="sap-icon://paper-plane" key="submitted"/>
-            <tnt:NavigationListItem text="Upload" icon="sap-icon://upload" key="upload"/>
+            <tnt:NavigationListItem text="Settings" icon="sap-icon://action-settings" key="settings"/>
           </tnt:NavigationList>
-          <tnt:fixedItem>
-            <tnt:NavigationList>
-              <tnt:NavigationListItem text="Settings" icon="sap-icon://action-settings" key="settings"/>
-            </tnt:NavigationList>
-          </tnt:fixedItem>
-        </tnt:SideNavigation>
-      </tnt:sideContent>
+        </tnt:fixedItem>
+      </tnt:SideNavigation>
+    </VBox>
 
-      <tnt:mainContents>
-        <NavContainer id="pages"/>
-      </tnt:mainContents>
-    </tnt:ToolPage>
+    <VBox renderType="Bare" height="100%" class="docaiMain">
+      <NavContainer id="pages" height="100%"/>
+    </VBox>
 
-  </VBox>
+  </HBox>
 </mvc:View>

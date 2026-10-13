@@ -1,0 +1,36 @@
+<mvc:View
+  controllerName="doccap.ui5.controller.Ask"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core">
+
+  <Page id="page" title="Ask AI" class="docaiPage">
+    <content>
+      <VBox class="docaiAiStrip" renderType="Bare">
+        <HBox alignItems="Center" class="docaiAiTitle">
+          <core:Icon src="sap-icon://ai" class="sapUiTinyMarginEnd"/>
+          <Title text="Ask about your documents" level="H4"/>
+        </HBox>
+        <HBox alignItems="Center" renderType="Bare" class="docaiAiPromptRow">
+          <Input
+            id="aiPrompt"
+            width="100%"
+            placeholder="e.g. Which invoices are waiting on a PO number?"
+            value="{ask>/prompt}"
+            submit=".onAsk"
+            class="docaiAiPrompt"/>
+          <Button text="Ask" icon="sap-icon://paper-plane" type="Emphasized" press=".onAsk" class="sapUiTinyMarginBegin"/>
+        </HBox>
+        <HBox wrap="Wrap" items="{ask>/chips}" class="docaiChips">
+          <Button text="{ask>text}" press=".onChip" class="docaiChip sapUiTinyMarginEnd sapUiTinyMarginTop"/>
+        </HBox>
+        <MessageStrip
+          visible="{= !!${ask>/reply} }"
+          text="{ask>/reply}"
+          type="{ask>/replyType}"
+          showIcon="true"
+          class="sapUiSmallMarginTop"/>
+      </VBox>
+    </content>
+  </Page>
+</mvc:View>

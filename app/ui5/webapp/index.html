@@ -24,6 +24,10 @@
 
   <style>
     html, body { height: 100%; margin: 0; }
+    /* give the app a real height: component container > ui area > root view */
+    .sapUiComponentContainer,
+    .sapUiComponentContainer > div,
+    .sapUiComponentContainer > div > .sapUiView { height: 100%; }
   </style>
 </head>
 <body class="sapUiBody" id="content">

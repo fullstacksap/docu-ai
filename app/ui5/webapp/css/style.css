@@ -1,10 +1,17 @@
-/* ---------- shell ---------- */
-.docaiRoot { background: var(--sapBackgroundColor); }
+/* ---------- shell: side navigation + page, no header ---------- */
+.docaiShell { background: var(--sapBackgroundColor); }
 
-/* ToolPage fills what is left under the ShellBar */
-.docaiToolPage { flex: 1 1 auto; min-height: 0; height: auto; }
+.docaiSide {
+  flex: 0 0 auto;
+  background: var(--sapList_Background);
+  border-right: 1px solid var(--sapList_BorderColor);
+}
+.docaiNavToggle.sapMBtn { margin: 0.25rem 0.375rem 0; align-self: flex-start; }
 
-.docaiPage > section { padding: 0; }
+/* the nav fills what is left under the toggle and scrolls on its own if it must */
+.docaiSide > .docaiNav { flex: 1 1 auto; min-height: 0; height: auto; }
+
+.docaiMain { flex: 1 1 auto; min-width: 0; }
 
 /* ---------- AI strip ---------- */
 .docaiAiStrip {
