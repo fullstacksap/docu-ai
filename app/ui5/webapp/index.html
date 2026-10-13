@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document AI</title>
+
+  <!-- PDF.js (vendored in lib/pdfjs). Swap for your existing copy if you prefer. -->
+  <script src="lib/pdfjs/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = "lib/pdfjs/pdf.worker.min.js";
+    }
+  </script>
+
+  <script
+    id="sap-ui-bootstrap"
+    src="https://ui5.sap.com/1.120/resources/sap-ui-core.js"
+    data-sap-ui-theme="sap_horizon"
+    data-sap-ui-resource-roots='{ "doccap.ui5": "./" }'
+    data-sap-ui-async="true"
+    data-sap-ui-oninit="module:sap/ui/core/ComponentSupport"
+    data-sap-ui-compatVersion="edge"></script>
+
+  <style>
+    html, body { height: 100%; margin: 0; }
+  </style>
+</head>
+<body class="sapUiBody" id="content">
+  <div
+    data-sap-ui-component
+    data-name="doccap.ui5"
+    data-id="container"
+    data-settings='{ "id": "doccap" }'
+    data-handle-validation="true"
+    style="height: 100%"></div>
+</body>
+</html>

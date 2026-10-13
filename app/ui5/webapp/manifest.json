@@ -1,0 +1,67 @@
+{
+  "_version": "1.60.0",
+  "sap.app": {
+    "id": "doccap.ui5",
+    "type": "application",
+    "title": "Document AI",
+    "description": "Review fields extracted from documents and submit them",
+    "applicationVersion": { "version": "0.1.0" }
+  },
+  "sap.ui": {
+    "technology": "UI5",
+    "deviceTypes": { "desktop": true, "tablet": true, "phone": false }
+  },
+  "sap.ui5": {
+    "rootView": {
+      "viewName": "doccap.ui5.view.App",
+      "type": "XML",
+      "id": "app",
+      "async": true
+    },
+    "dependencies": {
+      "minUI5Version": "1.120.0",
+      "libs": {
+        "sap.ui.core": {},
+        "sap.m": {},
+        "sap.f": {},
+        "sap.tnt": {},
+        "sap.ui.layout": {},
+        "sap.ui.unified": {}
+      }
+    },
+    "contentDensities": { "compact": true, "cozy": true },
+    "resources": {
+      "css": [{ "uri": "css/style.css" }]
+    },
+    "routing": {
+      "config": {
+        "routerClass": "sap.m.routing.Router",
+        "type": "View",
+        "viewType": "XML",
+        "path": "doccap.ui5.view",
+        "controlId": "pages",
+        "controlAggregation": "pages",
+        "transition": "fade",
+        "async": true
+      },
+      "routes": [
+        { "name": "home", "pattern": "", "target": "home" },
+        { "name": "inbox", "pattern": "inbox:?query:", "target": "inbox" },
+        { "name": "folders", "pattern": "folders", "target": "folders" },
+        { "name": "submitted", "pattern": "submitted:?query:", "target": "submitted" },
+        { "name": "upload", "pattern": "upload", "target": "upload" },
+        { "name": "settings", "pattern": "settings", "target": "settings" },
+        { "name": "review", "pattern": "review/{docId}", "target": "review" }
+      ],
+      "targets": {
+        "home": { "viewName": "Home", "viewId": "home" },
+        "inbox": { "viewName": "Inbox", "viewId": "inbox" },
+        "folders": { "viewName": "Folders", "viewId": "folders" },
+        "submitted": { "viewName": "Inbox", "viewId": "submitted" },
+        "upload": { "viewName": "Upload", "viewId": "upload" },
+        "settings": { "viewName": "Settings", "viewId": "settings" },
+        "review": { "viewName": "Review", "viewId": "review" }
+      }
+    }
+  }
+}
