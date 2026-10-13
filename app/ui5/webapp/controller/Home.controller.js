@@ -10,7 +10,7 @@ sap.ui.define([
 
     onInit: function () {
       this.getView().setModel(new JSONModel({
-        counts: { attention: 0, review: 0, ready: 0, submitted: 0 },
+        counts: { extracted: 0, review: 0, ready: 0, submitted: 0 },
         recent: []
       }), "home");
 
@@ -22,12 +22,12 @@ sap.ui.define([
       const model = this.getView().getModel("home");
       try {
         const docs = await api.listDocuments();
-        const count = (s) => docs.filter((d) => d.status === s).length;
+        const count = (k) => docs.filter((d) => d.stageKey === k).length;
         model.setProperty("/counts", {
-          attention: count("Needs attention"),
-          review: count("In review"),
-          ready: count("Ready"),
-          submitted: count("Submitted")
+          extracted: count("extracted"),
+          review: count("review"),
+          ready: count("ready"),
+          submitted: count("submitted")
         });
         model.setProperty("/recent", docs.slice(0, 6));
       } catch (err) {
@@ -38,7 +38,7 @@ sap.ui.define([
     // ----- navigation -----
 
     onTile: function (e) {
-      const status = e.getSource().data("status");   // attention | review | ready | submitted
+      const status = e.getSource().data("status");   // extracted | review | ready | submitted
       this._router.navTo("documents", { "?query": { status: status } });
     },
 

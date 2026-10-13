@@ -9,8 +9,8 @@
         <SegmentedButton id="statusFilter" selectedKey="{list>/status}" selectionChange=".onStatus">
           <items>
             <SegmentedButtonItem key="all" text="All"/>
-            <SegmentedButtonItem key="attention" text="Needs attention"/>
-            <SegmentedButtonItem key="review" text="In review"/>
+            <SegmentedButtonItem key="extracted" text="Extracted"/>
+            <SegmentedButtonItem key="review" text="Needs review"/>
             <SegmentedButtonItem key="ready" text="Ready"/>
             <SegmentedButtonItem key="submitted" text="Submitted"/>
           </items>
@@ -54,8 +54,8 @@
             <cells>
               <ObjectIdentifier title="{list>fileName}"/>
               <Text text="{list>folder}"/>
-              <ObjectStatus text="{list>status}" state="{list>state}"/>
-              <Text text="{= ${list>attention} === null ? '–' : ${list>attention} }"/>
+              <ObjectStatus text="{list>stage}" state="{list>state}"/>
+              <Text text="{= ${list>flaggedCount} === null ? '–' : ${list>flaggedCount} }"/>
               <Text text="{= ${list>pages} || '–' }"/>
               <Text text="{list>uploadedLabel}"/>
             </cells>

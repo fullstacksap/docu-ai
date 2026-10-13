@@ -6,14 +6,13 @@ sap.ui.define([
 ], function (Controller, JSONModel, MessageBox, api) {
   "use strict";
 
-  // status filter keys (the statuses are renamed and made exact in the data piece)
+  // stage filter keys: "all" or a stage key from model/stage.js
   const FILTERS = {
-    open: (d) => d.status !== "Submitted",
-    attention: (d) => d.status === "Needs attention",
-    review: (d) => d.status === "In review",
-    ready: (d) => d.status === "Ready",
-    submitted: (d) => d.status === "Submitted",
-    all: () => true
+    all: () => true,
+    extracted: (d) => d.stageKey === "extracted",
+    review: (d) => d.stageKey === "review",
+    ready: (d) => d.stageKey === "ready",
+    submitted: (d) => d.stageKey === "submitted"
   };
 
   return Controller.extend("doccap.ui5.controller.Documents", {

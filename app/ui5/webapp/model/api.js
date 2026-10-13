@@ -3,13 +3,17 @@
  *
  * Everything that touches your OData service lives in this one file. Two modes:
  *   - real:  talks to the CAP service configured in CONFIG below
- *   - mock:  open the app with ?mock=1 to use webapp/mock/*.json and the sample PDF
+ *   - mock:  open the app with ?mock=1 to use webapp/mock/documents.json, the DOX-shaped
+ *            mock/dox-job.json (mapped by doxMap.js) and the sample PDF
  *
  * The entity and field names below are ASSUMPTIONS about the doc-cap service.
  * If yours differ, change CONFIG and the norm*() functions only; no view or
  * controller reads raw service data.
  */
-sap.ui.define([], function () {
+sap.ui.define([
+  "./stage",
+  "./doxMap"
+], function (stage, doxMap) {
   "use strict";
 
   const CONFIG = {
@@ -26,25 +30,6 @@ sap.ui.define([], function () {
 
   // ---------------------------------------------------------------- helpers
 
-  const STATUS = {
-    needsattention: "Needs attention",
-    inreview: "In review",
-    review: "In review",
-    extracted: "In review",
-    ready: "Ready",
-    reviewed: "Ready",
-    approved: "Ready",
-    submitted: "Submitted",
-    done: "Submitted"
-  };
-
-  const STATE = {
-    "Needs attention": "Warning",
-    "In review": "Information",
-    "Ready": "Success",
-    "Submitted": "None"
-  };
-
   function idLiteral(id) {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
       ? id
@@ -58,20 +43,38 @@ sap.ui.define([], function () {
   function dateLabel(iso) {
     if (!iso) { return ""; }
     const d = new Date(iso);
-    return isNaN(d) ? "" : d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+    return isNaN(d) ? "" : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
   }
 
+  /**
+   * One document as the UI sees it. The stage is derived (see stage.js), never read from a column.
+   * If the service already exposes fieldCount / flaggedCount / submitted, those are used.
+   * If it only has a free-text status, the stage falls back to that and the % is unknown.
+   */
   function normDoc(d) {
-    const raw = String(d.status || "").toLowerCase().replace(/[\s_-]/g, "");
-    const status = STATUS[raw] || d.status || "In review";
+    const hasCounts = typeof d.fieldCount === "number";
+    const counts = hasCounts
+      ? { submitted: !!d.submitted, fieldCount: d.fieldCount, flaggedCount: d.flaggedCount || 0 }
+      : null;
+    const st = stage.byKey(hasCounts ? stage.keyOf(counts) : stage.keyFromStatus(d.status));
+    const source = d.source || "Upload";
+
     return {
       id: d.ID,
       fileName: d.fileName || d.name || "(unnamed)",
       folder: d.folder || "Unfiled",
-      status: status,
-      state: /fail|error/i.test(status) ? "Error" : (STATE[status] || "None"),
+      stageKey: st.key,
+      stage: st.text,
+      state: st.state,
       pages: d.pages || d.pageCount || null,
-      attention: typeof d.attention === "number" ? d.attention : (d.needsAttention ?? null),
+      fieldCount: hasCounts ? d.fieldCount : null,
+      flaggedCount: hasCounts ? counts.flaggedCount : (typeof d.attention === "number" ? d.attention : null),
+      resolvedPct: hasCounts ? stage.resolvedPercent(counts) : null,
+      source: source,
+      sender: d.sender || null,
+      subject: d.subject || null,
+      intakeStatus: d.intakeStatus || null,
+      sourceText: d.sender ? source + " · " + d.sender : source,
       uploadedAt: d.createdAt || null,
       uploadedLabel: dateLabel(d.createdAt)
     };
@@ -155,15 +158,38 @@ sap.ui.define([], function () {
 
   // ---------------------------------------------------------------- mock mode
 
-  const mock = { docs: null, fields: null, items: null };
+  const mock = { docs: null, job: null, edits: {} };
 
   async function mockLoad() {
     if (mock.docs) { return; }
     const get = (f) => fetch(toUrl("mock/" + f)).then((r) => r.json());
-    const [docs, fields, items] = await Promise.all([get("documents.json"), get("fields.json"), get("lineitems.json")]);
+    const [docs, job] = await Promise.all([get("documents.json"), get("dox-job.json")]);
     mock.docs = docs;
-    mock.fields = fields;
-    mock.items = items;
+    mock.job = job;
+  }
+
+  // Which fields a mock document has flagged, in order. Every mock document shows the same
+  // sample invoice, so the fields are adjusted to match that document's flaggedCount.
+  const FLAG_ORDER = ["purchaseOrderNumber", "taxAmount", "dueDate", "senderBankName", "paymentTerms",
+    "documentDate", "senderName", "netAmount", "grossAmount", "documentNumber", "currencyCode"];
+  const TRUE_VALUES = { purchaseOrderNumber: "4500012873", taxAmount: "796.00" };   // what the page really says
+
+  function mockFields(doc) {
+    if (!doc.fieldCount) { return { fields: [], lineItems: [] }; }
+    const mapped = doxMap.map(mock.job);
+    const edits = mock.edits[doc.ID] || {};
+
+    mapped.fields.forEach((f) => {
+      const rank = FLAG_ORDER.indexOf(f.id);
+      if (rank >= 0 && rank < doc.flaggedCount) {
+        if (f.confidence == null || f.confidence >= 0.85) { f.confidence = 0.8; }
+      } else if (f.confidence != null && f.confidence < 0.85) {
+        f.confidence = 0.93;
+        if (TRUE_VALUES[f.id]) { f.value = TRUE_VALUES[f.id]; }
+      }
+      if (edits[f.id]) { f.value = edits[f.id].value; f.reviewed = true; }
+    });
+    return mapped;
   }
 
   // ---------------------------------------------------------------- public API
@@ -193,7 +219,8 @@ sap.ui.define([], function () {
     async getFields(docId) {
       if (MOCK) {
         await mockLoad();
-        return mock.fields.map((f) => normField(Object.assign({}, f)));   // every mock doc shows the same sample invoice
+        const doc = mock.docs.find((x) => x.ID === docId);
+        return mockFields(doc || { fieldCount: 0 }).fields.map(normField);
       }
       const r = await http("GET", CONFIG.fields + "?$filter=" + CONFIG.fieldsFilterKey + " eq " + idLiteral(docId));
       return (r.value || []).map(normField);
@@ -202,7 +229,8 @@ sap.ui.define([], function () {
     async getLineItems(docId) {
       if (MOCK) {
         await mockLoad();
-        return mock.items.map(normLineItem);
+        const doc = mock.docs.find((x) => x.ID === docId);
+        return mockFields(doc || { fieldCount: 0 }).lineItems.map(normLineItem);
       }
       try {
         const r = await http("GET", CONFIG.lineItems + "?$filter=" + CONFIG.fieldsFilterKey + " eq " + idLiteral(docId));
@@ -221,11 +249,25 @@ sap.ui.define([], function () {
       };
     },
 
-    async saveField(field) {
-      if (MOCK) { return; }
+    async saveField(docId, field) {
+      if (MOCK) {
+        (mock.edits[docId] = mock.edits[docId] || {})[field.id] = { value: field.value };
+        return;
+      }
       await http("PATCH", CONFIG.fields + "(" + idLiteral(field.id) + ")", {
         body: { value: field.value, reviewed: true }
       });
+    },
+
+    /**
+     * The review screen tells the data layer how many fields are still flagged, so the lists
+     * show the right stage. With a real service the counts come from the fields themselves
+     * (server side), so this does nothing there.
+     */
+    reportProgress(docId, counts) {
+      if (!MOCK || !mock.docs) { return; }
+      const d = mock.docs.find((x) => x.ID === docId);
+      if (d && !d.submitted) { d.fieldCount = counts.fieldCount; d.flaggedCount = counts.flaggedCount; }
     },
 
     /** target: "Grow" | "RISE". Destination-based routing is the backend's job. */
@@ -233,7 +275,7 @@ sap.ui.define([], function () {
       if (MOCK) {
         await mockLoad();
         const d = mock.docs.find((x) => x.ID === docId);
-        if (d) { d.status = "Submitted"; d.attention = 0; }
+        if (d) { d.submitted = true; }
         return;
       }
       await http("POST", CONFIG.documents + "(" + idLiteral(docId) + ")/" + CONFIG.submitAction, {
@@ -248,12 +290,17 @@ sap.ui.define([], function () {
           ID: "u" + Date.now(),
           fileName: file.name,
           folder: folder || "Unfiled",
-          status: "In review",
+          createdAt: new Date().toISOString(),
           pages: null,
-          attention: 0,
-          createdAt: new Date().toISOString()
+          fieldCount: 0,
+          flaggedCount: 0,
+          submitted: false,
+          source: "Upload",
+          intakeStatus: "Received"
         };
         mock.docs.unshift(doc);
+        // pretend extraction finishes a few seconds later
+        setTimeout(() => { doc.fieldCount = 11; doc.flaggedCount = 2; doc.pages = 2; doc.intakeStatus = "Done"; }, 4000);
         return normDoc(doc);
       }
       const created = await http("POST", CONFIG.documents, {

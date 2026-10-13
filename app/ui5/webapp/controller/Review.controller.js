@@ -4,8 +4,9 @@ sap.ui.define([
   "sap/ui/core/routing/History",
   "sap/m/MessageBox",
   "sap/m/MessageToast",
-  "../model/api"
-], function (Controller, JSONModel, History, MessageBox, MessageToast, api) {
+  "../model/api",
+  "../model/stage"
+], function (Controller, JSONModel, History, MessageBox, MessageToast, api, stage) {
   "use strict";
 
   const THUMB_WIDTH = 84;
@@ -191,10 +192,14 @@ sap.ui.define([
         ? needs.length + (needs.length === 1 ? " field still needs" : " fields still need") + " attention"
         : "All fields are confirmed");
 
+      // the document's stage follows from the field counts (one rule, in stage.js)
       const doc = model.getProperty("/doc");
-      if (doc && doc.status !== "Submitted") {
-        doc.status = needs.length ? "Needs attention" : "Ready";
-        doc.state = needs.length ? "Warning" : "Success";
+      if (doc && doc.stageKey !== "submitted") {
+        const st = stage.byKey(stage.keyOf({ submitted: false, fieldCount: total, flaggedCount: needs.length }));
+        doc.stageKey = st.key;
+        doc.stage = st.text;
+        doc.state = st.state;
+        api.reportProgress(this._docId, { fieldCount: total, flaggedCount: needs.length });
       }
 
       model.refresh(true);
@@ -204,7 +209,7 @@ sap.ui.define([
     _persist: function (f) {
       const key = f.value + "|" + f.reviewed;
       if (f._persisted === key) { return; }
-      api.saveField(f).then(() => { f._persisted = key; }).catch((err) => {
+      api.saveField(this._docId, f).then(() => { f._persisted = key; }).catch((err) => {
         MessageToast.show("Could not save \"" + f.label + "\": " + err.message);
       });
     },

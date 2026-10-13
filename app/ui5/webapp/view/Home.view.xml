@@ -9,15 +9,15 @@
 
       <!-- Counts -->
       <HBox wrap="Wrap" class="docaiTiles">
-        <GenericTile header="Needs attention" subheader="Open the queue" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">
-          <customData><core:CustomData key="status" value="attention"/></customData>
-          <TileContent><NumericContent value="{home>/counts/attention}" valueColor="Critical" withMargin="false"/></TileContent>
+        <GenericTile header="Extracted" subheader="Nothing to review yet" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">
+          <customData><core:CustomData key="status" value="extracted"/></customData>
+          <TileContent><NumericContent value="{home>/counts/extracted}" withMargin="false"/></TileContent>
         </GenericTile>
-        <GenericTile header="In review" subheader="Being checked" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">
+        <GenericTile header="Needs review" subheader="Flagged fields open" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">
           <customData><core:CustomData key="status" value="review"/></customData>
-          <TileContent><NumericContent value="{home>/counts/review}" withMargin="false"/></TileContent>
+          <TileContent><NumericContent value="{home>/counts/review}" valueColor="Critical" withMargin="false"/></TileContent>
         </GenericTile>
-        <GenericTile header="Ready to submit" subheader="Fully confirmed" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">
+        <GenericTile header="Ready" subheader="All fields resolved" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">
           <customData><core:CustomData key="status" value="ready"/></customData>
           <TileContent><NumericContent value="{home>/counts/ready}" valueColor="Good" withMargin="false"/></TileContent>
         </GenericTile>
@@ -37,7 +37,7 @@
         <StandardListItem
           title="{home>fileName}"
           description="{home>folder}"
-          info="{home>status}"
+          info="{home>stage}"
           infoState="{home>state}"
           icon="sap-icon://pdf-attachment"
           type="Navigation"

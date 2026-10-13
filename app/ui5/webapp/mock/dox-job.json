@@ -1,0 +1,428 @@
+{
+  "id": "mock-job-0001",
+  "status": "DONE",
+  "fileName": "sample-invoice.pdf",
+  "fileType": "PDF",
+  "documentType": "invoice",
+  "created": "2026-10-12T09:14:00Z",
+  "finished": "2026-10-12T09:14:21Z",
+  "extraction": {
+    "headerFields": [
+      {
+        "name": "senderName",
+        "category": "simple",
+        "value": "Orion Aviation Supplies Sdn Bhd",
+        "rawValue": "Orion Aviation Supplies Sdn Bhd",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.97,
+        "coordinates": {
+          "x": 0.0806,
+          "y": 0.0852,
+          "w": 0.3237,
+          "h": 0.0204
+        }
+      },
+      {
+        "name": "documentNumber",
+        "category": "simple",
+        "value": "INV-2026-00417",
+        "rawValue": "INV-2026-00417",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.99,
+        "coordinates": {
+          "x": 0.7022,
+          "y": 0.0872,
+          "w": 0.13,
+          "h": 0.0178
+        }
+      },
+      {
+        "name": "documentDate",
+        "category": "simple",
+        "value": "2026-10-02",
+        "rawValue": "02 Oct 2026",
+        "type": "date",
+        "page": 1,
+        "confidence": 0.96,
+        "coordinates": {
+          "x": 0.7022,
+          "y": 0.1062,
+          "w": 0.0982,
+          "h": 0.0178
+        }
+      },
+      {
+        "name": "purchaseOrderNumber",
+        "category": "simple",
+        "value": "4500012878",
+        "rawValue": "4500012878",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.78,
+        "coordinates": {
+          "x": 0.7022,
+          "y": 0.1252,
+          "w": 0.1001,
+          "h": 0.0178
+        }
+      },
+      {
+        "name": "currencyCode",
+        "category": "simple",
+        "value": "MYR",
+        "rawValue": "MYR",
+        "type": "string",
+        "page": 1,
+        "confidence": 0.99,
+        "coordinates": {
+          "x": 0.7022,
+          "y": 0.1442,
+          "w": 0.044,
+          "h": 0.0178
+        }
+      },
+      {
+        "name": "netAmount",
+        "category": "amount",
+        "value": 9950.0,
+        "rawValue": "9,950.00",
+        "type": "number",
+        "page": 1,
+        "confidence": 0.98,
+        "coordinates": {
+          "x": 0.8468,
+          "y": 0.3913,
+          "w": 0.0721,
+          "h": 0.0178
+        }
+      },
+      {
+        "name": "taxAmount",
+        "category": "amount",
+        "value": 769.0,
+        "rawValue": "769.00",
+        "type": "number",
+        "page": 1,
+        "confidence": 0.72,
+        "coordinates": {
+          "x": 0.8608,
+          "y": 0.4103,
+          "w": 0.0581,
+          "h": 0.0178
+        }
+      },
+      {
+        "name": "grossAmount",
+        "category": "amount",
+        "value": 10746.0,
+        "rawValue": "10,746.00",
+        "type": "number",
+        "page": 1,
+        "confidence": 0.95,
+        "coordinates": {
+          "x": 0.83,
+          "y": 0.4306,
+          "w": 0.0889,
+          "h": 0.0191
+        }
+      },
+      {
+        "name": "paymentTerms",
+        "category": "simple",
+        "value": "Net 30 days",
+        "rawValue": "Net 30 days",
+        "type": "string",
+        "page": 2,
+        "confidence": 0.91,
+        "coordinates": {
+          "x": 0.2486,
+          "y": 0.0848,
+          "w": 0.0964,
+          "h": 0.0178
+        }
+      },
+      {
+        "name": "dueDate",
+        "category": "simple",
+        "value": "2026-11-01",
+        "rawValue": "01 Nov 2026",
+        "type": "date",
+        "page": 2,
+        "confidence": 0.64,
+        "coordinates": {
+          "x": 0.2486,
+          "y": 0.1062,
+          "w": 0.102,
+          "h": 0.0178
+        }
+      },
+      {
+        "name": "senderBankName",
+        "category": "simple",
+        "value": "Example Bank Berhad",
+        "rawValue": "Example Bank Berhad",
+        "type": "string",
+        "page": 2,
+        "confidence": 0.88,
+        "coordinates": {
+          "x": 0.2486,
+          "y": 0.1276,
+          "w": 0.1739,
+          "h": 0.0178
+        }
+      }
+    ],
+    "lineItems": [
+      [
+        {
+          "name": "description",
+          "category": "lineItem",
+          "value": "Hydraulic seal kit",
+          "rawValue": "Hydraulic seal kit",
+          "type": "string",
+          "page": 1,
+          "confidence": 0.97,
+          "coordinates": {
+            "x": 0.131,
+            "y": 0.2796,
+            "w": 0.1337,
+            "h": 0.0178
+          }
+        },
+        {
+          "name": "quantity",
+          "category": "lineItem",
+          "value": 12,
+          "rawValue": "12",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.98,
+          "coordinates": {
+            "x": 0.6163,
+            "y": 0.2796,
+            "w": 0.0254,
+            "h": 0.0178
+          }
+        },
+        {
+          "name": "unitPrice",
+          "category": "lineItem",
+          "value": 480.0,
+          "rawValue": "480.00",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.97,
+          "coordinates": {
+            "x": 0.718,
+            "y": 0.2796,
+            "w": 0.0581,
+            "h": 0.0178
+          }
+        },
+        {
+          "name": "netAmount",
+          "category": "lineItem",
+          "value": 5760.0,
+          "rawValue": "5,760.00",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.97,
+          "coordinates": {
+            "x": 0.8468,
+            "y": 0.2796,
+            "w": 0.0721,
+            "h": 0.0178
+          }
+        }
+      ],
+      [
+        {
+          "name": "description",
+          "category": "lineItem",
+          "value": "Cabin filter assembly",
+          "rawValue": "Cabin filter assembly",
+          "type": "string",
+          "page": 1,
+          "confidence": 0.97,
+          "coordinates": {
+            "x": 0.131,
+            "y": 0.3034,
+            "w": 0.1626,
+            "h": 0.0178
+          }
+        },
+        {
+          "name": "quantity",
+          "category": "lineItem",
+          "value": 20,
+          "rawValue": "20",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.98,
+          "coordinates": {
+            "x": 0.6163,
+            "y": 0.3034,
+            "w": 0.0254,
+            "h": 0.0178
+          }
+        },
+        {
+          "name": "unitPrice",
+          "category": "lineItem",
+          "value": 135.5,
+          "rawValue": "135.50",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.97,
+          "coordinates": {
+            "x": 0.718,
+            "y": 0.3034,
+            "w": 0.0581,
+            "h": 0.0178
+          }
+        },
+        {
+          "name": "netAmount",
+          "category": "lineItem",
+          "value": 2710.0,
+          "rawValue": "2,710.00",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.97,
+          "coordinates": {
+            "x": 0.8468,
+            "y": 0.3034,
+            "w": 0.0721,
+            "h": 0.0178
+          }
+        }
+      ],
+      [
+        {
+          "name": "description",
+          "category": "lineItem",
+          "value": "Inspection consumables",
+          "rawValue": "Inspection consumables",
+          "type": "string",
+          "page": 1,
+          "confidence": 0.97,
+          "coordinates": {
+            "x": 0.131,
+            "y": 0.3271,
+            "w": 0.1869,
+            "h": 0.0178
+          }
+        },
+        {
+          "name": "quantity",
+          "category": "lineItem",
+          "value": 5,
+          "rawValue": "5",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.98,
+          "coordinates": {
+            "x": 0.6257,
+            "y": 0.3271,
+            "w": 0.0161,
+            "h": 0.0178
+          }
+        },
+        {
+          "name": "unitPrice",
+          "category": "lineItem",
+          "value": 220.0,
+          "rawValue": "220.00",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.97,
+          "coordinates": {
+            "x": 0.718,
+            "y": 0.3271,
+            "w": 0.0581,
+            "h": 0.0178
+          }
+        },
+        {
+          "name": "netAmount",
+          "category": "lineItem",
+          "value": 1100.0,
+          "rawValue": "1,100.00",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.97,
+          "coordinates": {
+            "x": 0.8468,
+            "y": 0.3271,
+            "w": 0.0721,
+            "h": 0.0178
+          }
+        }
+      ],
+      [
+        {
+          "name": "description",
+          "category": "lineItem",
+          "value": "Freight & handling",
+          "rawValue": "Freight & handling",
+          "type": "string",
+          "page": 1,
+          "confidence": 0.97,
+          "coordinates": {
+            "x": 0.131,
+            "y": 0.3509,
+            "w": 0.143,
+            "h": 0.0178
+          }
+        },
+        {
+          "name": "quantity",
+          "category": "lineItem",
+          "value": 1,
+          "rawValue": "1",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.98,
+          "coordinates": {
+            "x": 0.6257,
+            "y": 0.3509,
+            "w": 0.0161,
+            "h": 0.0178
+          }
+        },
+        {
+          "name": "unitPrice",
+          "category": "lineItem",
+          "value": 380.0,
+          "rawValue": "380.00",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.97,
+          "coordinates": {
+            "x": 0.718,
+            "y": 0.3509,
+            "w": 0.0581,
+            "h": 0.0178
+          }
+        },
+        {
+          "name": "netAmount",
+          "category": "lineItem",
+          "value": 380.0,
+          "rawValue": "380.00",
+          "type": "number",
+          "page": 1,
+          "confidence": 0.97,
+          "coordinates": {
+            "x": 0.8608,
+            "y": 0.3509,
+            "w": 0.0581,
+            "h": 0.0178
+          }
+        }
+      ]
+    ]
+  }
+}

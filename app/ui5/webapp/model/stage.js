@@ -1,0 +1,61 @@
+/**
+ * The one place that decides which stage a document is in.
+ *
+ * A stage is never stored. It is derived from three facts about a document:
+ *   submitted     - has it been sent to Grow / RISE
+ *   fieldCount    - how many fields extraction produced
+ *   flaggedCount  - how many fields are still flagged (low confidence and not yet confirmed)
+ *
+ * First match wins:
+ *   submitted                -> Submitted
+ *   fieldCount == 0          -> Extracted     (nothing to review yet: extraction pending or empty)
+ *   flaggedCount > 0         -> Needs review
+ *   otherwise                -> Ready
+ *
+ * The same rule has to exist in CAP (for the analytics service and the agent),
+ * see README "Stage logic in CAP". Keep the two identical.
+ */
+sap.ui.define([], function () {
+  "use strict";
+
+  const STAGES = [
+    { key: "extracted", text: "Extracted", state: "Information", icon: "sap-icon://document-text" },
+    { key: "review", text: "Needs review", state: "Warning", icon: "sap-icon://alert" },
+    { key: "ready", text: "Ready", state: "Success", icon: "sap-icon://accept" },
+    { key: "submitted", text: "Submitted", state: "None", icon: "sap-icon://paper-plane" }
+  ];
+
+  const BY_KEY = {};
+  STAGES.forEach((s) => { BY_KEY[s.key] = s; });
+
+  // For a service that does not expose field counts yet: map a free-text status to a stage.
+  const FROM_STATUS = {
+    submitted: "submitted", done: "submitted",
+    ready: "ready", approved: "ready", reviewed: "ready",
+    needsreview: "review", needsattention: "review", inreview: "review", review: "review",
+    extracted: "extracted", new: "extracted", pending: "extracted", processing: "extracted"
+  };
+
+  return {
+    STAGES: STAGES,
+    byKey: (key) => BY_KEY[key] || null,
+
+    keyOf: function (c) {
+      if (c.submitted) { return "submitted"; }
+      if (!c.fieldCount) { return "extracted"; }
+      if (c.flaggedCount > 0) { return "review"; }
+      return "ready";
+    },
+
+    keyFromStatus: function (status) {
+      return FROM_STATUS[String(status || "").toLowerCase().replace(/[\s_-]/g, "")] || "extracted";
+    },
+
+    /** Share of fields resolved (confirmed, or confident enough not to need it), 0..100, or null with no fields. */
+    resolvedPercent: function (c) {
+      if (!c.fieldCount) { return null; }
+      const open = Math.min(c.flaggedCount || 0, c.fieldCount);
+      return Math.round(((c.fieldCount - open) / c.fieldCount) * 100);
+    }
+  };
+});

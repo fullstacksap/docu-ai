@@ -15,7 +15,7 @@
     class="docaiReviewPage">
 
     <headerContent>
-      <ObjectStatus text="{review>/doc/status}" state="{review>/doc/state}" inverted="true" class="sapUiSmallMarginEnd"/>
+      <ObjectStatus text="{review>/doc/stage}" state="{review>/doc/state}" inverted="true" class="sapUiSmallMarginEnd"/>
     </headerContent>
 
     <content>
@@ -61,7 +61,7 @@
               id="attentionList"
               headerText="Needs attention ({review>/counts/needs})"
               noDataText="Nothing left to check"
-              items="{review>/attention}"
+              items="{path: 'review>/attention', templateShareable: false}"
               class="docaiQueue sapUiSmallMarginBottom">
               <StandardListItem
                 title="{review>label}"
@@ -74,13 +74,13 @@
             </List>
 
             <!-- Groups of fields -->
-            <VBox items="{review>/groups}" renderType="Bare">
+            <VBox items="{path: 'review>/groups', templateShareable: false}" renderType="Bare">
               <Panel
                 headerText="{review>name}"
                 expandable="true"
                 expanded="{review>expanded}"
                 class="docaiGroup sapUiTinyMarginBottom">
-                <VBox items="{review>fields}" renderType="Bare">
+                <VBox items="{path: 'review>fields', templateShareable: false}" renderType="Bare">
                   <VBox renderType="Bare" class="docaiField">
                     <customData>
                       <core:CustomData key="fid" value="{review>id}" writeToDom="true"/>
@@ -90,7 +90,7 @@
                       value="{review>value}"
                       valueState="{review>inputState}"
                       valueStateText="{review>stateText}"
-                      editable="{= ${review>/doc/status} !== 'Submitted' }"
+                      editable="{= ${review>/doc/stageKey} !== 'submitted' }"
                       width="100%"
                       change=".onFieldChange"
                       submit=".onFieldSubmit"/>
@@ -102,7 +102,7 @@
 
             <!-- Line items -->
             <Table
-              items="{review>/lineItems}"
+              items="{path: 'review>/lineItems', templateShareable: false}"
               headerText="Line items"
               visible="{= ${review>/lineItems}.length > 0 }"
               class="docaiLines sapUiSmallMarginTop">
@@ -137,7 +137,7 @@
         <Text text="{review>/footerText}"/>
         <ToolbarSpacer/>
         <Label text="Send to"/>
-        <Select selectedKey="{review>/target}" width="9rem" enabled="{= ${review>/doc/status} !== 'Submitted' }">
+        <Select selectedKey="{review>/target}" width="9rem" enabled="{= ${review>/doc/stageKey} !== 'submitted' }">
           <core:Item key="Grow" text="SAP Grow"/>
           <core:Item key="RISE" text="SAP RISE"/>
         </Select>
@@ -145,7 +145,7 @@
           text="Submit"
           type="Emphasized"
           icon="sap-icon://paper-plane"
-          enabled="{= ${review>/doc/status} !== 'Submitted' }"
+          enabled="{= ${review>/doc/stageKey} !== 'submitted' }"
           press=".onSubmit"/>
       </OverflowToolbar>
     </footer>
