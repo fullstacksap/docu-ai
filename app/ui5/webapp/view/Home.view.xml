@@ -1,0 +1,77 @@
+<mvc:View
+  controllerName="doccap.ui5.controller.Home"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core">
+
+  <Page id="page" showHeader="false" class="docaiPage">
+    <content>
+
+      <!-- AI strip: prompt box + suggestion chips, wired to the future chatbot app -->
+      <VBox class="docaiAiStrip" renderType="Bare">
+        <HBox alignItems="Center" class="docaiAiTitle">
+          <core:Icon src="sap-icon://ai" class="sapUiTinyMarginEnd"/>
+          <Title text="Ask about your documents" level="H4"/>
+        </HBox>
+        <HBox alignItems="Center" renderType="Bare" class="docaiAiPromptRow">
+          <Input
+            id="aiPrompt"
+            width="100%"
+            placeholder="e.g. Which invoices are waiting on a PO number?"
+            value="{home>/prompt}"
+            submit=".onAsk"
+            class="docaiAiPrompt"/>
+          <Button text="Ask" icon="sap-icon://paper-plane" type="Emphasized" press=".onAsk" class="sapUiTinyMarginBegin"/>
+        </HBox>
+        <HBox wrap="Wrap" items="{home>/chips}" class="docaiChips">
+          <Button text="{home>text}" press=".onChip" class="docaiChip sapUiTinyMarginEnd sapUiTinyMarginTop"/>
+        </HBox>
+        <MessageStrip
+          id="aiReply"
+          visible="{= !!${home>/reply} }"
+          text="{home>/reply}"
+          type="{home>/replyType}"
+          showIcon="true"
+          class="sapUiTinyMarginTop"/>
+      </VBox>
+
+      <!-- Counts -->
+      <HBox wrap="Wrap" class="docaiTiles">
+        <GenericTile header="Needs attention" subheader="Open the queue" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">
+          <customData><core:CustomData key="status" value="attention"/></customData>
+          <TileContent><NumericContent value="{home>/counts/attention}" valueColor="Critical" withMargin="false"/></TileContent>
+        </GenericTile>
+        <GenericTile header="In review" subheader="Being checked" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">
+          <customData><core:CustomData key="status" value="review"/></customData>
+          <TileContent><NumericContent value="{home>/counts/review}" withMargin="false"/></TileContent>
+        </GenericTile>
+        <GenericTile header="Ready to submit" subheader="Fully confirmed" press=".onTile" class="docaiTile sapUiSmallMarginEnd sapUiSmallMarginTop">
+          <customData><core:CustomData key="status" value="ready"/></customData>
+          <TileContent><NumericContent value="{home>/counts/ready}" valueColor="Good" withMargin="false"/></TileContent>
+        </GenericTile>
+        <GenericTile header="Submitted" subheader="Sent to Grow / RISE" press=".onTile" class="docaiTile sapUiSmallMarginTop">
+          <customData><core:CustomData key="status" value="submitted"/></customData>
+          <TileContent><NumericContent value="{home>/counts/submitted}" withMargin="false"/></TileContent>
+        </GenericTile>
+      </HBox>
+
+      <!-- Recent -->
+      <List
+        id="recentList"
+        class="docaiRecent sapUiSmallMarginTop"
+        headerText="Recent documents"
+        noDataText="Nothing uploaded yet"
+        items="{home>/recent}">
+        <StandardListItem
+          title="{home>fileName}"
+          description="{home>folder}"
+          info="{home>status}"
+          infoState="{home>state}"
+          icon="sap-icon://pdf-attachment"
+          type="Navigation"
+          press=".onOpenDoc"/>
+      </List>
+
+    </content>
+  </Page>
+</mvc:View>
