@@ -1,0 +1,74 @@
+[
+  {
+    "ID": "d1",
+    "fileName": "INV-2026-00417.pdf",
+    "folder": "Aviation Parts",
+    "status": "Needs attention",
+    "pages": 2,
+    "attention": 3,
+    "createdAt": "2026-10-12T09:14:00Z"
+  },
+  {
+    "ID": "d2",
+    "fileName": "INV-2026-00431.pdf",
+    "folder": "Aviation Parts",
+    "status": "In review",
+    "pages": 2,
+    "attention": 1,
+    "createdAt": "2026-10-12T10:02:00Z"
+  },
+  {
+    "ID": "d3",
+    "fileName": "CN-77120.pdf",
+    "folder": "Ground Services",
+    "status": "Ready",
+    "pages": 1,
+    "attention": 0,
+    "createdAt": "2026-10-11T15:40:00Z"
+  },
+  {
+    "ID": "d4",
+    "fileName": "INV-88213.pdf",
+    "folder": "Ground Services",
+    "status": "Needs attention",
+    "pages": 3,
+    "attention": 5,
+    "createdAt": "2026-10-11T08:21:00Z"
+  },
+  {
+    "ID": "d5",
+    "fileName": "PO-4500013011.pdf",
+    "folder": "Procurement",
+    "status": "Ready",
+    "pages": 1,
+    "attention": 0,
+    "createdAt": "2026-10-10T13:05:00Z"
+  },
+  {
+    "ID": "d6",
+    "fileName": "INV-2026-00388.pdf",
+    "folder": "Aviation Parts",
+    "status": "Submitted",
+    "pages": 2,
+    "attention": 0,
+    "createdAt": "2026-10-08T11:30:00Z"
+  },
+  {
+    "ID": "d7",
+    "fileName": "INV-77001.pdf",
+    "folder": "Catering",
+    "status": "Submitted",
+    "pages": 1,
+    "attention": 0,
+    "createdAt": "2026-10-07T16:48:00Z"
+  },
+  {
+    "ID": "d8",
+    "fileName": "scan-0009.pdf",
+    "folder": "Unfiled",
+    "status": "In review",
+    "pages": 1,
+    "attention": 2,
+    "createdAt": "2026-10-13T07:55:00Z"
+  }
+]
