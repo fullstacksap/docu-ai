@@ -1,0 +1,145 @@
+/* ---------- shell ---------- */
+.docaiRoot { background: var(--sapBackgroundColor); }
+
+/* ToolPage fills what is left under the ShellBar */
+.docaiToolPage { flex: 1 1 auto; min-height: 0; height: auto; }
+
+.docaiPage > section { padding: 0; }
+
+/* ---------- AI strip ---------- */
+.docaiAiStrip {
+  margin: 1rem 1rem 0;
+  padding: 1rem 1.25rem 1.1rem;
+  border-radius: 0.75rem;
+  background: var(--sapTile_Background);
+  border: 1px solid var(--sapTile_BorderColor, var(--sapList_BorderColor));
+  border-left: 4px solid var(--sapBrandColor);
+  box-shadow: var(--sapContent_Shadow0, none);
+}
+.docaiAiTitle { margin-bottom: 0.6rem; color: var(--sapTextColor); }
+.docaiAiPromptRow { width: 100%; }
+.docaiAiPromptRow .docaiAiPrompt { flex: 1 1 auto; }
+.docaiChips { margin-top: 0.15rem; }
+.docaiChip.sapMBtn {
+  border-radius: 1rem;
+  background: var(--sapBackgroundColor);
+  border: 1px solid var(--sapButton_BorderColor);
+}
+
+/* ---------- home tiles + recents ---------- */
+.docaiTiles { padding: 0 1rem; }
+.docaiRecent { margin: 1rem; width: auto; }
+
+/* ---------- review: layout ---------- */
+.docaiReviewPage > section { padding: 0; }
+
+.docaiPdfPane {
+  height: 100%;
+  background: var(--sapBackgroundColor);
+}
+.docaiPdfPane > .sapMTB { flex: 0 0 auto; }
+
+.docaiPdf {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+/* page strip (thumbnails) */
+.docaiStrip {
+  flex: 0 0 auto;
+  width: 6.2rem;
+  overflow-y: auto;
+  padding: 0.5rem 0.4rem;
+  background: var(--sapList_Background);
+  border-right: 1px solid var(--sapList_BorderColor);
+}
+.docaiThumb {
+  position: relative;
+  margin-bottom: 0.6rem;
+  cursor: pointer;
+  border: 2px solid transparent;
+  border-radius: 0.25rem;
+  line-height: 0;
+}
+.docaiThumb canvas {
+  width: 100%;
+  height: auto;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--sapList_BorderColor);
+}
+.docaiThumb:hover { border-color: var(--sapList_Hover_Background, var(--sapContent_FocusColor)); }
+.docaiThumbOn { border-color: var(--sapSelectedColor, var(--sapBrandColor)); }
+.docaiThumbNo {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 0 0.3rem;
+  font-size: 0.7rem;
+  line-height: 1.1rem;
+  border-radius: 0.5rem;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+}
+.docaiBadge {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  min-width: 1.1rem;
+  padding: 0 0.25rem;
+  font-size: 0.7rem;
+  line-height: 1.1rem;
+  text-align: center;
+  border-radius: 0.55rem;
+  background: var(--sapCriticalColor);
+  color: #fff;
+}
+.docaiBadge[hidden] { display: none; }
+
+/* page stage */
+.docaiStageWrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+  padding: 1rem;
+  background: var(--sapShell_Background, var(--sapBackgroundColor));
+}
+.docaiStage {
+  position: relative;
+  margin: 0 auto;
+  background: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+}
+.docaiStage canvas { display: block; }
+.docaiHl {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 2px solid var(--sapCriticalColor, #e9730c);
+  background: rgba(233, 115, 12, 0.18);
+  border-radius: 2px;
+  transition: all 0.12s ease-out;
+}
+.docaiHl[hidden] { display: none; }
+
+/* ---------- review: fields ---------- */
+.docaiFieldsPane { background: var(--sapBackgroundColor); }
+.docaiHint { color: var(--sapContent_LabelColor); font-size: var(--sapFontSmallSize); display: block; }
+
+.docaiField {
+  padding: 0.4rem 0.6rem 0.5rem;
+  margin-bottom: 0.15rem;
+  border-left: 3px solid transparent;
+  border-radius: 0.25rem;
+}
+.docaiField.docaiSel {
+  border-left-color: var(--sapBrandColor);
+  background: var(--sapList_SelectionBackgroundColor, rgba(0, 112, 242, 0.08));
+}
+.docaiMeta { margin-top: 0.15rem; font-size: var(--sapFontSmallSize); }
+
+.docaiQueue.sapMList { border-radius: 0.5rem; overflow: hidden; }
+.docaiGroup.sapMPanel { border-radius: 0.5rem; overflow: hidden; }
+.docaiLines.sapMList { border-radius: 0.5rem; overflow: hidden; }

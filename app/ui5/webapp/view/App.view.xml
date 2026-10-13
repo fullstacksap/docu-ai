@@ -1,0 +1,56 @@
+<mvc:View
+  controllerName="doccap.ui5.controller.App"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:f="sap.f"
+  xmlns:tnt="sap.tnt"
+  displayBlock="true"
+  height="100%">
+
+  <VBox height="100%" renderType="Bare" class="docaiRoot">
+
+    <f:ShellBar
+      id="shellBar"
+      title="Document AI"
+      secondTitle="Extraction review"
+      showMenuButton="true"
+      menuButtonPressed=".onToggleSideNav">
+      <f:searchManager>
+        <f:SearchManager
+          id="shellSearch"
+          placeholder="Search files and folders"
+          suggest=".onSuggest"
+          search=".onSearch"
+          suggestionItems="{shell>/suggestions}">
+          <f:suggestionItems>
+            <SuggestionItem text="{shell>text}" description="{shell>description}"/>
+          </f:suggestionItems>
+        </f:SearchManager>
+      </f:searchManager>
+    </f:ShellBar>
+
+    <tnt:ToolPage id="toolPage" class="docaiToolPage">
+      <tnt:sideContent>
+        <tnt:SideNavigation id="sideNav" selectedKey="home" itemSelect=".onNavSelect">
+          <tnt:NavigationList>
+            <tnt:NavigationListItem text="Home" icon="sap-icon://home" key="home"/>
+            <tnt:NavigationListItem text="Inbox" icon="sap-icon://inbox" key="inbox"/>
+            <tnt:NavigationListItem text="Folders" icon="sap-icon://folder-full" key="folders"/>
+            <tnt:NavigationListItem text="Submitted" icon="sap-icon://paper-plane" key="submitted"/>
+            <tnt:NavigationListItem text="Upload" icon="sap-icon://upload" key="upload"/>
+          </tnt:NavigationList>
+          <tnt:fixedItem>
+            <tnt:NavigationList>
+              <tnt:NavigationListItem text="Settings" icon="sap-icon://action-settings" key="settings"/>
+            </tnt:NavigationList>
+          </tnt:fixedItem>
+        </tnt:SideNavigation>
+      </tnt:sideContent>
+
+      <tnt:mainContents>
+        <NavContainer id="pages"/>
+      </tnt:mainContents>
+    </tnt:ToolPage>
+
+  </VBox>
+</mvc:View>
