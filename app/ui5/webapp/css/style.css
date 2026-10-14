@@ -255,3 +255,13 @@
 .docaiFileBox { min-width: 8rem; }
 .docaiFileBox .sapMInputBaseContentWrapper { border-radius: 0.5rem; }
 .docaiExtractBtn { flex: 0 0 auto; }
+
+span.sapMBtnInner.sapMBtnEmphasized .sapUiIcon, span.sapMBtnInner.sapMBtnEmphasized sapMBtnIcon {
+    color: #131e29;
+}
+
+span.sapMBtnInner.sapMBtnEmphasized {
+    background-color: #fff;
+    border-color: transparent;
+    color: transparent;
+}
