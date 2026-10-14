@@ -1,7 +1,12 @@
 sap.ui.define([
   "sap/ui/core/mvc/Controller",
-  "sap/ui/model/json/JSONModel"
-], function (Controller, JSONModel) {
+  "sap/ui/core/Fragment",
+  "sap/ui/model/json/JSONModel",
+  "sap/m/MessageBox",
+  "sap/m/MessageToast",
+  "../model/api",
+  "../model/docFilter"
+], function (Controller, Fragment, JSONModel, MessageBox, MessageToast, api, docFilter) {
   "use strict";
 
   // route name -> side navigation key (the review screen belongs to Documents)
@@ -20,13 +25,56 @@ sap.ui.define([
         expanded: window.innerWidth >= 1000   // start collapsed on narrow windows
       }), "shell");
 
+      // top bar state: what is in the file box, and what the Extract button should look like
+      this.getView().setModel(new JSONModel({
+        text: "",
+        suggestions: [],
+        inbox: [],
+        inboxCount: 0,
+        reviewCount: 0,
+        extractText: "Extract",
+        extractIcon: "sap-icon://upload",
+        extractType: "Emphasized",
+        extractEnabled: false
+      }), "bar");
+
+      this._docs = [];              // every document, as the lists see them
+      this._picked = null;          // the stored document chosen in the box
+      this._localFile = null;       // or a PDF chosen from this computer
+      this._started = new Set();    // ids extracted in this session: never offer Extract for them twice
+
+      // padding of the side column follows the expanded state (initial value + every change)
+      this.getView().getModel("shell").bindProperty("/expanded").attachChange(this._applySideClass, this);
+      this.getView().attachAfterRendering(this._applySideClass, this);
+
       this._router = this.getOwnerComponent().getRouter();
       this._router.attachRouteMatched(function (e) {
         this._routeName = e.getParameter("name");
         const key = ROUTE_TO_KEY[this._routeName];
         // set in code (not bound): a bound selectedKey is applied before the items exist and logs warnings
-        if (key) { this.byId("sideNav").setSelectedKey(key); }
+        if (key) { this._selectKey(key); }
+        this._loadDocs();   // keeps the Inbox and bell counts current
       }, this);
+
+      // the screens (and this bar) announce changes so every list stays current
+      this._bus = this.getOwnerComponent().getEventBus();
+      this._bus.subscribe("doccap", "docsChanged", this._loadDocs, this);
+    },
+
+    onExit: function () {
+      if (this._bus) { this._bus.unsubscribe("doccap", "docsChanged", this._loadDocs, this); }
+      if (this._inbox) { this._inbox.destroy(); }
+    },
+
+    _applySideClass: function () {
+      const side = this.byId("side");
+      if (side) {
+        side.toggleStyleClass("docaiSideExpanded", !!this.getView().getModel("shell").getProperty("/expanded"));
+      }
+    },
+
+    _selectKey: function (key) {
+      this.byId("sideNav").setSelectedKey(key);
     },
 
     onToggleSideNav: function () {
@@ -39,6 +87,246 @@ sap.ui.define([
       // Clicking the page you are already on should not stack history entries.
       // (Compare with the route, not the nav key: from a review screen, "Documents" must still navigate.)
       if (key !== this._routeName) { this._router.navTo(key); }
+    },
+
+    // ================= top bar =================
+
+    _bar: function () {
+      return this.getView().getModel("bar");
+    },
+
+    _loadDocs: async function () {
+      try {
+        const docs = await api.listDocuments();
+        docs.forEach((d) => { if (this._started.has(d.id)) { d.canExtract = false; } });
+        this._docs = docs;
+      } catch (err) {
+        this._docs = [];
+      }
+
+      const bar = this._bar();
+      const waiting = this._docs.filter((d) => d.canExtract);
+      bar.setProperty("/inbox", waiting.map((d) => ({
+        id: d.id,
+        fileName: d.fileName,
+        description: [d.folder, d.sender, d.subject].filter(Boolean).join(" · ")
+      })));
+      bar.setProperty("/inboxCount", waiting.length);
+      bar.setProperty("/reviewCount", this._docs.filter((d) => d.stageKey === "review").length);
+
+      // the picked file may have changed state (for example extraction just finished)
+      if (this._picked) {
+        this._picked = this._docs.find((d) => d.id === this._picked.id) || null;
+        if (!this._picked) { this._clearBox(); }
+      }
+      this._syncButton();
+    },
+
+    /** What Extract says and does depends only on what is in the box. */
+    _syncButton: function () {
+      const bar = this._bar();
+      let text = "Extract";
+      let icon = "sap-icon://upload";
+      let type = "Emphasized";
+      let enabled = false;
+
+      if (this._localFile) {
+        enabled = true;
+      } else if (this._picked) {
+        enabled = true;
+        if (!this._picked.canExtract) {          // already extracted (or running): do not spend another extraction
+          text = "Open";
+          icon = "sap-icon://display";
+          type = "Default";
+        }
+      }
+      bar.setProperty("/extractText", text);
+      bar.setProperty("/extractIcon", icon);
+      bar.setProperty("/extractType", type);
+      bar.setProperty("/extractEnabled", enabled);
+    },
+
+    _clearBox: function () {
+      this._picked = null;
+      this._localFile = null;
+      this._bar().setProperty("/text", "");
+      this._bar().setProperty("/suggestions", []);
+      const box = this.byId("fileBox");
+      if (box) { box.setValue(""); }
+      this._syncButton();
+    },
+
+    _pickDoc: function (doc) {
+      this._picked = doc;
+      this._localFile = null;
+      this._bar().setProperty("/text", doc.fileName);
+      this.byId("fileBox").setValue(doc.fileName);
+      this._bar().setProperty("/suggestions", []);
+      this._syncButton();
+    },
+
+    _suggest: function (term) {
+      return docFilter.apply(this._docs, { q: term, stage: "all", folder: docFilter.ALL, sort: "newest" })
+        .sort((a, b) => Number(b.canExtract) - Number(a.canExtract))   // files that can be extracted first
+        .slice(0, 8)
+        .map((d) => ({
+          id: d.id,
+          fileName: d.fileName,
+          hint: d.folder + " · " + (d.canExtract ? "Ready to extract" : "Already extracted")
+        }));
+    },
+
+    onSuggest: function (e) {
+      const term = (e.getParameter("suggestValue") || "").trim();
+      this._bar().setProperty("/suggestions", term ? this._suggest(term) : []);
+    },
+
+    onSuggestionSelected: function (e) {
+      const item = e.getParameter("selectedItem");
+      const doc = item && this._docs.find((d) => d.id === item.getKey());
+      if (doc) { this._pickDoc(doc); }
+    },
+
+    /** typing (or the clear icon) changes the box: anything typed after a pick drops the pick */
+    onBoxChange: function (e) {
+      const value = e.getParameter("value") || "";
+      this._bar().setProperty("/text", value);
+
+      const keeps = (this._picked && value === this._picked.fileName)
+        || (this._localFile && value === this._localFile.name);
+      if (!keeps) {
+        this._picked = null;
+        this._localFile = null;
+      }
+
+      // typing a file name in full counts as choosing it
+      const exact = !this._picked && !this._localFile && value.trim() &&
+        this._docs.find((d) => d.fileName.toLowerCase() === value.trim().toLowerCase());
+      if (exact) { this._pickDoc(exact); return; }
+
+      this._syncButton();
+    },
+
+    /** Enter: a full file name picks it, anything else shows the matching documents */
+    onBoxSubmit: function () {
+      if (this._picked || this._localFile) { return; }
+      const value = (this._bar().getProperty("/text") || "").trim();
+      if (value) { this._router.navTo("documents", { "?query": { q: value } }); }
+    },
+
+    /** the clip icon inside the box: choose a PDF from this computer */
+    onBrowse: function () {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".pdf,application/pdf";
+      input.onchange = () => {
+        const file = input.files && input.files[0];
+        if (!file) { return; }
+        if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) {
+          MessageBox.warning("Only PDF files can be extracted right now.");
+          return;
+        }
+        this._localFile = file;
+        this._picked = null;
+        this._bar().setProperty("/text", file.name);
+        this.byId("fileBox").setValue(file.name);
+        this._syncButton();
+      };
+      input.click();
+    },
+
+    onExtractPress: async function () {
+      const view = this.getView();
+
+      // 1) a file from this computer: store it, extraction starts
+      if (this._localFile) {
+        view.setBusy(true);
+        try {
+          const doc = await api.upload(this._localFile, "");
+          this._started.add(doc.id);
+          MessageToast.show(doc.fileName + " uploaded. Extraction has started.");
+          this._localFile = null;
+          this._picked = Object.assign({}, doc, { canExtract: false });
+          this._announceChange();
+        } catch (err) {
+          MessageBox.error("Upload failed: " + err.message);
+        } finally {
+          view.setBusy(false);
+        }
+        return;
+      }
+
+      const doc = this._picked;
+      if (!doc) { return; }
+
+      // 2) already extracted: open it instead of extracting again
+      if (!doc.canExtract) {
+        this._router.navTo("review", { docId: doc.id });
+        return;
+      }
+
+      // 3) a stored file (search, or Inbox from BPA): extract it
+      view.setBusy(true);
+      try {
+        await api.extract(doc.id);
+        this._started.add(doc.id);
+        this._picked = Object.assign({}, doc, { canExtract: false });
+        MessageToast.show("Extraction started for " + doc.fileName + ".");
+        this._announceChange();
+      } catch (err) {
+        MessageBox.error("Could not start extraction: " + err.message);
+      } finally {
+        view.setBusy(false);
+      }
+    },
+
+    /** refresh the bar and every list; in mock mode the pretend extraction finishes after ~4s, so refresh once more */
+    _announceChange: function () {
+      this._syncButton();
+      this._bus.publish("doccap", "docsChanged");
+      if (api.isMock) {
+        setTimeout(() => this._bus.publish("doccap", "docsChanged"), 4500);
+      }
+    },
+
+    // ----- Inbox (files BPA delivered) -----
+
+    onInbox: async function () {
+      if (!this._inbox) {
+        this._inbox = await Fragment.load({
+          id: this.getView().getId() + "--inbox",
+          name: "doccap.ui5.view.InboxDialog",
+          controller: this
+        });
+        this.getView().addDependent(this._inbox);
+      }
+      this._inbox.open();
+    },
+
+    onInboxSelect: function (e) {
+      const row = e.getParameter("listItem").getBindingContext("bar").getObject();
+      const doc = this._docs.find((d) => d.id === row.id);
+      if (doc) { this._pickDoc(doc); }
+      this._inbox.close();
+    },
+
+    onInboxClose: function () {
+      this._inbox.close();
+    },
+
+    // ----- help and bell -----
+
+    onHelp: function () {
+      MessageBox.information(
+        "Type a file name and pick it from the list, or click the clip to choose a PDF from your computer.\n\n" +
+        "Extract works on the file in the box. A file that was already extracted shows Open instead, so it is not extracted twice.\n\n" +
+        "Files that BPA delivers wait under Inbox.",
+        { title: "How it works" }
+      );
+    },
+
+    onBell: function () {
+      this._router.navTo("documents", { "?query": { stage: "review" } });
     }
   });
 });
