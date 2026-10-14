@@ -23,7 +23,8 @@ sap.ui.define([
     lineItems: "LineItems",
     fieldsFilterKey: "document_ID",         // FK from fields / line items back to the document
     contentPath: "content",                 // media property on Documents: Documents(<id>)/content
-    submitAction: "ReviewService.submit"    // bound action on Documents, body { target }
+    submitAction: "ReviewService.submit",   // bound action on Documents, body { target }
+    extractAction: "ReviewService.extract"  // ASSUMPTION: bound action on Documents that starts extraction for a received file
   };
 
   const MOCK = new URLSearchParams(window.location.search).get("mock") === "1";
@@ -76,6 +77,8 @@ sap.ui.define([
       sender: d.sender || null,
       subject: d.subject || null,
       intakeStatus: d.intakeStatus || null,
+      // received (e.g. from BPA) and not extracted yet: the only state in which Extract may run
+      canExtract: String(d.intakeStatus || "").toLowerCase() === "received" && !(d.fieldCount > 0),
       sourceText: d.sender ? source + " · " + d.sender : source,
       uploadedAt: d.createdAt || null,
       uploadedLabel: dateLabel(d.createdAt)
@@ -285,6 +288,21 @@ sap.ui.define([
       });
     },
 
+    /** Start extraction for a file that is already stored (for example one BPA delivered). */
+    async extract(docId) {
+      if (MOCK) {
+        await mockLoad();
+        const d = mock.docs.find((x) => x.ID === docId);
+        if (!d) { throw new Error("Document not found"); }
+        d.intakeStatus = "Processing";
+        // pretend extraction finishes a few seconds later
+        setTimeout(() => { d.fieldCount = 11; d.flaggedCount = 2; d.pages = d.pages || 2; d.intakeStatus = "Done"; }, 4000);
+        return normDoc(d);
+      }
+      await http("POST", CONFIG.documents + "(" + idLiteral(docId) + ")/" + CONFIG.extractAction, { body: {} });
+      return this.getDocument(docId);
+    },
+
     async upload(file, folder) {
       if (MOCK) {
         await mockLoad();
@@ -298,7 +316,7 @@ sap.ui.define([
           flaggedCount: 0,
           submitted: false,
           source: "Upload",
-          intakeStatus: "Received"
+          intakeStatus: "Processing"
         };
         mock.docs.unshift(doc);
         // pretend extraction finishes a few seconds later
