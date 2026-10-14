@@ -1,15 +1,46 @@
 /* ---------- shell: side navigation + page, no header ---------- */
+
 .docaiShell { background: var(--sapBackgroundColor); }
 
 .docaiSide {
   flex: 0 0 auto;
+  padding: 0.5rem 0.5rem 0.75rem;
   background: var(--sapList_Background);
   border-right: 1px solid var(--sapList_BorderColor);
+  box-sizing: border-box;
+  background-color: #f5f6f7;
+  transition: padding 0.2s ease;
 }
-.docaiNavToggle.sapMBtn { margin: 0.25rem 0.375rem 0; align-self: flex-start; }
 
-/* the nav fills what is left under the toggle and scrolls on its own if it must */
-.docaiSide > .docaiNav { flex: 1 1 auto; min-height: 0; height: auto; }
+.docaiSide.docaiSideExpanded {
+  padding: 0;
+}
+
+/* header row: title + toggle button, with a gap before the nav items */
+.docaiSideHead {
+  padding: 0.5rem 0.5rem;
+  margin-bottom: 0.75rem;
+  box-sizing: border-box;
+}
+.docaiSideExpanded .docaiSideHead { padding: 0.5rem 0.75rem; }
+.docaiSideTitle { font-weight: 700; }
+
+/* the nav (toggle, pages and Settings) fills the column and scrolls on its own if it must */
+.docaiSide > .docaiNavCard {
+  flex: 1 1 auto;
+  min-height: 0;
+  background: white;
+  border-radius: 0.5rem;
+}
+.docaiNavCard > .docaiNav {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  background: transparent;
+}
+.docaiNav .sapTntNLI,
+.docaiNav .sapTntNLI > .sapTntNLIFocusable { border-radius: 0.5rem; }
+.docaiNav .sapTntNL { padding-left: 0; padding-right: 0; }
 
 .docaiMain { flex: 1 1 auto; min-width: 0; }
 
@@ -23,7 +54,6 @@
   border-left: 4px solid var(--sapBrandColor);
   box-shadow: var(--sapContent_Shadow0, none);
 }
-.docaiAiTitle { margin-bottom: 0.6rem; color: var(--sapTextColor); }
 .docaiAiPromptRow { width: 100%; }
 .docaiAiPromptRow .docaiAiPrompt { flex: 1 1 auto; }
 .docaiChips { margin-top: 0.15rem; }
@@ -38,45 +68,34 @@
 .docaiHomeTop { width: 100%; }
 .docaiHomeTop .docaiHomeSearch { flex: 1 1 auto; }
 
-/* stage bar */
+/* stage cards: separate, bordered, with a gap between them */
 .docaiStages {
-  margin: 1rem 0;
-  background: var(--sapTile_Background);
-  border: 1px solid var(--sapList_BorderColor);
-  border-radius: 0.75rem;
-  overflow: hidden;
+  margin: 0 0 1rem;
+  gap: 1rem;
 }
 .docaiStages > .docaiStage {
   position: relative;
   flex: 1 1 0;
   min-width: 0;
   padding: 0.75rem 1.25rem 0.85rem;
-  border-top: 4px solid var(--sapNeutralBorderColor, var(--sapList_BorderColor));
-}
-.docaiStage + .docaiStage { border-left: 1px solid var(--sapList_BorderColor); }
-.docaiStage[data-stage="extracted"] { border-top-color: var(--sapInformativeColor); }
-.docaiStage[data-stage="review"] { border-top-color: var(--sapCriticalColor); }
-.docaiStage[data-stage="ready"] { border-top-color: var(--sapPositiveColor); }
-.docaiStage[data-stage="submitted"] { border-top-color: var(--sapNeutralColor); }
-/* a small chevron between stages shows the order */
-.docaiStage + .docaiStage::before {
-  content: "\203A";
-  position: absolute;
-  left: -0.6rem;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 1.2rem;
-  height: 1.2rem;
-  line-height: 1.05rem;
-  text-align: center;
-  border-radius: 50%;
-  background: var(--sapList_Background);
+  background: var(--sapTile_Background);
   border: 1px solid var(--sapList_BorderColor);
-  color: var(--sapContent_IconColor);
+  border-top: 4px solid var(--sapNeutralBorderColor, var(--sapList_BorderColor));
+  border-radius: 0.75rem;
+  box-sizing: border-box;
 }
+.docaiStages > .docaiStage[data-stage="extracted"] { border-top-color: var(--sapInformativeColor);     background: white; border-bottom: 1px solid #0070f2;}
+.docaiStages > .docaiStage[data-stage="review"] { border-top-color: var(--sapCriticalColor);     background: white; border-bottom: 1px solid #e76500;}
+.docaiStages > .docaiStage[data-stage="ready"] { border-top-color: var(--sapPositiveColor);     background: white; border-bottom: 1px solid #188918;}
+.docaiStages > .docaiStage[data-stage="submitted"] { border-top-color: var(--sapNeutralColor);      background: white; border-bottom: 1px solid greenyellow;}
 .docaiStageCount.sapMTitle { font-size: 1.75rem; line-height: 2.1rem; margin-bottom: 0.1rem; }
 
-.docaiDocTable.sapMList { border-radius: 0.5rem; overflow: hidden; }
+.docaiDocTable.sapMList {
+  border: 1px solid var(--sapList_BorderColor);
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+.docaiListBar.sapMTB { padding-left: 1rem; padding-right: 1rem; }
 .docaiMoreRow { margin-top: 0.75rem; gap: 1rem; }
 
 /* ---------- review: layout ---------- */
@@ -192,3 +211,47 @@
 .docaiQueue.sapMList { border-radius: 0.5rem; overflow: hidden; }
 .docaiGroup.sapMPanel { border-radius: 0.5rem; overflow: hidden; }
 .docaiLines.sapMList { border-radius: 0.5rem; overflow: hidden; }
+
+/*--background--*/
+
+.docaiShell,
+.docaiMain,
+.docaiPage,
+.docaiPage > section { background: #f5f6f7; }
+
+.docaiNav,
+.docaiNav .sapTntSideNavigation,
+.docaiNav .sapTntNL { background: transparent; box-shadow: none; }
+
+/* ================= friendlier layer ================= */
+
+/* search + Extract row (Home and Documents) */
+.docaiHomeTop { margin-bottom: 1rem; }
+.docaiHomeSearch.sapMSF { border-radius: 0.5rem; }
+
+/* stage cards: the whole card is the link, and it lifts a little on hover */
+.docaiStages > .docaiStage { cursor: pointer; transition: box-shadow 0.15s, transform 0.15s; }
+.docaiStages > .docaiStage:hover { box-shadow: 0 4px 12px rgba(85, 107, 129, 0.2); transform: translateY(-1px); }
+.docaiStageLabel.sapMLnk { position: static; }
+.docaiStageLabel.sapMLnk::after { content: ""; position: absolute; inset: 0; border-radius: 0.75rem; }
+
+/* list toolbar: calm, buttons on the right */
+.docaiListBar.sapMTB { background: transparent; border-bottom: 1px solid var(--sapList_BorderColor); }
+.docaiDocTable .sapMLIB:hover { cursor: pointer; }
+
+.sapMSFF {
+  border-radius: 2rem;
+}
+
+/* ================= top bar: file box + Extract on the left, Inbox / Help / bell on the right ================= */
+.docaiTopBar {
+  height: 3.5rem;
+  box-sizing: border-box;
+  padding: 0 1.25rem;
+  gap: 1rem;
+}
+.docaiTopLeft { flex: 1 1 auto; min-width: 0; max-width: 42rem; }
+.docaiTopRight { flex: 0 0 auto; gap: 0.25rem; }
+.docaiFileBox { min-width: 8rem; }
+.docaiFileBox .sapMInputBaseContentWrapper { border-radius: 0.5rem; }
+.docaiExtractBtn { flex: 0 0 auto; }
