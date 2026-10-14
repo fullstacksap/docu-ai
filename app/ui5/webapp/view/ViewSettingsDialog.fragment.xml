@@ -1,0 +1,34 @@
+<core:FragmentDefinition
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core">
+
+  <!-- Opened by the Filter and Sort buttons above the document list (see BaseController). -->
+  <ViewSettingsDialog confirm=".onViewSettingsConfirm">
+    <sortItems>
+      <ViewSettingsItem key="newest" text="Newest first"/>
+      <ViewSettingsItem key="oldest" text="Oldest first"/>
+      <ViewSettingsItem key="name" text="Name (A–Z)"/>
+      <ViewSettingsItem key="flagged" text="Most flagged"/>
+    </sortItems>
+    <filterItems>
+      <ViewSettingsFilterItem
+        key="stage"
+        text="Stage"
+        multiSelect="false"
+        items="{path: 'docs>/stageChoices', templateShareable: false}">
+        <items>
+          <ViewSettingsItem key="{docs>key}" text="{docs>text}"/>
+        </items>
+      </ViewSettingsFilterItem>
+      <ViewSettingsFilterItem
+        key="folder"
+        text="Folder"
+        multiSelect="false"
+        items="{path: 'docs>/folderChoices', templateShareable: false}">
+        <items>
+          <ViewSettingsItem key="{docs>key}" text="{docs>text}"/>
+        </items>
+      </ViewSettingsFilterItem>
+    </filterItems>
+  </ViewSettingsDialog>
+</core:FragmentDefinition>

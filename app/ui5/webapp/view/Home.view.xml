@@ -8,22 +8,6 @@
     <content>
       <VBox renderType="Bare" class="docaiHomeWrap">
 
-        <!-- search + Extract -->
-        <HBox alignItems="Center" renderType="Bare" class="docaiHomeTop">
-          <SearchField
-            id="search"
-            width="100%"
-            placeholder="Search documents and folders"
-            search=".onSearch"
-            class="docaiHomeSearch"/>
-          <Button
-            text="Extract"
-            icon="sap-icon://upload"
-            type="Emphasized"
-            press=".onExtract"
-            class="sapUiSmallMarginBegin"/>
-        </HBox>
-
         <!-- stage bar: Extracted > Needs review > Ready > Submitted -->
         <HBox
           renderType="Bare"

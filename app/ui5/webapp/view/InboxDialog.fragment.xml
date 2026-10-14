@@ -1,0 +1,28 @@
+<core:FragmentDefinition
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core">
+
+  <!-- Files that BPA delivered and nobody has extracted yet. Picking one puts it in the file box. -->
+  <Dialog title="Inbox: files from BPA" contentWidth="32rem" contentHeight="22rem" draggable="true" resizable="false">
+    <content>
+      <MessageStrip
+        text="Pick a file to put it in the search box, then click Extract."
+        showIcon="true"
+        class="sapUiSmallMargin"/>
+      <List
+        mode="None"
+        items="{path: 'bar>/inbox', templateShareable: false}"
+        noDataText="No files waiting. Files that BPA sends will show up here."
+        itemPress=".onInboxSelect">
+        <StandardListItem
+          type="Active"
+          icon="sap-icon://pdf-attachment"
+          title="{bar>fileName}"
+          description="{bar>description}"/>
+      </List>
+    </content>
+    <endButton>
+      <Button text="Close" press=".onInboxClose"/>
+    </endButton>
+  </Dialog>
+</core:FragmentDefinition>

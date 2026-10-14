@@ -1,0 +1,21 @@
+<core:FragmentDefinition
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core">
+
+  <!-- Search + Extract, at the top of Home and Documents. Needs a "docs" model with q, and .onQuery / .onExtract. -->
+  <HBox alignItems="Center" renderType="Bare" class="docaiHomeTop">
+    <SearchField
+      width="100%"
+      placeholder="Search documents and folders"
+      value="{docs>/q}"
+      liveChange=".onQuery"
+      search=".onQuery"
+      class="docaiHomeSearch"/>
+    <Button
+
+      icon="sap-icon://upload"
+      type="Emphasized"
+      press=".onExtract"
+      class="sapUiSmallMarginBegin"/>
+  </HBox>
+</core:FragmentDefinition>

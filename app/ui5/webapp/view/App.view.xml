@@ -2,21 +2,31 @@
   controllerName="doccap.ui5.controller.App"
   xmlns:mvc="sap.ui.core.mvc"
   xmlns="sap.m"
+  xmlns:core="sap.ui.core"
   xmlns:tnt="sap.tnt"
   displayBlock="true"
   height="100%">
 
-  <!-- No header bar: just the navigation on the left and the page on the right. -->
+  <!-- Side navigation on the left; top bar + page on the right. -->
   <HBox height="100%" renderType="Bare" class="docaiShell">
 
-    <VBox renderType="Bare" height="100%" class="docaiSide sapUiSizeCompact">
-      <Button
-        icon="sap-icon://menu2"
-        type="Transparent"
-        tooltip="Collapse or expand the menu"
-        press=".onToggleSideNav"
-        class="docaiNavToggle"/>
-
+    <VBox id="side" renderType="Bare" height="100%" class="docaiSide sapUiSizeCompact">
+      <!-- One white card holds the header row and the nav items together -->
+      <VBox renderType="Bare" class="docaiNavCard">
+      <!-- Header row: title on the left, blue collapse/expand button at the far end -->
+      <HBox
+        renderType="Bare"
+        width="100%"
+        alignItems="Center"
+        justifyContent="{= ${shell>/expanded} ? 'SpaceBetween' : 'Center' }"
+        class="docaiSideHead">
+        <Title text="Doc AI" level="H5" visible="{shell>/expanded}" class="docaiSideTitle"/>
+        <Button
+          type="Emphasized"
+          icon="{= ${shell>/expanded} ? 'sap-icon://navigation-left-arrow' : 'sap-icon://navigation-right-arrow' }"
+          tooltip="{= ${shell>/expanded} ? 'Collapse menu' : 'Expand menu' }"
+          press=".onToggleSideNav"/>
+      </HBox>
       <tnt:SideNavigation
         id="sideNav"
         expanded="{shell>/expanded}"
@@ -33,10 +43,72 @@
           </tnt:NavigationList>
         </tnt:fixedItem>
       </tnt:SideNavigation>
+      </VBox>
     </VBox>
 
     <VBox renderType="Bare" height="100%" class="docaiMain">
-      <NavContainer id="pages" height="100%"/>
+
+      <!-- Top bar. Left: the file box + Extract (Extract only ever acts on the file in the box).
+           Right: Inbox (files BPA delivered), Help, Bell (documents needing review). -->
+      <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" class="docaiTopBar">
+
+        <HBox renderType="Bare" alignItems="Center" class="docaiTopLeft">
+          <Input
+            id="fileBox"
+            class="docaiFileBox"
+            width="100%"
+            placeholder="Search a file to extract, or click the clip to browse"
+            value="{bar>/text}"
+            showSuggestion="true"
+            filterSuggests="false"
+            showClearIcon="true"
+            showValueHelp="true"
+            valueHelpIconSrc="sap-icon://attachment"
+            valueHelpRequest=".onBrowse"
+            liveChange=".onBoxChange"
+            change=".onBoxChange"
+            suggest=".onSuggest"
+            suggestionItemSelected=".onSuggestionSelected"
+            submit=".onBoxSubmit"
+            suggestionItems="{path: 'bar>/suggestions', templateShareable: false}">
+            <layoutData>
+              <FlexItemData growFactor="1" baseSize="0"/>
+            </layoutData>
+            <suggestionItems>
+              <core:ListItem key="{bar>id}" text="{bar>fileName}" additionalText="{bar>hint}"/>
+            </suggestionItems>
+          </Input>
+          <Button
+            text="{bar>/extractText}"
+            icon="{bar>/extractIcon}"
+            type="{bar>/extractType}"
+            enabled="{bar>/extractEnabled}"
+            press=".onExtractPress"
+            class="sapUiTinyMarginBegin docaiExtractBtn"/>
+        </HBox>
+
+        <HBox renderType="Bare" alignItems="Center" class="docaiTopRight">
+          <Button
+            text="Inbox"
+            icon="sap-icon://inbox"
+            type="Transparent"
+            tooltip="Files received from BPA"
+            press=".onInbox">
+            <customData>
+              <BadgeCustomData key="badge" value="{bar>/inboxCount}" visible="{= ${bar>/inboxCount} > 0 }"/>
+            </customData>
+          </Button>
+          <Button icon="sap-icon://sys-help" type="Transparent" tooltip="Help" press=".onHelp"/>
+          <Button icon="sap-icon://bell" type="Transparent" tooltip="Documents that need review" press=".onBell">
+            <customData>
+              <BadgeCustomData key="badge" value="{bar>/reviewCount}" visible="{= ${bar>/reviewCount} > 0 }"/>
+            </customData>
+          </Button>
+        </HBox>
+
+      </HBox>
+
+      <NavContainer id="pages" height="calc(100% - 3.5rem)"/>
     </VBox>
 
   </HBox>

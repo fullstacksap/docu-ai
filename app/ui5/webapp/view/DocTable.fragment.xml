@@ -9,11 +9,29 @@
   -->
   <Table
     items="{path: 'docs>/rows', templateShareable: false}"
-    headerText="{docs>/headerText}"
     growing="{docs>/growing}"
     growingThreshold="25"
-    noDataText="No documents match"
+    noDataText="No documents match. Try clearing the filters."
     class="docaiDocTable">
+    <headerToolbar>
+      <OverflowToolbar class="docaiListBar">
+        <Title text="{docs>/headerText}" level="H5"/>
+        <ToolbarSpacer/>
+        <Button
+          icon="sap-icon://clear-filter"
+          tooltip="Clear filters"
+          type="Transparent"
+          visible="{docs>/filtered}"
+          press=".onClearFilters"/>
+        <Button
+          icon="sap-icon://filter"
+          tooltip="Filter"
+          type="{= ${docs>/dialogFiltered} ? 'Emphasized' : 'Transparent' }"
+          press=".onOpenFilter"/>
+        <Button icon="sap-icon://sort" tooltip="Sort" type="Transparent" press=".onOpenSort"/>
+        <Button icon="sap-icon://refresh" tooltip="Refresh" type="Transparent" press=".onRefresh"/>
+      </OverflowToolbar>
+    </headerToolbar>
     <columns>
       <Column><Text text="Document"/></Column>
       <Column minScreenWidth="Tablet" demandPopin="true"><Text text="Folder"/></Column>
