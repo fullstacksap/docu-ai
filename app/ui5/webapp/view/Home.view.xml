@@ -8,40 +8,122 @@
     <content>
       <VBox renderType="Bare" class="docaiHomeWrap">
 
-        <!-- stage bar: Extracted > Needs review > Ready > Submitted -->
-        <HBox
-          renderType="Bare"
-          class="docaiStages"
-          items="{path: 'home>/stages', templateShareable: false}">
-          <VBox renderType="Bare" class="docaiStage">
-            <customData>
-              <core:CustomData key="stage" value="{home>key}" writeToDom="true"/>
-            </customData>
-            <Title text="{home>count}" level="H2" class="docaiStageCount"/>
-            <Link text="{home>text}" press=".onStage" class="docaiStageLabel">
-              <customData>
-                <core:CustomData key="stage" value="{home>key}"/>
-              </customData>
-            </Link>
+        <!-- greeting + one-line AI briefing + the one thing to do next -->
+        <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" class="docaiGreet">
+          <VBox renderType="Bare">
+            <Title text="{home>/greeting}" level="H2"/>
+            <HBox renderType="Bare" alignItems="Center" class="docaiBrief">
+              <core:Icon src="sap-icon://ai" class="docaiBriefIcon sapUiTinyMarginEnd" tooltip="Generated from your document list"/>
+              <Text text="{home>/briefing}"/>
+            </HBox>
           </VBox>
-        </HBox>
-
-        <!-- latest documents -->
-        <core:Fragment fragmentName="doccap.ui5.view.DocTable" type="XML"/>
-
-        <HBox justifyContent="Center" alignItems="Center" renderType="Bare" class="docaiMoreRow">
           <Button
-            text="Show more"
-            icon="sap-icon://slim-arrow-down"
-            type="Transparent"
-            visible="{home>/canShowMore}"
-            press=".onShowMore"/>
-          <Link
-            text="View all documents"
-            visible="{home>/showAll}"
-            press=".onViewAll"/>
+            text="Review next"
+            icon="sap-icon://action"
+            type="Emphasized"
+            visible="{= ${home>/reviewTotal} > 0 }"
+            press=".onReviewNext"/>
         </HBox>
 
+        <!-- nothing extracted yet -->
+        <IllustratedMessage
+          visible="{home>/empty}"
+          illustrationType="sapIllus-NoData"
+          title="No documents yet"
+          description="Choose a PDF in the box at the top and click Extract to get started.">
+          <additionalContent>
+            <Button text="Extract a document" icon="sap-icon://upload" type="Emphasized" press=".onExtract"/>
+          </additionalContent>
+        </IllustratedMessage>
+
+        <VBox renderType="Bare" visible="{= !${home>/empty} }">
+
+          <!-- pipeline: Extracted > Needs review > Ready > Submitted (one card, four segments) -->
+          <HBox
+            renderType="Bare"
+            class="docaiPipeline"
+            items="{path: 'home>/stages', templateShareable: false}">
+            <VBox renderType="Bare" class="docaiPipeStage">
+              <customData>
+                <core:CustomData key="stage" value="{home>key}" writeToDom="true"/>
+                <core:CustomData key="has" value="{= ${home>count} > 0 }" writeToDom="true"/>
+              </customData>
+              <Title text="{home>count}" level="H2" class="docaiPipeCount"/>
+              <Link text="{home>text}" press=".onStage" class="docaiPipeLabel">
+                <customData>
+                  <core:CustomData key="stage" value="{home>key}"/>
+                </customData>
+              </Link>
+            </VBox>
+          </HBox>
+
+          <!-- attention list and AI prompt side by side; they stack on a narrow window -->
+          <HBox renderType="Bare" wrap="Wrap" alignItems="Stretch" class="docaiSplit">
+            <!-- the documents that need a person, worst first -->
+            <VBox renderType="Bare" visible="{= ${home>/attention}.length > 0 }" class="docaiAttention">
+              <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" class="docaiAttnHead">
+                <Title text="Needs your attention" level="H5"/>
+                <Link text="View all" press=".onViewReview"/>
+              </HBox>
+              <List
+                items="{path: 'home>/attention', templateShareable: false}"
+                showSeparators="Inner"
+                class="docaiAttnList">
+                <CustomListItem type="Active" press=".onAttentionPress">
+                  <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" class="docaiAttnRow">
+                    <ObjectIdentifier title="{home>fileName}" text="{home>meta}"/>
+                    <HBox renderType="Bare" alignItems="Center">
+                      <ObjectStatus text="{home>flaggedText}" state="Warning" icon="sap-icon://alert" class="sapUiSmallMarginEnd"/>
+                      <Button text="Review" press=".onAttentionPress"/>
+                    </HBox>
+                  </HBox>
+                </CustomListItem>
+              </List>
+            </VBox>
+
+            <!-- AI prompt: hands the question over to the Ask AI page -->
+            <VBox renderType="Bare" class="docaiAskCard">
+              <HBox renderType="Bare" alignItems="Center" class="sapUiTinyMarginBottom">
+                <core:Icon src="sap-icon://ai" class="docaiBriefIcon sapUiTinyMarginEnd"/>
+                <Title text="Ask AI" level="H5"/>
+              </HBox>
+              <Text text="Ask about your documents in plain words." class="docaiAskHint"/>
+              <HBox renderType="Bare" alignItems="Center" class="sapUiSmallMarginTop">
+                <Input
+                  width="100%"
+                  placeholder="e.g. Which invoices need attention?"
+                  value="{home>/prompt}"
+                  submit=".onAsk"
+                  class="docaiAiPrompt">
+                  <layoutData>
+                    <FlexItemData growFactor="1" baseSize="0"/>
+                  </layoutData>
+                </Input>
+                <Button icon="sap-icon://paper-plane" tooltip="Ask" type="Emphasized" press=".onAsk" class="sapUiTinyMarginBegin"/>
+              </HBox>
+              <HBox wrap="Wrap" renderType="Bare" items="{path: 'home>/chips', templateShareable: false}">
+                <Button text="{home>text}" press=".onChip" class="docaiChip sapUiTinyMarginEnd sapUiTinyMarginTop"/>
+              </HBox>
+            </VBox>
+          </HBox>
+
+          <!-- latest documents -->
+          <core:Fragment fragmentName="doccap.ui5.view.DocTable" type="XML"/>
+
+          <HBox justifyContent="Center" alignItems="Center" renderType="Bare" class="docaiMoreRow">
+            <Button
+              text="Show more"
+              icon="sap-icon://slim-arrow-down"
+              type="Transparent"
+              visible="{home>/canShowMore}"
+              press=".onShowMore"/>
+            <Link
+              text="View all documents"
+              visible="{home>/showAll}"
+              press=".onViewAll"/>
+          </HBox>
+
+        </VBox>
       </VBox>
     </content>
   </Page>

@@ -32,6 +32,7 @@ sap.ui.define([
         inbox: [],
         inboxCount: 0,
         reviewCount: 0,
+        showTopBar: false, 
         extractText: "Extract",
         extractIcon: "sap-icon://upload",
         extractType: "Emphasized",
@@ -50,6 +51,7 @@ sap.ui.define([
       this._router = this.getOwnerComponent().getRouter();
       this._router.attachRouteMatched(function (e) {
         this._routeName = e.getParameter("name");
+        this._bar().setProperty("/showTopBar", this._routeName === "home");   // <-- add
         const key = ROUTE_TO_KEY[this._routeName];
         // set in code (not bound): a bound selectedKey is applied before the items exist and logs warnings
         if (key) { this._selectKey(key); }

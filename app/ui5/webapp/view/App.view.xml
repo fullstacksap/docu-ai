@@ -50,7 +50,7 @@
 
       <!-- Top bar. Left: the file box + Extract (Extract only ever acts on the file in the box).
            Right: Inbox (files BPA delivered), Help, Bell (documents needing review). -->
-      <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" class="docaiTopBar">
+      <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" class="docaiTopBar" visible="{bar>/showTopBar}">
 
         <HBox renderType="Bare" alignItems="Center" class="docaiTopLeft">
           <Input
@@ -108,7 +108,7 @@
 
       </HBox>
 
-      <NavContainer id="pages" height="calc(100% - 3.5rem)"/>
+      <NavContainer id="pages" height="{= ${bar>/showTopBar} ? 'calc(100% - 3.5rem)' : '100%' }"/>
     </VBox>
 
   </HBox>

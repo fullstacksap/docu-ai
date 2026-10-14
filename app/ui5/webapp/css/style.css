@@ -256,12 +256,77 @@
 .docaiFileBox .sapMInputBaseContentWrapper { border-radius: 0.5rem; }
 .docaiExtractBtn { flex: 0 0 auto; }
 
-span.sapMBtnInner.sapMBtnEmphasized .sapUiIcon, span.sapMBtnInner.sapMBtnEmphasized sapMBtnIcon {
-    color: #131e29;
-}
-
-span.sapMBtnInner.sapMBtnEmphasized {
+/* collapse/expand button in the side nav only */
+.docaiSideHead .sapMBtnInner.sapMBtnEmphasized {
     background-color: #fff;
     border-color: transparent;
     color: transparent;
 }
+
+.docaiSideHead .sapMBtnInner.sapMBtnEmphasized .sapUiIcon,
+.docaiSideHead .sapMBtnInner.sapMBtnEmphasized .sapMBtnIcon {
+    color: #131e29;
+}
+
+.docaiSideHead .sapMBtnInner.sapMBtnEmphasized:hover,
+.docaiSideHead .sapMBtnInner.sapMBtnEmphasized:active {
+    background-color: #f0f1f2;
+    border-color: transparent;
+}
+
+/* APPEND THIS TO THE END OF css/style.css (replaces the earlier home v2 block if you already added it) */
+/* ================= home v2: greeting, pipeline, AI prompt, attention list ================= */
+.docaiGreet { margin-bottom: 1.25rem; gap: 1rem; }
+.docaiBrief { margin-top: 0.35rem; }
+.docaiBriefIcon.sapUiIcon { color: #7a3fe4; font-size: 1rem; }
+
+/* one card, four segments; only "Needs review" picks up colour, and only when something is waiting */
+.docaiPipeline {
+  background: #fff;
+  border: 1px solid var(--sapList_BorderColor);
+  border-radius: 0.75rem;
+  margin: 0 0 1.25rem;
+  overflow: hidden;
+}
+.docaiPipeStage {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.9rem 1.25rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.docaiPipeStage + .docaiPipeStage { border-left: 1px solid var(--sapList_BorderColor); }
+.docaiPipeStage:hover { background: #f5f6f7; }
+.docaiPipeCount.sapMTitle { font-size: 1.75rem; line-height: 2.1rem; margin-bottom: 0.1rem; }
+.docaiPipeStage[data-stage="review"][data-has="true"] .docaiPipeCount.sapMTitle { color: var(--sapCriticalTextColor, #b44f00); }
+.docaiPipeLabel.sapMLnk { position: static; }
+.docaiPipeLabel.sapMLnk::after { content: ""; position: absolute; inset: 0; }
+
+/* AI prompt card */
+.docaiAskCard {
+  flex: 2 1 18rem;
+  min-width: 0;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid var(--sapList_BorderColor);
+  border-radius: 0.75rem;
+  padding: 0.9rem 1.25rem 1rem;
+}
+.docaiAskHint { color: var(--sapContent_LabelColor); }
+
+/* attention list + AI prompt in one row; wraps to two rows on a narrow window */
+.docaiSplit { gap: 1.25rem; margin-bottom: 1.25rem; }
+
+/* attention list */
+.docaiAttention {
+  flex: 3 1 26rem;
+  min-width: 0;
+  background: #fff;
+  border: 1px solid var(--sapList_BorderColor);
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+.docaiAttnHead { padding: 0.75rem 1rem; border-bottom: 1px solid var(--sapList_BorderColor); }
+.docaiAttnList.sapMList { background: transparent; }
+.docaiAttnRow { width: 100%; padding: 0.6rem 1rem; box-sizing: border-box; }

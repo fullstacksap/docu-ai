@@ -1,8 +1,9 @@
 sap.ui.define([
   "sap/ui/core/mvc/Controller",
   "sap/ui/model/json/JSONModel",
-  "../model/chatbot"
-], function (Controller, JSONModel, chatbot) {
+  "../model/chatbot",
+  "../model/api"
+], function (Controller, JSONModel, chatbot, api) {
   "use strict";
 
   return Controller.extend("doccap.ui5.controller.Ask", {
@@ -14,6 +15,17 @@ sap.ui.define([
         replyType: "Information",
         chips: chatbot.suggestions.map((t) => ({ text: t }))
       }), "ask");
+
+      // a question typed on Home arrives here: fill it in and ask straight away
+      this.getOwnerComponent().getRouter().getRoute("ask").attachPatternMatched(function () {
+        const component = this.getOwnerComponent();
+        const pending = component.pendingPrompt;
+        component.pendingPrompt = null;
+        if (pending) {
+          this.getView().getModel("ask").setProperty("/prompt", pending);
+          this.onAsk();
+        }
+      }, this);
     },
 
     onChip: function (e) {
@@ -31,8 +43,10 @@ sap.ui.define([
       try {
         const r = await chatbot.ask(prompt, { page: "ask" });
         if (!r.connected) {
-          model.setProperty("/reply", "The chatbot app is not connected yet. Your question was not sent anywhere.");
-          model.setProperty("/replyType", "Warning");
+          // demo: answer from the document list the UI already has
+          const docs = await api.listDocuments();
+          model.setProperty("/reply", "Demo answer from your document list: " + chatbot.demoAnswer(prompt, docs));
+          model.setProperty("/replyType", "Information");
         } else {
           model.setProperty("/reply", r.answer);
           model.setProperty("/replyType", "Success");

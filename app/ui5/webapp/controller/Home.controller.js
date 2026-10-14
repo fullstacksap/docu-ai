@@ -4,12 +4,23 @@ sap.ui.define([
   "sap/m/MessageBox",
   "../model/api",
   "../model/stage",
-  "../model/docFilter"
-], function (BaseController, JSONModel, MessageBox, api, stage, docFilter) {
+  "../model/docFilter",
+  "../model/chatbot"
+], function (BaseController, JSONModel, MessageBox, api, stage, docFilter, chatbot) {
   "use strict";
 
   const FIRST = 10;   // rows shown at first
   const MORE = 25;    // rows after "Show more"; beyond that, go to Documents
+  const USER_NAME = "Mars";   // demo: shown in the greeting
+  const ATTENTION = 4;        // documents listed under "Needs your attention"
+
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+
+  function greeting() {
+    const h = new Date().getHours();
+    const part = h < 12 ? "Good morning" : (h < 18 ? "Good afternoon" : "Good evening");
+    return USER_NAME ? part + ", " + USER_NAME : part;
+  }
 
   return BaseController.extend("doccap.ui5.controller.Home", {
 
@@ -34,7 +45,14 @@ sap.ui.define([
       this.getView().setModel(new JSONModel({
         stages: stage.STAGES.map((s) => ({ key: s.key, text: s.text, count: 0 })),
         canShowMore: false,
-        showAll: false
+        showAll: false,
+        greeting: greeting(),
+        briefing: "",
+        reviewTotal: 0,
+        attention: [],
+        empty: false,
+        prompt: "",
+        chips: chatbot.suggestions.slice(0, 3).map((t) => ({ text: t }))
       }), "home");
 
       this.getRouter().getRoute("home").attachPatternMatched(this._onMatched, this);
@@ -69,7 +87,42 @@ sap.ui.define([
         text: s.text,
         count: this._all.filter((d) => d.stageKey === s.key).length
       })));
+      home.setProperty("/greeting", greeting());
+      this._syncOverview();
       this._apply();
+    },
+
+    /** attention list + the one-line briefing: plain counts from the loaded list (no backend, no model) */
+    _syncOverview: function () {
+      const home = this.getView().getModel("home");
+      const inReview = this._all
+        .filter((d) => d.stageKey === "review")
+        .sort((a, b) => (b.flaggedCount || 0) - (a.flaggedCount || 0));
+      const ready = this._all.filter((d) => d.stageKey === "ready").length;
+
+      home.setProperty("/empty", !this._all.length);
+      home.setProperty("/reviewTotal", inReview.length);
+      home.setProperty("/attention", inReview.slice(0, ATTENTION).map((d) => ({
+        id: d.id,
+        fileName: d.fileName,
+        meta: [d.folder, d.uploadedLabel].filter(Boolean).join(" · "),
+        flaggedText: plural(d.flaggedCount || 0, "flagged field", "flagged fields")
+      })));
+
+      let text;
+      if (!this._all.length) {
+        text = "No documents yet. Extract your first file to get started.";
+      } else if (inReview.length) {
+        const top = inReview[0];
+        text = plural(inReview.length, "document needs", "documents need") + " review. " +
+          top.fileName + " has the most flagged fields (" + top.flaggedCount + ")." +
+          (ready ? " " + ready + " ready to submit." : "");
+      } else if (ready) {
+        text = "Nothing left to review. " + plural(ready, "document is", "documents are") + " ready to submit.";
+      } else {
+        text = "Nothing is waiting for you.";
+      }
+      home.setProperty("/briefing", text);
     },
 
     _apply: function () {
@@ -95,6 +148,37 @@ sap.ui.define([
 
     onStage: function (e) {
       this.getRouter().navTo("documents", { "?query": { stage: e.getSource().data("stage") } });
+    },
+
+    onReviewNext: function () {
+      const first = this.getView().getModel("home").getProperty("/attention/0");
+      if (first) { this.getRouter().navTo("review", { docId: first.id }); }
+    },
+
+    onAttentionPress: function (e) {
+      const row = e.getSource().getBindingContext("home").getObject();
+      this.getRouter().navTo("review", { docId: row.id });
+    },
+
+    onViewReview: function () {
+      this.getRouter().navTo("documents", { "?query": { stage: "review" } });
+    },
+
+    // ----- AI prompt: open Ask AI with the question already filled in -----
+
+    onAsk: function () {
+      const home = this.getView().getModel("home");
+      this._goAsk((home.getProperty("/prompt") || "").trim());
+      home.setProperty("/prompt", "");
+    },
+
+    onChip: function (e) {
+      this._goAsk(e.getSource().getText());
+    },
+
+    _goAsk: function (question) {
+      this.getOwnerComponent().pendingPrompt = question || null;
+      this.getRouter().navTo("ask");
     },
 
     onShowMore: function () {
