@@ -59,6 +59,9 @@ sap.ui.define([
       : null;
     const st = stage.byKey(hasCounts ? stage.keyOf(counts) : stage.keyFromStatus(d.status));
     const source = d.source || "Upload";
+    // extraction state: running, or failed (shown on the document page; a failed run is not a stage)
+    const run = String(d.intakeStatus || d.status || "").toLowerCase();
+    const processing = ["processing", "extracting", "uploaded"].includes(run) && !(d.fieldCount > 0);
 
     return {
       id: d.ID,
@@ -77,6 +80,9 @@ sap.ui.define([
       sender: d.sender || null,
       subject: d.subject || null,
       intakeStatus: d.intakeStatus || null,
+      processing: processing,
+      failed: run === "failed",
+      errorText: d.errorText || null,
       // received (e.g. from BPA) and not extracted yet: the only state in which Extract may run
       canExtract: String(d.intakeStatus || "").toLowerCase() === "received" && !(d.fieldCount > 0),
       sourceText: d.sender ? source + " · " + d.sender : source,
