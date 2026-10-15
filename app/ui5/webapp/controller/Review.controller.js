@@ -7,12 +7,16 @@ sap.ui.define([
   "../model/api",
   "../model/stage",
   "../model/summary",
-  "../model/history"
-], function (Controller, JSONModel, History, MessageBox, MessageToast, api, stage, summary, history) {
+  "../model/history",
+  "../model/validation"
+], function (Controller, JSONModel, History, MessageBox, MessageToast, api, stage, summary, history, validation) {
   "use strict";
 
   const THUMB_WIDTH = 84;
   const SUBMIT_ANYWAY = "Submit anyway";
+  const TARGET_NAMES = { Grow: "SAP Grow", RISE: "SAP RISE" };
+
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 
   return Controller.extend("doccap.ui5.controller.Review", {
 
@@ -23,6 +27,8 @@ sap.ui.define([
       this._docId = null;
       this._flat = [];        // all fields in reading order
       this._byId = {};
+      this._byKey = {};       // fields by DOX name (documentNumber, ...), which is what validation errors point at
+      this._saving = new Set();   // field saves still on their way to the service
       this._selected = null;
       this._active = false;
 
@@ -81,6 +87,7 @@ sap.ui.define([
         pageText: "",
         footerText: "",
         target: "Grow",
+        validation: this._validationState({ status: "idle" }),
         processing: false,
         failed: false,
         errorText: "",
@@ -108,6 +115,7 @@ sap.ui.define([
       this._selected = null;
       this._flat = [];
       this._byId = {};
+      this._byKey = {};
       this._hlField = null;
       model.setData(this._emptyModel());
       view.setBusy(true);
@@ -145,10 +153,13 @@ sap.ui.define([
 
       const groups = [];
       const index = {};
+      this._byId = {};
+      this._byKey = {};
       fields.forEach((f, i) => {
         f._order = i;
         this._derive(f);
         this._byId[f.id] = f;
+        this._byKey[f.key] = f;
         if (!index[f.group]) {
           index[f.group] = { name: f.group, expanded: true, fields: [] };
           groups.push(index[f.group]);
@@ -175,6 +186,7 @@ sap.ui.define([
       model.setProperty("/errorText", doc.errorText || "");
       model.setProperty("/groups", groups);
       model.setProperty("/lineItems", items);
+      model.setProperty("/validation", this._validationState({ status: "idle", target: model.getProperty("/target") }));
       this._recompute();
     },
 
@@ -186,20 +198,22 @@ sap.ui.define([
       const edited = f.value !== f.original;
 
       f.needs = !f.reviewed && low;
-      f.inputState = f.needs ? "Warning" : "None";
-      f.stateText = f.needs ? "Low confidence. Check this value against the document." : "";
+      // a validation error (set by _validate, cleared when the value changes) outranks the confidence warning
+      f.inputState = f.error ? "Error" : (f.needs ? "Warning" : "None");
+      f.stateText = f.error ? f.error : (f.needs ? "Low confidence. Check this value against the document." : "");
       f.confidenceText = pct;
-      f.state = f.reviewed ? "Success" : (f.needs ? "Warning" : "None");
-      f.icon = f.reviewed ? "sap-icon://accept" : (f.needs ? "sap-icon://alert" : "");
+      f.state = f.error ? "Error" : (f.reviewed ? "Success" : (f.needs ? "Warning" : "None"));
+      f.icon = f.error ? "sap-icon://error" : (f.reviewed ? "sap-icon://accept" : (f.needs ? "sap-icon://alert" : ""));
       f.meta = [
         pct ? "Confidence " + pct : "",
         "page " + f.page,
-        f.reviewed ? (edited ? "Edited" : "Confirmed") : (f.needs ? "Needs attention" : "")
+        f.error ? "Fails validation" : (f.reviewed ? (edited ? "Edited" : "Confirmed") : (f.needs ? "Needs attention" : ""))
       ].filter(Boolean).join(" · ");
     },
 
     _recompute: function () {
       const model = this.getView().getModel("review");
+      this._markStale();
       const needs = this._flat.filter((f) => f.needs);
       const total = this._flat.length;
       const reviewed = this._flat.filter((f) => f.reviewed).length;
@@ -243,7 +257,7 @@ sap.ui.define([
       const cur = stage.STAGES.findIndex((s) => s.key === doc.stageKey);
       const pct = total ? Math.round(((total - needs) / total) * 100) : 0;
 
-      return stage.STAGES.map((s, i) => {
+      const steps = stage.STAGES.map((s, i) => {
         let state = i < cur ? "done" : (i === cur ? "current" : "todo");
         let sub = "";
 
@@ -263,6 +277,31 @@ sap.ui.define([
 
         return { n: i + 1, key: s.key, title: s.text, sub: sub, state: state };
       });
+
+      // Validation is a step of its own, between Ready and Submitted. It is not a stage (stage.js): whether a
+      // document passed is a fact about the last validation run, not about its fields.
+      steps.splice(steps.findIndex((s) => s.key === "submitted"), 0, this._validationStep(doc));
+      steps.forEach((s, i) => { s.n = i + 1; });
+      return steps;
+    },
+
+    _validationStep: function (doc) {
+      const v = this.getView().getModel("review").getProperty("/validation") || {};
+      const step = { key: "validation", title: "Validation", state: "todo", sub: "Checked against SAP" };
+      if (doc.stageKey === "submitted") {
+        step.state = "done"; step.sub = "Passed";
+      } else if (v.status === "running") {
+        step.state = "busy"; step.sub = "Checking with " + v.targetName;
+      } else if (v.status === "invalid") {
+        step.state = "error"; step.sub = plural(v.errorCount, "error", "errors") + " to fix";
+      } else if (v.status === "valid") {
+        step.state = "done"; step.sub = v.warningCount ? "Passed, with warnings" : "Passed";
+      } else if (v.status === "stale") {
+        step.sub = "Changed, check again";
+      } else if (doc.stageKey === "ready") {
+        step.sub = "Runs when you submit";
+      }
+      return step;
     },
 
     // ================================================================ extraction in progress
@@ -294,6 +333,7 @@ sap.ui.define([
         if (this._docId !== id) { return; }
         this._flat = [];
         this._byId = {};
+        this._byKey = {};
         this._selected = null;
         this._buildModel(doc, fields, items);
         this.getOwnerComponent().getEventBus().publish("doccap", "docsChanged");   // lists and counts catch up
@@ -319,6 +359,7 @@ sap.ui.define([
         const doc = await api.getDocument(id);
         this._flat = [];
         this._byId = {};
+        this._byKey = {};
         this._buildModel(doc, [], []);
         this.getOwnerComponent().getEventBus().publish("doccap", "docsChanged");
         if (doc.processing) { this._startPoll(); }
@@ -342,9 +383,10 @@ sap.ui.define([
       }
 
       if (f._persisted === key) { return; }
-      api.saveField(this._docId, f).then(() => { f._persisted = key; }).catch((err) => {
+      const saving = api.saveField(this._docId, f).then(() => { f._persisted = key; }).catch((err) => {
         MessageToast.show("Could not save \"" + f.label + "\": " + err.message);
-      });
+      }).finally(() => { this._saving.delete(saving); });
+      this._saving.add(saving);
     },
 
     _confirm: function (f, advance) {
@@ -658,35 +700,218 @@ sap.ui.define([
     },
 
     onSubmit: function () {
-      const model = this.getView().getModel("review");
-      const needs = model.getProperty("/counts/needs");
-      const target = model.getProperty("/target");
+      const needs = this.getView().getModel("review").getProperty("/counts/needs");
 
-      const go = async () => {
-        const view = this.getView();
-        view.setBusy(true);
-        try {
-          await api.submit(this._docId, target);
-          history.add(this._docId, "Submitted to SAP " + target);
-          MessageToast.show("Submitted to SAP " + target + (api.isMock ? " (mock)" : ""));
-          this._router.navTo("documents", { "?query": { stage: "submitted" } });
-        } catch (err) {
-          MessageBox.error("Submit failed: " + err.message);
-        } finally {
-          view.setBusy(false);
-        }
-      };
-
+      // 1. review: open fields can still be sent on purpose
       if (needs > 0) {
         MessageBox.confirm(needs + (needs === 1 ? " field still needs" : " fields still need") + " attention. Submit anyway?", {
           title: "Submit with open fields",
           actions: [SUBMIT_ANYWAY, MessageBox.Action.CANCEL],
           emphasizedAction: SUBMIT_ANYWAY,
-          onClose: (action) => { if (action === SUBMIT_ANYWAY) { go(); } }
+          onClose: (action) => { if (action === SUBMIT_ANYWAY) { this._validateAndSend(); } }
         });
       } else {
-        go();
+        this._validateAndSend();
       }
+    },
+
+    /** 2. validation, 3. straight to SAP when it passes; when it fails, nothing is sent and the errors are shown. */
+    _validateAndSend: async function () {
+      const model = this.getView().getModel("review");
+      const docId = this._docId;
+      const target = model.getProperty("/target");
+
+      const result = await this._validate();
+      if (!result || this._docId !== docId) { return; }
+
+      if (!result.ok) {
+        MessageToast.show("Not sent. " + plural(result.errorCount, "error", "errors") + " to fix first.");
+        this._showFirstError(result.errors);
+        return;
+      }
+
+      const view = this.getView();
+      view.setBusy(true);
+      try {
+        await api.submit(docId, target);
+        history.add(docId, "Submitted to SAP " + target);
+        MessageToast.show("Validated and submitted to SAP " + target + (api.isMock ? " (mock)" : ""));
+        this._router.navTo("documents", { "?query": { stage: "submitted" } });
+      } catch (err) {
+        MessageBox.error("Submit failed: " + err.message);
+      } finally {
+        view.setBusy(false);
+      }
+    },
+
+    // ================================================================ validation
+
+    onValidate: async function () {
+      const result = await this._validate();
+      if (!result) { return; }
+      if (result.ok) {
+        MessageToast.show(result.warningCount ? "Passed, with " + plural(result.warningCount, "warning", "warnings") : "Passed validation");
+      } else {
+        this._showFirstError(result.errors);
+      }
+    },
+
+    onTargetChange: function () {
+      this._markStale();
+    },
+
+    onValidationPress: function (e) {
+      const err = e.getSource().getBindingContext("review").getObject();
+      const f = err.field && (this._byKey[err.field] || this._byId[err.field]);
+      if (f) { this._select(f); }
+    },
+
+    /**
+     * Runs both layers (validation.js) against the selected target and shows the result.
+     * Resolves to { ok, errors, errorCount, warningCount }, or null if the user moved to another document.
+     * ok is only true when nothing blocks; a service that cannot be reached is a blocking error, never a pass.
+     */
+    _validate: async function () {
+      const model = this.getView().getModel("review");
+      const docId = this._docId;
+      const target = model.getProperty("/target");
+      const items = model.getProperty("/lineItems") || [];
+
+      this._setValidation({ status: "running", target: target, errors: model.getProperty("/validation/errors") });
+
+      // what the browser can check on its own
+      const local = validation.check(this._flat, items);
+
+      // what only SAP can check; CAP reads the saved fields, so wait for any edit still being saved
+      let remote = [];
+      try {
+        await Promise.allSettled(Array.from(this._saving));
+        const unsaved = this._flat.filter((f) => f._logged && f._persisted !== f._logged);
+        if (unsaved.length) {
+          throw new Error("Could not save your change to " + unsaved.map((f) => f.label).join(", ") + ", so SAP cannot check it. Try the edit again.");
+        }
+        const answer = await api.validate(docId, target, {
+          fields: this._flat.map((f) => ({ key: f.key, value: f.value })),
+          lineItems: items
+        });
+        remote = answer.errors || [];
+        if (answer.skipped) {
+          remote = remote.concat([{
+            field: null, rule: "skipped", severity: validation.WARNING, source: "SAP",
+            message: "SAP checks are switched off (validateAction in model/api.js is empty). Only the format checks ran."
+          }]);
+        }
+      } catch (err) {
+        remote = [{
+          field: null, rule: "service", severity: validation.ERROR, source: "SAP",
+          message: "Could not check this document with SAP: " + err.message
+        }];
+      }
+      if (this._docId !== docId) { return null; }
+
+      const errors = validation.merge(local, remote).map((e) => this._decorate(e));
+      const ok = validation.statusOf(errors) === "VALID";
+
+      // mark the fields that failed, and remember what was checked so a later edit shows up as stale
+      this._flat.forEach((f) => { f.error = null; f._validatedValue = f.value; });
+      errors.filter((e) => e.severity === validation.ERROR).forEach((e) => {
+        const f = e.field && (this._byKey[e.field] || this._byId[e.field]);
+        if (f && !f.error) { f.error = e.message; }
+      });
+      this._flat.forEach((f) => this._derive(f));
+
+      const counts = {
+        errorCount: errors.filter((e) => e.severity === validation.ERROR).length,
+        warningCount: errors.filter((e) => e.severity === validation.WARNING).length
+      };
+      this._setValidation({ status: ok ? "valid" : "invalid", target: target, errors: errors });
+      this._recompute();
+
+      history.add(docId, "Validated for SAP " + target + ": " + (ok
+        ? (counts.warningCount ? "passed with " + plural(counts.warningCount, "warning", "warnings") : "passed")
+        : plural(counts.errorCount, "error", "errors")));
+      model.setProperty("/history", history.list(docId));
+
+      return { ok: ok, errors: errors, errorCount: counts.errorCount, warningCount: counts.warningCount };
+    },
+
+    /** Adds what the list needs to show an error: where it is, how it looks, and whether it can be clicked. */
+    _decorate: function (e) {
+      const f = e.field && (this._byKey[e.field] || this._byId[e.field]);
+      const isError = e.severity === validation.ERROR;
+      return Object.assign({}, e, {
+        detail: (f ? f.label : "Whole document") + " · " + (e.source === "SAP" ? "SAP check" : "Data check"),
+        state: isError ? "Error" : "Warning",
+        icon: isError ? "sap-icon://error" : "sap-icon://alert",
+        itemType: f ? "Active" : "Inactive"
+      });
+    },
+
+    _showFirstError: function (errors) {
+      const first = (errors || []).find((e) => e.severity === validation.ERROR && e.field);
+      const f = first && (this._byKey[first.field] || this._byId[first.field]);
+      const scroll = this.byId("fieldsScroll");
+      if (scroll) { scroll.scrollTo(0, 0, 300); }   // the validation result sits at the top of the fields
+      if (f) { this._select(f, { focus: false }); }
+    },
+
+    /** The validation block of the model, with the texts the screen shows. */
+    _validationState: function (s) {
+      const target = s.target || "Grow";
+      const name = TARGET_NAMES[target] || target;
+      const errors = s.errors || [];
+      const errorCount = errors.filter((e) => e.severity === validation.ERROR).length;
+      const warningCount = errors.filter((e) => e.severity === validation.WARNING).length;
+
+      let text = "";
+      let type = "Information";
+      if (s.status === "running") {
+        text = "Validating against " + name + "…";
+      } else if (s.status === "valid") {
+        type = "Success";
+        text = "Passed validation for " + name + "." + (warningCount ? " " + plural(warningCount, "warning", "warnings") + " to look at." : "");
+      } else if (s.status === "invalid") {
+        type = "Error";
+        text = "Validation for " + name + " found " + plural(errorCount, "error", "errors") + ". Fix " +
+          (errorCount === 1 ? "it" : "them") + ", then validate again. Nothing was sent.";
+      } else if (s.status === "stale") {
+        text = "The values or the target changed since the last validation. Validate again before submitting.";
+      }
+
+      return {
+        status: s.status,
+        target: target,
+        targetName: name,
+        errors: errors,
+        errorCount: errorCount,
+        warningCount: warningCount,
+        text: text,
+        type: type,
+        listTitle: (errorCount ? "To fix before sending (" + errorCount : "Warnings (" + warningCount) + ")",
+        visible: s.status !== "idle"
+      };
+    },
+
+    _setValidation: function (s) {
+      const model = this.getView().getModel("review");
+      model.setProperty("/validation", this._validationState(s));
+      const doc = model.getProperty("/doc") || {};
+      const needs = this._flat.filter((f) => f.needs).length;
+      model.setProperty("/steps", this._steps(doc, needs, this._flat.length));
+    },
+
+    /** After a validation, an edit or a change of target makes its result out of date. The list stays, marked as old. */
+    _markStale: function () {
+      const model = this.getView().getModel("review");
+      const v = model.getProperty("/validation");
+      if (!v || (v.status !== "valid" && v.status !== "invalid")) { return; }
+
+      const changed = this._flat.filter((f) => f.value !== f._validatedValue);
+      const retargeted = model.getProperty("/target") !== v.target;
+      if (!changed.length && !retargeted) { return; }
+
+      changed.forEach((f) => { f.error = null; this._derive(f); f._validatedValue = f.value; });
+      this._setValidation({ status: "stale", target: v.target, errors: v.errors });
     }
   });
 });
