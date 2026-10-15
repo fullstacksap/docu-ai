@@ -19,6 +19,55 @@
     </headerContent>
 
     <content>
+      <VBox renderType="Bare" height="100%">
+
+        <!-- ============ top: pipeline + summary + checks ============ -->
+        <VBox renderType="Bare" class="docaiDocHead">
+
+          <HBox renderType="Bare" alignItems="Center" class="docaiSteps" items="{path: 'review>/steps', templateShareable: false}">
+            <HBox renderType="Bare" alignItems="Center" class="docaiStep">
+              <customData>
+                <core:CustomData key="state" value="{review>state}" writeToDom="true"/>
+                <core:CustomData key="stage" value="{review>key}" writeToDom="true"/>
+              </customData>
+              <HBox renderType="Bare" alignItems="Center" justifyContent="Center" class="docaiStepDot">
+                <Text text="{review>n}" visible="{= ${review>state} === 'todo' || ${review>state} === 'current' }"/>
+                <core:Icon src="sap-icon://accept" visible="{= ${review>state} === 'done' }"/>
+                <core:Icon src="sap-icon://alert" visible="{= ${review>state} === 'error' }"/>
+              </HBox>
+              <VBox renderType="Bare" class="docaiStepText">
+                <Text text="{review>title}" class="docaiStepTitle"/>
+                <Text text="{review>sub}" class="docaiStepSub"/>
+              </VBox>
+            </HBox>
+          </HBox>
+
+          <Panel
+            expandable="true"
+            expanded="{review>/summaryOpen}"
+            visible="{= !${review>/processing} &amp;&amp; !${review>/failed} }"
+            class="docaiSummaryPanel">
+            <headerToolbar>
+              <OverflowToolbar style="Clear">
+                <core:Icon src="sap-icon://ai" class="docaiBriefIcon"/>
+                <Title text="Summary and checks" level="H5"/>
+                <Text text="Built from the extracted fields. Check it against the fields." class="docaiHint"/>
+              </OverflowToolbar>
+            </headerToolbar>
+            <HBox renderType="Bare" wrap="Wrap" class="docaiSummaryBody">
+              <VBox renderType="Bare" class="docaiSummaryText">
+                <Text text="{review>/summary}"/>
+              </VBox>
+              <VBox renderType="Bare" class="docaiChecks" items="{path: 'review>/checks', templateShareable: false}">
+                <ObjectStatus text="{review>text}" state="{review>state}" icon="{review>icon}" class="docaiCheck"/>
+              </VBox>
+            </HBox>
+          </Panel>
+        </VBox>
+
+        <!-- ============ body: PDF on the left, fields on the right ============ -->
+        <VBox renderType="Bare" class="docaiDocBody">
+          <layoutData><FlexItemData growFactor="1" baseSize="0"/></layoutData>
       <l:Splitter height="100%">
 
         <!-- ============ left: the PDF ============ -->
@@ -48,6 +97,24 @@
           <layoutData><l:SplitterLayoutData size="45%" minSize="360"/></layoutData>
 
           <VBox renderType="Bare" class="sapUiSmallMargin">
+
+            <!-- extraction running or failed -->
+            <VBox renderType="Bare" visible="{= ${review>/processing} || ${review>/failed} }" class="docaiProcessing">
+              <BusyIndicator visible="{review>/processing}" size="2.5rem" text="Extracting fields from the document…"/>
+              <Text
+                visible="{review>/processing}"
+                text="The fields, summary and checks appear here as soon as extraction finishes. This usually takes a few seconds."
+                class="docaiHint sapUiSmallMarginTop"/>
+              <MessageStrip
+                visible="{review>/failed}"
+                type="Error"
+                showIcon="true"
+                text="{= 'Extraction failed. ' + ${review>/errorText} }"
+                class="sapUiSmallMarginBottom"/>
+              <Button visible="{review>/failed}" text="Try again" icon="sap-icon://refresh" press=".onRetry"/>
+            </VBox>
+
+            <VBox renderType="Bare" visible="{= !${review>/processing} &amp;&amp; !${review>/failed} }">
 
             <ProgressIndicator
               percentValue="{review>/progress}"
@@ -126,10 +193,24 @@
               </items>
             </Table>
 
+            </VBox>
+
+            <!-- what people did on this document (collapsed by default) -->
+            <Panel headerText="History" expandable="true" expanded="false" class="docaiGroup sapUiSmallMarginTop">
+              <List
+                items="{path: 'review>/history', templateShareable: false}"
+                showSeparators="None"
+                noDataText="Nothing yet">
+                <StandardListItem title="{review>text}" info="{review>when}"/>
+              </List>
+            </Panel>
+
           </VBox>
         </ScrollContainer>
 
       </l:Splitter>
+        </VBox>
+      </VBox>
     </content>
 
     <footer>
@@ -145,7 +226,7 @@
           text="Submit"
           type="Emphasized"
           icon="sap-icon://paper-plane"
-          enabled="{= ${review>/doc/stageKey} !== 'submitted' }"
+          enabled="{= ${review>/doc/stageKey} !== 'submitted' &amp;&amp; !${review>/processing} &amp;&amp; !${review>/failed} }"
           press=".onSubmit"/>
       </OverflowToolbar>
     </footer>

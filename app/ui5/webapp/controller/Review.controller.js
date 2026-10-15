@@ -5,8 +5,10 @@ sap.ui.define([
   "sap/m/MessageBox",
   "sap/m/MessageToast",
   "../model/api",
-  "../model/stage"
-], function (Controller, JSONModel, History, MessageBox, MessageToast, api, stage) {
+  "../model/stage",
+  "../model/summary",
+  "../model/history"
+], function (Controller, JSONModel, History, MessageBox, MessageToast, api, stage, summary, history) {
   "use strict";
 
   const THUMB_WIDTH = 84;
@@ -37,13 +39,17 @@ sap.ui.define([
       this.getView().setModel(new JSONModel(this._emptyModel()), "review");
 
       this._router.getRoute("review").attachPatternMatched(this._onMatched, this);
-      this._router.attachRouteMatched((e) => { this._active = e.getParameter("name") === "review"; });
+      this._router.attachRouteMatched((e) => {
+        this._active = e.getParameter("name") === "review";
+        if (!this._active) { this._stopPoll(); }
+      });
 
       this._onKey = this._handleKey.bind(this);
       document.addEventListener("keydown", this._onKey);
     },
 
     onExit: function () {
+      this._stopPoll();
       document.removeEventListener("keydown", this._onKey);
       if (this._resizeObserver) { this._resizeObserver.disconnect(); }
       if (this._pdf) { try { this._pdf.destroy(); } catch (e) { /* ignore */ } }
@@ -74,7 +80,15 @@ sap.ui.define([
         progressText: "",
         pageText: "",
         footerText: "",
-        target: "Grow"
+        target: "Grow",
+        processing: false,
+        failed: false,
+        errorText: "",
+        steps: [],
+        summaryOpen: true,
+        summary: "",
+        checks: [],
+        history: []
       };
     },
 
@@ -89,6 +103,7 @@ sap.ui.define([
       const view = this.getView();
       const model = view.getModel("review");
 
+      this._stopPoll();
       this._docId = docId;
       this._selected = null;
       this._flat = [];
@@ -105,6 +120,7 @@ sap.ui.define([
         ]);
         if (this._docId !== docId) { return; }   // user already moved on
         this._buildModel(doc, fields, items);
+        if (doc.processing) { this._startPoll(); }
       } catch (err) {
         view.setBusy(false);
         MessageBox.error("Could not load this document: " + err.message);
@@ -152,7 +168,11 @@ sap.ui.define([
       });
 
       const model = this.getView().getModel("review");
+      history.seed(this._docId, doc);
       model.setProperty("/doc", doc);
+      model.setProperty("/processing", !!doc.processing);
+      model.setProperty("/failed", !!doc.failed);
+      model.setProperty("/errorText", doc.errorText || "");
       model.setProperty("/groups", groups);
       model.setProperty("/lineItems", items);
       this._recompute();
@@ -188,13 +208,14 @@ sap.ui.define([
       model.setProperty("/counts", { total: total, needs: needs.length, reviewed: reviewed });
       model.setProperty("/progress", total ? Math.round(((total - needs.length) / total) * 100) : 0);
       model.setProperty("/progressText", (total - needs.length) + " of " + total + " fields clear");
-      model.setProperty("/footerText", needs.length
+      const doc0 = model.getProperty("/doc") || {};
+      model.setProperty("/footerText", doc0.processing ? "Extracting fields…" : (needs.length
         ? needs.length + (needs.length === 1 ? " field still needs" : " fields still need") + " attention"
-        : "All fields are confirmed");
+        : "All fields are confirmed"));
 
       // the document's stage follows from the field counts (one rule, in stage.js)
       const doc = model.getProperty("/doc");
-      if (doc && doc.stageKey !== "submitted") {
+      if (doc && doc.stageKey !== "submitted" && !doc.processing) {
         const st = stage.byKey(stage.keyOf({ submitted: false, fieldCount: total, flaggedCount: needs.length }));
         doc.stageKey = st.key;
         doc.stage = st.text;
@@ -202,12 +223,124 @@ sap.ui.define([
         api.reportProgress(this._docId, { fieldCount: total, flaggedCount: needs.length });
       }
 
+      // pipeline across the top, summary + checks, and what people did on this document
+      model.setProperty("/steps", this._steps(doc || {}, needs.length, total));
+      const sum = summary.summarise(doc, this._flat, model.getProperty("/lineItems"));
+      model.setProperty("/summary", sum.text);
+      model.setProperty("/checks", sum.checks.map((c) => ({
+        text: c.text,
+        state: c.ok ? "Success" : "Warning",
+        icon: c.ok ? "sap-icon://accept" : "sap-icon://alert"
+      })));
+      model.setProperty("/history", history.list(this._docId));
+
       model.refresh(true);
       this._updateBadges();
     },
 
+    /** The four stages (stage.js) as a stepper: done / current / todo, plus busy and error for stage 1. */
+    _steps: function (doc, needs, total) {
+      const cur = stage.STAGES.findIndex((s) => s.key === doc.stageKey);
+      const pct = total ? Math.round(((total - needs) / total) * 100) : 0;
+
+      return stage.STAGES.map((s, i) => {
+        let state = i < cur ? "done" : (i === cur ? "current" : "todo");
+        let sub = "";
+
+        if (s.key === "extracted") {
+          if (doc.failed) { state = "error"; sub = "Extraction failed"; }
+          else if (doc.processing) { state = "busy"; sub = "Reading the document"; }
+          else { sub = total ? total + " fields found" : "No fields found"; }
+        } else if (s.key === "review") {
+          sub = state === "current" ? needs + (needs === 1 ? " field flagged" : " fields flagged")
+            : (state === "done" ? "All checked" : "Flagged fields");
+        } else if (s.key === "ready") {
+          sub = state === "current" ? "Ready to submit" : (state === "done" ? "Ready" : (total ? pct + "% fields resolved" : "All fields resolved"));
+        } else {
+          sub = "Sent to Grow / RISE";
+        }
+        if (s.key === "submitted" && doc.stageKey === "submitted") { state = "done"; }
+
+        return { n: i + 1, key: s.key, title: s.text, sub: sub, state: state };
+      });
+    },
+
+    // ================================================================ extraction in progress
+
+    /** While extraction runs, ask for the document every 2 seconds; when it is done, load its fields. */
+    _startPoll: function () {
+      this._stopPoll();
+      const id = this._docId;
+      this._poll = setInterval(async () => {
+        if (this._docId !== id || !this._active) { this._stopPoll(); return; }
+        try {
+          const doc = await api.getDocument(id);
+          if (this._docId !== id) { return; }
+          if (!doc.processing) {
+            this._stopPoll();
+            await this._onExtracted(id, doc);
+          }
+        } catch (err) { /* try again on the next tick */ }
+      }, 2000);
+    },
+
+    _stopPoll: function () {
+      if (this._poll) { clearInterval(this._poll); this._poll = null; }
+    },
+
+    _onExtracted: async function (id, doc) {
+      try {
+        const [fields, items] = await Promise.all([api.getFields(id), api.getLineItems(id)]);
+        if (this._docId !== id) { return; }
+        this._flat = [];
+        this._byId = {};
+        this._selected = null;
+        this._buildModel(doc, fields, items);
+        this.getOwnerComponent().getEventBus().publish("doccap", "docsChanged");   // lists and counts catch up
+        if (doc.failed) {
+          history.add(id, "Extraction failed" + (doc.errorText ? ": " + doc.errorText : ""));
+          this.getView().getModel("review").setProperty("/history", history.list(id));
+        } else {
+          MessageToast.show(this._flat.length + " fields extracted");
+          const first = this._flat.find((f) => f.needs) || this._flat[0];
+          if (first) { this._select(first, { focus: false }); }
+        }
+      } catch (err) {
+        MessageBox.error("Could not load the extracted fields: " + err.message);
+      }
+    },
+
+    onRetry: async function () {
+      const id = this._docId;
+      const view = this.getView();
+      view.setBusy(true);
+      try {
+        await api.extract(id);
+        const doc = await api.getDocument(id);
+        this._flat = [];
+        this._byId = {};
+        this._buildModel(doc, [], []);
+        this.getOwnerComponent().getEventBus().publish("doccap", "docsChanged");
+        if (doc.processing) { this._startPoll(); }
+      } catch (err) {
+        MessageBox.error("Could not start extraction: " + err.message);
+      } finally {
+        view.setBusy(false);
+      }
+    },
+
     _persist: function (f) {
       const key = f.value + "|" + f.reviewed;
+
+      // History: one entry per distinct decision (a change event and a submit event can both arrive)
+      if (f._logged !== key) {
+        f._logged = key;
+        history.add(this._docId, f.value !== f.original
+          ? "Edited " + f.label + ": " + (f.original || "(empty)") + " → " + (f.value || "(empty)")
+          : "Confirmed " + f.label);
+        this.getView().getModel("review").setProperty("/history", history.list(this._docId));
+      }
+
       if (f._persisted === key) { return; }
       api.saveField(this._docId, f).then(() => { f._persisted = key; }).catch((err) => {
         MessageToast.show("Could not save \"" + f.label + "\": " + err.message);
@@ -534,6 +667,7 @@ sap.ui.define([
         view.setBusy(true);
         try {
           await api.submit(this._docId, target);
+          history.add(this._docId, "Submitted to SAP " + target);
           MessageToast.show("Submitted to SAP " + target + (api.isMock ? " (mock)" : ""));
           this._router.navTo("documents", { "?query": { stage: "submitted" } });
         } catch (err) {
