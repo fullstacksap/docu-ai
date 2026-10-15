@@ -12,8 +12,9 @@
  */
 sap.ui.define([
   "./stage",
-  "./doxMap"
-], function (stage, doxMap) {
+  "./doxMap",
+  "./validation"
+], function (stage, doxMap, validation) {
   "use strict";
 
   const CONFIG = {
@@ -24,7 +25,9 @@ sap.ui.define([
     fieldsFilterKey: "document_ID",         // FK from fields / line items back to the document
     contentPath: "content",                 // media property on Documents: Documents(<id>)/content
     submitAction: "ReviewService.submit",   // bound action on Documents, body { target }
-    extractAction: "ReviewService.extract"  // ASSUMPTION: bound action on Documents that starts extraction for a received file
+    extractAction: "ReviewService.extract", // ASSUMPTION: bound action on Documents that starts extraction for a received file
+    fieldKeyProp: "name",                   // ASSUMPTION: property on a field row holding the DOX field name (documentNumber, netAmount, ...)
+    validateAction: "ReviewService.validate" // bound action on Documents, body { target }; set to "" to skip the SAP checks (see validate() below)
   };
 
   const MOCK = new URLSearchParams(window.location.search).get("mock") === "1";
@@ -99,6 +102,7 @@ sap.ui.define([
     }
     return {
       id: f.ID || f.id,
+      key: f[CONFIG.fieldKeyProp] || f.id || f.ID,   // what the validation rules and error messages refer to
       group: f.group || f.groupName || "General",
       label: f.label || f.name || f.fieldName || "Field",
       value: f.value == null ? "" : String(f.value),
@@ -203,6 +207,76 @@ sap.ui.define([
     return mapped;
   }
 
+  // ---------------------------------------------------------------- mock SAP master data
+
+  // Stands in for the two SAP systems so validation can be tried without CAP. Grow and RISE are different
+  // systems with different vendors and purchase orders, which is why the check runs against the chosen target.
+  // The sample invoice (Orion Aviation, PO 4500012873) passes on both once its flagged fields are right.
+  const MOCK_SAP = {
+    Grow: {
+      name: "SAP Grow",
+      currencies: ["MYR", "SGD", "USD"],
+      vendors: ["Orion Aviation Supplies Sdn Bhd", "Skyline Ground Handling Sdn Bhd"],
+      purchaseOrders: {
+        "4500012873": { vendor: "Orion Aviation Supplies Sdn Bhd", currency: "MYR", open: true, openAmount: 12500 },
+        "4500012990": { vendor: "Skyline Ground Handling Sdn Bhd", currency: "MYR", open: false, openAmount: 0 }
+      }
+    },
+    RISE: {
+      name: "SAP RISE",
+      currencies: ["MYR", "SGD", "USD", "EUR"],
+      vendors: ["Orion Aviation Supplies Sdn Bhd", "Changi Cabin Services Pte Ltd"],
+      purchaseOrders: {
+        "4500012873": { vendor: "Orion Aviation Supplies Sdn Bhd", currency: "MYR", open: true, openAmount: 11000 },
+        "4500013100": { vendor: "Changi Cabin Services Pte Ltd", currency: "SGD", open: true, openAmount: 8000 }
+      }
+    }
+  };
+
+  function sameName(a, b) {
+    const n = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+    return n(a) === n(b);
+  }
+
+  /** The business checks CAP does against SAP, on the field values the UI sends in the snapshot. */
+  function mockSapChecks(target, snapshot) {
+    const sap = MOCK_SAP[target] || MOCK_SAP.Grow;
+    const v = {};
+    ((snapshot && snapshot.fields) || []).forEach((f) => { v[f.key] = String(f.value == null ? "" : f.value).trim(); });
+    const errors = [];
+    const add = (field, rule, message) => errors.push({ field: field, rule: rule, severity: "Error", message: message, source: "SAP" });
+
+    const vendorKnown = v.senderName && sap.vendors.some((x) => sameName(x, v.senderName));
+    if (v.senderName && !vendorKnown) {
+      add("senderName", "vendor", "Vendor “" + v.senderName + "” is not in " + sap.name + ". Check the spelling, or ask master data to create the vendor.");
+    }
+
+    if (v.currencyCode && /^[A-Z]{3}$/.test(v.currencyCode) && !sap.currencies.includes(v.currencyCode)) {
+      add("currencyCode", "currency", "Currency " + v.currencyCode + " is not set up in " + sap.name + ".");
+    }
+
+    if (v.purchaseOrderNumber && /^\d{10}$/.test(v.purchaseOrderNumber)) {
+      const po = sap.purchaseOrders[v.purchaseOrderNumber];
+      if (!po) {
+        add("purchaseOrderNumber", "po-missing", "Purchase order " + v.purchaseOrderNumber + " was not found in " + sap.name + ".");
+      } else if (!po.open) {
+        add("purchaseOrderNumber", "po-closed", "Purchase order " + v.purchaseOrderNumber + " is closed. Nothing more can be invoiced against it.");
+      } else {
+        if (vendorKnown && !sameName(po.vendor, v.senderName)) {
+          add("senderName", "po-vendor", "Purchase order " + v.purchaseOrderNumber + " belongs to " + po.vendor + ", not " + v.senderName + ".");
+        }
+        if (/^[A-Z]{3}$/.test(v.currencyCode || "") && po.currency !== v.currencyCode) {
+          add("currencyCode", "po-currency", "Purchase order " + v.purchaseOrderNumber + " is in " + po.currency + ", but the invoice is in " + v.currencyCode + ".");
+        }
+        const gross = validation.parseAmount(v.grossAmount);
+        if (gross !== null && gross > po.openAmount) {
+          add("grossAmount", "po-amount", "Invoice total " + gross.toFixed(2) + " is more than the " + po.openAmount.toFixed(2) + " still open on purchase order " + v.purchaseOrderNumber + ".");
+        }
+      }
+    }
+    return errors;
+  }
+
   // ---------------------------------------------------------------- public API
 
   return {
@@ -279,6 +353,48 @@ sap.ui.define([
       if (!MOCK || !mock.docs) { return; }
       const d = mock.docs.find((x) => x.ID === docId);
       if (d && !d.submitted) { d.fieldCount = counts.fieldCount; d.flaggedCount = counts.flaggedCount; }
+    },
+
+    /**
+     * Business checks against the SAP system the user picked ("Grow" | "RISE"). Runs in CAP, which can reach
+     * both systems; the browser cannot.
+     *
+     * Contract (CAP: bound action on Documents, reads the document's saved fields, so unsaved edits must be
+     * saved first; the review screen waits for them):
+     *   POST Documents(<id>)/ReviewService.validate     body { target }
+     *   -> { status: "VALID" | "INVALID",
+     *        errors: [ { field, rule, severity: "Error" | "Warning", message } ] }
+     * `field` is the DOX field name (documentNumber, purchaseOrderNumber, ...) or null for the whole document.
+     * An action that returns a collection ({ value: [...] }) works too.
+     *
+     * What CAP should check: vendor exists, PO exists and is open, vendor / currency / open amount fit the PO,
+     * duplicate invoice (same vendor + invoice number), posting period open, tax code valid. CAP should run the
+     * same validation again inside submit and refuse to send an invalid document.
+     *
+     * snapshot is only used by the mock (it has no database). With CAP the saved fields are the source.
+     *
+     * @returns {Promise<{status: string, errors: Array, skipped?: boolean}>}
+     */
+    async validate(docId, target, snapshot) {
+      if (MOCK) {
+        await new Promise((resolve) => setTimeout(resolve, 600));   // feel like a service call
+        const errors = mockSapChecks(target, snapshot);
+        return { status: validation.statusOf(errors), errors: errors };
+      }
+      if (!CONFIG.validateAction) { return { status: "VALID", errors: [], skipped: true }; }
+
+      const r = await http("POST", CONFIG.documents + "(" + idLiteral(docId) + ")/" + CONFIG.validateAction, {
+        body: { target: target }
+      });
+      const list = r && (Array.isArray(r.errors) ? r.errors : (Array.isArray(r.value) ? r.value : null));
+      if (!r || (!list && !r.status)) { throw new Error("The validation service returned an answer this app does not understand"); }
+
+      const errors = validation.normalizeRemote(list);
+      // never let an INVALID verdict through without something to show for it
+      if (String(r.status || "").toUpperCase() === "INVALID" && validation.statusOf(errors) === "VALID") {
+        errors.push({ field: null, rule: "sap", severity: validation.ERROR, message: "SAP validation failed.", source: "SAP" });
+      }
+      return { status: validation.statusOf(errors), errors: errors };
     },
 
     /** target: "Grow" | "RISE". Destination-based routing is the backend's job. */
