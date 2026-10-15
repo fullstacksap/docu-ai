@@ -46,7 +46,7 @@
             <VBox renderType="Bare" class="docaiPipeStage">
               <customData>
                 <core:CustomData key="stage" value="{home>key}" writeToDom="true"/>
-                <core:CustomData key="has" value="{= ${home>count} > 0 }" writeToDom="true"/>
+                <core:CustomData key="has" value="{= ${home>count} > 0 ? 'true' : 'false' }" writeToDom="true"/>
               </customData>
               <Title text="{home>count}" level="H2" class="docaiPipeCount"/>
               <Link text="{home>text}" press=".onStage" class="docaiPipeLabel">
