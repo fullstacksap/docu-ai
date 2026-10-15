@@ -250,6 +250,7 @@ sap.ui.define([
           this._localFile = null;
           this._picked = Object.assign({}, doc, { canExtract: false });
           this._announceChange();
+          this._router.navTo("review", { docId: doc.id });
         } catch (err) {
           MessageBox.error("Upload failed: " + err.message);
         } finally {
@@ -275,6 +276,7 @@ sap.ui.define([
         this._picked = Object.assign({}, doc, { canExtract: false });
         MessageToast.show("Extraction started for " + doc.fileName + ".");
         this._announceChange();
+        this._router.navTo("review", { docId: doc.id });
       } catch (err) {
         MessageBox.error("Could not start extraction: " + err.message);
       } finally {

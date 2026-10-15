@@ -25,7 +25,10 @@ sap.ui.define([
     },
 
     onExtract: function () {
-      ExtractDialog.open(this.getView(), this.onExtracted.bind(this));
+      ExtractDialog.open(this.getView(), (doc) => {
+        this.onExtracted(doc);
+        this.getRouter().navTo("review", { docId: doc.id });   // watch the extraction on the document page
+      });
     },
 
     onExtracted: function () { /* override */ },
