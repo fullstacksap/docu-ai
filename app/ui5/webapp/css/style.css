@@ -409,10 +409,10 @@
 .docaiStep { flex: 1 1 0; min-width: 0; }
 .docaiStep:not(:first-child)::before {
   content: "";
-  flex: 1 1 2.5rem;
-  min-width: 1rem;
+  flex: 1 1 1.5rem;
+  min-width: 0.75rem;
   height: 2px;
-  margin: 0 0.75rem;
+  margin: 0 0.5rem;
   background: #d9d9d9;
 }
 .docaiStep[data-state="done"] + .docaiStep::before { background: #188918; }
@@ -451,6 +451,8 @@
 }
 
 .docaiStepText .sapMText { white-space: nowrap; }
+.docaiStepText { min-width: 0; }
+.docaiStepText .sapMText { overflow: hidden; text-overflow: ellipsis; }
 .docaiStepTitle.sapMText { display: block; font-weight: 600; }
 .docaiStepSub.sapMText { display: block; font-size: 0.8125rem; color: var(--sapContent_LabelColor); }
 .docaiStep[data-state="todo"] .docaiStepTitle.sapMText { font-weight: 400; color: var(--sapContent_LabelColor); }
@@ -468,3 +470,7 @@
 
 /* extraction running or failed, in the fields column */
 .docaiProcessing { align-items: center; padding: 3rem 1rem; text-align: center; }
+
+/* validation result at the top of the fields */
+.docaiValidationStrip.sapMMsgStrip { border-radius: 0.5rem; }
+.docaiValidationList.sapMList { border: 1px solid var(--sapList_BorderColor); }
