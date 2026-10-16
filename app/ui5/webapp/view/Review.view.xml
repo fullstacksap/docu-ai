@@ -116,6 +116,31 @@
 
             <VBox renderType="Bare" visible="{= !${review>/processing} &amp;&amp; !${review>/failed} }">
 
+            <!-- Validation result: shown once validation has run; the list is what to fix before SAP accepts it -->
+            <VBox renderType="Bare" visible="{review>/validation/visible}" class="sapUiSmallMarginBottom">
+              <MessageStrip
+                text="{review>/validation/text}"
+                type="{review>/validation/type}"
+                showIcon="true"
+                class="docaiValidationStrip"/>
+              <List
+                id="validationList"
+                headerText="{review>/validation/listTitle}"
+                visible="{= ${review>/validation/errors}.length > 0 }"
+                items="{path: 'review>/validation/errors', templateShareable: false}"
+                class="docaiQueue docaiValidationList sapUiTinyMarginTop">
+                <StandardListItem
+                  title="{review>message}"
+                  description="{review>detail}"
+                  info="{review>severity}"
+                  infoState="{review>state}"
+                  icon="{review>icon}"
+                  wrapping="true"
+                  type="{review>itemType}"
+                  press=".onValidationPress"/>
+              </List>
+            </VBox>
+
             <ProgressIndicator
               percentValue="{review>/progress}"
               displayValue="{review>/progressText}"
@@ -218,15 +243,26 @@
         <Text text="{review>/footerText}"/>
         <ToolbarSpacer/>
         <Label text="Send to"/>
-        <Select selectedKey="{review>/target}" width="9rem" enabled="{= ${review>/doc/stageKey} !== 'submitted' }">
+        <Select
+          selectedKey="{review>/target}"
+          width="9rem"
+          change=".onTargetChange"
+          enabled="{= ${review>/doc/stageKey} !== 'submitted' &amp;&amp; ${review>/validation/status} !== 'running' }">
           <core:Item key="Grow" text="SAP Grow"/>
           <core:Item key="RISE" text="SAP RISE"/>
         </Select>
         <Button
+          text="Validate"
+          icon="sap-icon://validate"
+          tooltip="Check the data against the selected SAP system without sending it"
+          enabled="{= ${review>/doc/stageKey} !== 'submitted' &amp;&amp; !${review>/processing} &amp;&amp; !${review>/failed} &amp;&amp; ${review>/validation/status} !== 'running' }"
+          press=".onValidate"/>
+        <Button
           text="Submit"
           type="Emphasized"
           icon="sap-icon://paper-plane"
-          enabled="{= ${review>/doc/stageKey} !== 'submitted' &amp;&amp; !${review>/processing} &amp;&amp; !${review>/failed} }"
+          tooltip="Validates first, then sends to SAP if everything passes"
+          enabled="{= ${review>/doc/stageKey} !== 'submitted' &amp;&amp; !${review>/processing} &amp;&amp; !${review>/failed} &amp;&amp; ${review>/validation/status} !== 'running' }"
           press=".onSubmit"/>
       </OverflowToolbar>
     </footer>

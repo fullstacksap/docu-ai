@@ -18,7 +18,7 @@ sap.ui.define([
   "use strict";
 
   const CONFIG = {
-    service: "/odata/v4/review",            // base path of the CAP service (via approuter in CF)
+    service: "/odata/v4/review",            // base path of the CAP service (ReviewService in srv/review-service.cds)
     documents: "Documents",
     fields: "ExtractedFields",
     lineItems: "LineItems",
@@ -94,20 +94,30 @@ sap.ui.define([
     };
   }
 
+    function groupOf(category) {
+    if (!category) { return "General"; }
+    return String(category).charAt(0).toUpperCase() + String(category).slice(1);
+  }
+
   /** bbox is expected normalised 0..1, origin top-left: { x, y, w, h }. */
   function normField(f) {
     let bbox = f.bbox || null;
     if (Array.isArray(bbox) && bbox.length === 4) {
       bbox = { x: bbox[0], y: bbox[1], w: bbox[2], h: bbox[3] };
     }
+    // the CAP service stores the box as separate x, y, w, h columns (decimals can arrive as strings)
+    if (!bbox && f.x != null && f.y != null && f.w != null && f.h != null) {
+      bbox = { x: Number(f.x), y: Number(f.y), w: Number(f.w), h: Number(f.h) };
+    }
+    const confidence = f.confidence == null || f.confidence === "" ? null : Number(f.confidence);
     return {
       id: f.ID || f.id,
       key: f[CONFIG.fieldKeyProp] || f.id || f.ID,   // what the validation rules and error messages refer to
-      group: f.group || f.groupName || "General",
+      group: f.group || f.groupName || groupOf(f.category),
       label: f.label || f.name || f.fieldName || "Field",
       value: f.value == null ? "" : String(f.value),
       original: f.value == null ? "" : String(f.value),
-      confidence: typeof f.confidence === "number" ? f.confidence : null,
+      confidence: isNaN(confidence) ? null : confidence,
       page: f.page || f.pageNo || 1,
       bbox: bbox,
       reviewed: !!f.reviewed,
@@ -307,7 +317,7 @@ sap.ui.define([
         const doc = mock.docs.find((x) => x.ID === docId);
         return mockFields(doc || { fieldCount: 0 }).fields.map(normField);
       }
-      const r = await http("GET", CONFIG.fields + "?$filter=" + CONFIG.fieldsFilterKey + " eq " + idLiteral(docId));
+      const r = await http("GET", CONFIG.fields + "?$filter=" + CONFIG.fieldsFilterKey + " eq " + idLiteral(docId) + " and lineNo eq 0");
       return (r.value || []).map(normField);
     },
 
@@ -318,8 +328,17 @@ sap.ui.define([
         return mockFields(doc || { fieldCount: 0 }).lineItems.map(normLineItem);
       }
       try {
-        const r = await http("GET", CONFIG.lineItems + "?$filter=" + CONFIG.fieldsFilterKey + " eq " + idLiteral(docId));
-        return (r.value || []).map(normLineItem);
+        // the service keeps line item values as ExtractedFields rows with lineNo > 0, one row per value
+        const r = await http("GET", CONFIG.fields + "?$filter=" + CONFIG.fieldsFilterKey + " eq " + idLiteral(docId) + " and lineNo gt 0&$orderby=lineNo");
+        const byLine = {};
+        (r.value || []).forEach((f) => { (byLine[f.lineNo] = byLine[f.lineNo] || {})[f.name] = f.value; });
+        return Object.keys(byLine).map(Number).sort((a, b) => a - b).map((n, i) => {
+          const l = byLine[n];
+          return normLineItem({
+            no: n, description: l.description, quantity: l.quantity,
+            unitPrice: l.unitPrice, amount: l.netAmount != null ? l.netAmount : l.grossAmount
+          }, i);
+        });
       } catch (e) {
         return [];   // line items are optional in the UI
       }
@@ -446,7 +465,7 @@ sap.ui.define([
         return normDoc(doc);
       }
       const created = await http("POST", CONFIG.documents, {
-        body: { fileName: file.name, mediaType: file.type || "application/pdf", folder: folder || "Unfiled" }
+        body: { fileName: file.name, mimeType: file.type || "application/pdf", folder: folder || "Unfiled" }
       });
       await http("PUT", CONFIG.documents + "(" + idLiteral(created.ID) + ")/" + CONFIG.contentPath, {
         body: file,

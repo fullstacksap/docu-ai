@@ -11,7 +11,8 @@ build-parameters:
         - npm ci
         - npx cds build --production
         # CAP serves the web pages (app/) from the srv module, so copy them next to it
-        - node -e "const fs=require('fs');for(const d of ['review','documents/webapp'])fs.cpSync('app/'+d,'gen/srv/app/'+d,{recursive:true})"
+        - node -e "require('fs').cpSync('app/ui5','gen/srv/app/ui5',{recursive:true})"
+
 modules:
   - name: doc-extractor-srv
     type: nodejs
@@ -22,11 +23,24 @@ modules:
     build-parameters:
       builder: npm-ci
     provides:
-      - name: srv-api # required by consumers of CAP services (e.g. approuter)
+      - name: srv-api
         properties:
           srv-url: ${default-url}
     requires:
       - name: doc-extractor-auth
+      - name: doc-extractor-postgres
+
+  - name: doc-extractor-postgres-deployer
+    type: nodejs
+    path: gen/pg
+    parameters:
+      buildpack: nodejs_buildpack
+      no-route: true
+      no-start: true
+      tasks:
+        - name: deploy-to-postgresql
+          command: npm start
+    requires:
       - name: doc-extractor-postgres
 
   - name: doc-extractor
@@ -50,20 +64,12 @@ modules:
           app-protocol: ${protocol}
           app-uri: ${default-uri}
 
-  - name: doc-extractor-postgres-deployer
-    type: nodejs
-    path: gen/pg
-    parameters:
-      buildpack: nodejs_buildpack
-      no-route: true
-      no-start: true
-      tasks:
-        - name: deploy-to-postgresql
-          command: npm start
-    requires:
-      - name: doc-extractor-postgres
-
 resources:
+  - name: doc-extractor-postgres
+    type: org.cloudfoundry.existing-service
+    parameters:
+      service-name: db      # must match the plan name from: cf marketplace -e postgresql-db
+
   - name: doc-extractor-auth
     type: org.cloudfoundry.managed-service
     parameters:
@@ -81,8 +87,3 @@ resources:
             - https://*~{app-api/app-uri}/**
     requires:
       - name: app-api
-  - name: doc-extractor-postgres
-    type: org.cloudfoundry.managed-service
-    parameters:
-      service: postgresql-db
-      service-plan: development
