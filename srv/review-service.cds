@@ -1,0 +1,54 @@
+using { docx } from '../db/schema';
+
+/**
+ * Service for the UI5 app (app/ui5). The path and the names below are what
+ * app/ui5/webapp/model/api.js (CONFIG) expects.
+ */
+service ReviewService @(path: '/odata/v4/review', requires: 'authenticated-user') {
+
+  entity Documents as select from docx.Documents as d {
+    *,
+    // Counts for the stage bar and "% resolved". Header fields only (lineNo = 0).
+    // 0.85 is the UI's default confidence threshold (webapp/model/settings.js).
+    (select count(*) from docx.ExtractedFields as f
+       where f.document.ID = d.ID and f.lineNo = 0) as fieldCount : Integer,
+    (select count(*) from docx.ExtractedFields as f
+       where f.document.ID = d.ID and f.lineNo = 0
+         and (f.reviewed is null or f.reviewed = false)
+         and (f.confidence is null or f.confidence < 0.85 or f.value is null or f.value = '')) as flaggedCount : Integer,
+    case when d.status = 'Submitted' then true else false end as submitted : Boolean
+  } actions {
+    action extract() returns Documents;
+    // target (Grow | RISE) is sent by the UI; routing by target is still to do (see s4.js)
+    action submit(target : String) returns Documents;
+  };
+
+  // The UI may read fields and save a corrected value (+ reviewed flag), nothing else (see review-service.js).
+  entity ExtractedFields as projection on docx.ExtractedFields;
+}
+
+annotate ReviewService.Documents with {
+  status        @readonly;
+  errorText     @readonly;
+  fileHash      @readonly;
+  fileSize      @readonly;
+  source        @readonly;
+  doxJobId      @readonly;
+  schemaName    @readonly;
+  schemaVersion @readonly;
+  pageCount     @readonly;
+  submittedRef  @readonly;
+  submittedAt   @readonly;
+};
+
+annotate ReviewService.ExtractedFields with {
+  lineNo         @readonly;
+  category       @readonly;
+  name           @readonly;
+  label          @readonly;
+  type           @readonly;
+  extractedValue @readonly;
+  confidence     @readonly;
+  page           @readonly;
+  x @readonly; y @readonly; w @readonly; h @readonly;
+};

@@ -25,6 +25,7 @@ entity Documents : cuid, managed {
   errorText     : String(500);
   source        : String(20) default 'Manual';   // Manual | Inbox
   docType       : String(30) default 'invoice';
+  folder        : String(100) default 'Unfiled';   // grouping shown in the UI
   // filled from the DOX job
   doxJobId      : String(60);
   schemaName    : String(100);

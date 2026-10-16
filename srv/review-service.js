@@ -6,9 +6,9 @@ const s4 = require('./lib/s4')
 
 const REQUIRED_FOR_SUBMIT = ['documentNumber', 'documentDate', 'grossAmount', 'currencyCode', 'senderName']
 
-module.exports = class DocumentService extends cds.ApplicationService {
+module.exports = class ReviewService extends cds.ApplicationService {
   async init () {
-    const { Documents } = this.entities
+    const { Documents, ExtractedFields } = this.entities
     const db = await cds.connect.to('db')
     const { Documents: Docs, ExtractedFields: Fields } = cds.entities('docx')
 
@@ -28,7 +28,7 @@ module.exports = class DocumentService extends cds.ApplicationService {
     }
     const setStatus = (ID, status, extra = {}) =>
       db.run(UPDATE(Docs, ID).with({ status, ...extra }))
-    const reload = async ID => ({ ...(await db.run(SELECT.one.from(Docs).where({ ID }))), IsActiveEntity: true })
+    const reload = ID => db.run(SELECT.one.from(Documents).where({ ID }))
 
     /**
      * The extraction pipeline: read file -> hash -> duplicate check -> DOX -> store fields.
@@ -73,19 +73,27 @@ module.exports = class DocumentService extends cds.ApplicationService {
     }
     this.runExtraction = runExtraction // reused later by the inbox entry point
 
+    // Fields are created by the extraction only. The UI may change a value, never add or remove a field.
+    // (A handler, because @restrict is not enforced with the dummy auth used in development.)
+    this.before(['CREATE', 'DELETE'], ExtractedFields, req => req.reject(405, 'Fields can only be edited, not created or deleted'))
+
     // ---- events ------------------------------------------------------------------------------
-    // First save of a new document (draft activation) -> start extraction in the background.
+    // The UI uploads in two calls: POST Documents (metadata), then PUT Documents(ID)/content (the file).
+    // Extraction starts after the file is stored, never after the first call (there is no file yet).
     // For production use cds.queued(...) / the persistent outbox instead of spawn, to get retries.
-    this.after('CREATE', Documents, (_, req) => {
-      const ID = req.data.ID
+    this.after('UPDATE', Documents, (_, req) => {
+      if (!('content' in req.data)) return
+      const ID = req.data.ID || idOf(req)
       cds.spawn({ user: cds.User.privileged }, () => runExtraction(ID))
     })
 
-    // A human opened an extracted document and saved it -> count it as reviewed.
-    this.after('UPDATE', Documents, async (_, req) => {
-      const ID = req.data.ID
-      const cur = await db.run(SELECT.one.from(Docs).columns('status').where({ ID }))
-      if (cur?.status === 'Extracted') await setStatus(ID, 'Reviewed')
+    // A person saved a corrected value on an extracted document -> count it as reviewed.
+    this.after('UPDATE', ExtractedFields, async (_, req) => {
+      const ID = req.data.ID || idOf(req)
+      const f = await db.run(SELECT.one.from(Fields).columns('document_ID').where({ ID }))
+      if (!f) return
+      const cur = await db.run(SELECT.one.from(Docs).columns('status').where({ ID: f.document_ID }))
+      if (cur?.status === 'Extracted') await setStatus(f.document_ID, 'Reviewed')
     })
 
     // ---- actions -----------------------------------------------------------------------------
