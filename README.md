@@ -10,8 +10,9 @@ npm start            # mock mode, no credentials needed
 npm test             # in a second terminal, runs the backend smoke test (23 checks)
 ```
 
-Open http://localhost:4004/documents/webapp/index.html (needs internet, UI5 loads from ui5.sap.com).
-The OData service is at http://localhost:4004/odata/v4/documents/.
+Open http://localhost:4004/ui5/webapp/index.html (needs internet, UI5 loads from ui5.sap.com).
+The OData service (`ReviewService`) is at http://localhost:4004/odata/v4/review/.
+The old Fiori Elements admin app (`app/documents`) and `DocumentService` were removed.
 
 ## How the flow works
 

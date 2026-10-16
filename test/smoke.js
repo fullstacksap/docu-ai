@@ -4,7 +4,7 @@
  *   npm start      (in one terminal, with DOX_MODE=mock)
  *   npm test       (in another)
  */
-const BASE = process.env.BASE || 'http://localhost:4004/odata/v4/documents'
+const BASE = process.env.BASE || 'http://localhost:4004/odata/v4/review'
 const J = { 'Content-Type': 'application/json' }
 
 const MINIMAL_PDF = Buffer.from(
@@ -25,21 +25,21 @@ const api = async (method, url, body, headers = J) => {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+// same two calls the UI5 app makes: POST the document, then PUT the file (extraction starts after the PUT)
 async function upload (fileName, pdf) {
-  const draft = await api('POST', '/Documents', { fileName, mimeType: 'application/pdf' })
-  const ID = draft.json.ID
-  const put = await api('PUT', `/Documents(ID=${ID},IsActiveEntity=false)/content`, pdf, { 'Content-Type': 'application/pdf' })
-  const act = await api('POST', `/Documents(ID=${ID},IsActiveEntity=false)/DocumentService.draftActivate`, {})
-  return { ID, put: put.status, act: act.status }
+  const created = await api('POST', '/Documents', { fileName, mimeType: 'application/pdf', folder: 'Smoke' })
+  const ID = created.json.ID
+  const put = await api('PUT', `/Documents(${ID})/content`, pdf, { 'Content-Type': 'application/pdf' })
+  return { ID, post: created.status, put: put.status }
 }
 async function waitFor (ID, wanted, ms = 15000) {
   const end = Date.now() + ms
   while (Date.now() < end) {
-    const r = await api('GET', `/Documents(ID=${ID},IsActiveEntity=true)`)
+    const r = await api('GET', `/Documents(${ID})`)
     if (wanted.includes(r.json.status)) return r.json
     await sleep(500)
   }
-  return (await api('GET', `/Documents(ID=${ID},IsActiveEntity=true)`)).json
+  return (await api('GET', `/Documents(${ID})`)).json
 }
 
 ;(async () => {
@@ -48,12 +48,16 @@ async function waitFor (ID, wanted, ms = 15000) {
   // 1. upload + activate -> background extraction
   const a = await upload('invoice-A.pdf', MINIMAL_PDF)
   check('upload content (PUT)', [200, 204].includes(a.put), 'status ' + a.put)
-  check('draft activate', [200, 201].includes(a.act), 'status ' + a.act)
+  check('create document (POST)', a.post === 201, 'status ' + a.post)
 
   const doc = await waitFor(a.ID, ['Extracted', 'Failed', 'Duplicate'])
   check('status becomes Extracted', doc.status === 'Extracted', `${doc.status} ${doc.errorText || ''}`)
   check('file hash + size stored', !!doc.fileHash && doc.fileSize === MINIMAL_PDF.length)
   check('schema name stored', doc.schemaName === 'SAP_invoice_schema', doc.schemaName)
+  check('folder stored', doc.folder === 'Smoke', doc.folder)
+  check('counts for the stage bar (17 header fields, some flagged, not submitted)',
+    Number(doc.fieldCount) === 17 && Number(doc.flaggedCount) > 0 && doc.submitted === false,
+    `fieldCount=${doc.fieldCount} flaggedCount=${doc.flaggedCount} submitted=${doc.submitted}`)
 
   // 2. fields
   const f = await api('GET', `/ExtractedFields?$filter=document_ID eq ${a.ID}&$top=100`)
@@ -66,21 +70,21 @@ async function waitFor (ID, wanted, ms = 15000) {
   check('value mapped (grossAmount = 300)', gross?.value === '300', gross?.value)
   check('coordinates stored as fractions', gross && Number(gross.x) > 0 && Number(gross.x) < 1)
   const low = rows.find(r => r.name === 'taxName')
-  check('low confidence flagged (critical = 1 or 2)', low && [1, 2].includes(low.confidenceCriticality), String(low?.confidenceCriticality))
+  check('low confidence field has confidence < 0.85', low && Number(low.confidence) < 0.85, String(low?.confidence))
 
   // 3. media download (what WebViewer will load)
-  const media = await fetch(`${BASE}/Documents(ID=${a.ID},IsActiveEntity=true)/content`)
+  const media = await fetch(`${BASE}/Documents(${a.ID})/content`)
   const bytes = Buffer.from(await media.arrayBuffer())
   check('PDF downloadable for the viewer', media.status === 200 && bytes.equals(MINIMAL_PDF), `${media.status}, ${bytes.length} bytes`)
 
   // 4. submit
-  const sub = await api('POST', `/Documents(ID=${a.ID},IsActiveEntity=true)/DocumentService.submit`, {})
+  const sub = await api('POST', `/Documents(${a.ID})/ReviewService.submit`, { target: 'Grow' })
   check('submit succeeds', sub.status === 200, JSON.stringify(sub.json).slice(0, 120))
   const after = await waitFor(a.ID, ['Submitted'], 3000)
   check('status Submitted + reference', after.status === 'Submitted' && /^MOCK-/.test(after.submittedRef || ''), after.submittedRef)
-  const again = await api('POST', `/Documents(ID=${a.ID},IsActiveEntity=true)/DocumentService.submit`, {})
+  const again = await api('POST', `/Documents(${a.ID})/ReviewService.submit`, { target: 'Grow' })
   check('second submit is idempotent (same ref)', again.status === 200 && again.json.submittedRef === after.submittedRef)
-  const reExtract = await api('POST', `/Documents(ID=${a.ID},IsActiveEntity=true)/DocumentService.extract`, {})
+  const reExtract = await api('POST', `/Documents(${a.ID})/ReviewService.extract`, {})
   check('re-extract blocked after submit', reExtract.status === 409, 'status ' + reExtract.status)
 
   // 5. duplicate upload
@@ -92,19 +96,20 @@ async function waitFor (ID, wanted, ms = 15000) {
   const c = await upload('invoice-C.pdf', Buffer.concat([MINIMAL_PDF, Buffer.from('different')]))
   const docC = await waitFor(c.ID, ['Extracted', 'Failed'])
   check('third distinct file extracted', docC.status === 'Extracted', docC.status)
-  // edit through a draft, the way the Fiori app does it
-  const edit = await api('POST', `/Documents(ID=${c.ID},IsActiveEntity=true)/DocumentService.draftEdit`, { PreserveChanges: true })
-  check('draftEdit (open for editing)', [200, 201].includes(edit.status), 'status ' + edit.status)
-  const fc = (await api('GET', `/Documents(ID=${c.ID},IsActiveEntity=false)/fields?$filter=name eq 'documentNumber'`)).json.value[0]
-  const patch = await api('PATCH', `/ExtractedFields(ID=${fc.ID},IsActiveEntity=false)`, { value: '' })
-  check('edit a field value in the draft', [200, 204].includes(patch.status), 'status ' + patch.status)
-  const save = await api('POST', `/Documents(ID=${c.ID},IsActiveEntity=false)/DocumentService.draftActivate`, {})
-  check('save the draft', [200, 201].includes(save.status), 'status ' + save.status)
-  const reviewed = (await api('GET', `/Documents(ID=${c.ID},IsActiveEntity=true)`)).json
-  check('saving an edited document marks it Reviewed', reviewed.status === 'Reviewed', reviewed.status)
+  // edit one field the way the UI does: PATCH the field with { value, reviewed: true }
+  const fc = (await api('GET', `/ExtractedFields?$filter=document_ID eq ${c.ID} and name eq 'documentNumber'`)).json.value[0]
+  const patch = await api('PATCH', `/ExtractedFields(${fc.ID})`, { value: '', reviewed: true })
+  check('edit a field value (PATCH)', [200, 204].includes(patch.status), 'status ' + patch.status)
+  const reviewed = (await api('GET', `/Documents(${c.ID})`)).json
+  check('saving an edited field marks the document Reviewed', reviewed.status === 'Reviewed', reviewed.status)
   const kept = (await api('GET', `/ExtractedFields?$filter=document_ID eq ${c.ID} and name eq 'documentNumber'`)).json.value[0]
-  check('original DOX value kept next to the correction', kept.extractedValue === 'TEST1' && (kept.value === '' || kept.value === null), `extracted=${kept.extractedValue} value=${kept.value}`)
-  const bad = await api('POST', `/Documents(ID=${c.ID},IsActiveEntity=true)/DocumentService.submit`, {})
+  check('original DOX value kept next to the correction', kept.extractedValue === 'TEST1' && (kept.value === '' || kept.value === null) && kept.reviewed === true, `extracted=${kept.extractedValue} value=${kept.value} reviewed=${kept.reviewed}`)
+  const ro = await api('PATCH', `/ExtractedFields(${fc.ID})`, { extractedValue: 'hacked', confidence: 1 })
+  const still = (await api('GET', `/ExtractedFields(${fc.ID})`)).json
+  check('read-only columns cannot be changed', still.extractedValue === 'TEST1' && Number(still.confidence) !== 1, `status ${ro.status}`)
+  const del = await api('DELETE', `/ExtractedFields(${fc.ID})`)
+  check('fields cannot be deleted through the service', del.status >= 400, 'status ' + del.status)
+  const bad = await api('POST', `/Documents(${c.ID})/ReviewService.submit`, { target: 'Grow' })
   check('submit blocked when a required field is empty', bad.status === 422, `${bad.status} ${bad.json?.error?.message || ''}`)
 
   console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll checks passed')
