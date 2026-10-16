@@ -27,15 +27,8 @@ modules:
           srv-url: ${default-url}
     requires:
       - name: doc-extractor-auth
-      - name: doc-extractor-db
+      - name: doc-extractor-postgres
 
-  - name: doc-extractor-db-deployer
-    type: hdb
-    path: gen/db
-    parameters:
-      buildpack: nodejs_buildpack
-    requires:
-      - name: doc-extractor-db
   - name: doc-extractor
     type: approuter.nodejs
     path: .deploy/app-router
@@ -57,6 +50,19 @@ modules:
           app-protocol: ${protocol}
           app-uri: ${default-uri}
 
+  - name: doc-extractor-postgres-deployer
+    type: nodejs
+    path: gen/pg
+    parameters:
+      buildpack: nodejs_buildpack
+      no-route: true
+      no-start: true
+      tasks:
+        - name: deploy-to-postgresql
+          command: npm start
+    requires:
+      - name: doc-extractor-postgres
+
 resources:
   - name: doc-extractor-auth
     type: org.cloudfoundry.managed-service
@@ -75,8 +81,8 @@ resources:
             - https://*~{app-api/app-uri}/**
     requires:
       - name: app-api
-  - name: doc-extractor-db
-    type: com.sap.xs.hdi-container
+  - name: doc-extractor-postgres
+    type: org.cloudfoundry.managed-service
     parameters:
-      service: hana
-      service-plan: hdi-shared
+      service: postgresql-db
+      service-plan: development

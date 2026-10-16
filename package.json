@@ -11,11 +11,11 @@
     "sample:large": "node test/make-large-sample.js"
   },
   "dependencies": {
+    "@cap-js/postgres": "^3",
     "@sap/cds": "^10.1.1",
     "@sap/cds-fiori": "^2.3.0",
-    "express": "^4.21.0",
-    "@cap-js/hana": "^3",
-    "@sap/xssec": "^4"
+    "@sap/xssec": "^4",
+    "express": "^4.21.0"
   },
   "devDependencies": {
     "@sap/cds-dk": "^10.1.0",
@@ -27,16 +27,18 @@
     },
     "requires": {
       "[development]": {
-        "db": {
-          "kind": "sqlite",
-          "credentials": {
-            "url": ":memory:"
-          }
-        },
-        "auth": "dummy"
-      },
+  "db": {
+    "kind": "postgres",
+    "credentials": {
+      "host": "localhost", "port": 5432,
+      "user": "postgres", "password": "postgres",
+      "database": "docai"
+    }
+  },
+  "auth": "dummy"
+},
       "[production]": {
-        "db": "hana",
+        "db": "postgres",
         "auth": "xsuaa"
       }
     }
