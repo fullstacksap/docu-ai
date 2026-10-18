@@ -112,6 +112,15 @@ async function waitFor (ID, wanted, ms = 15000) {
   const bad = await api('POST', `/Documents(${c.ID})/ReviewService.submit`, { target: 'Grow' })
   check('submit blocked when a required field is empty', bad.status === 422, `${bad.status} ${bad.json?.error?.message || ''}`)
 
+  // 7. Ask AI (runs in mock mode unless OPENROUTER_API_KEY is set; the checks below hold in both modes)
+  const ask1 = await api('POST', '/ask', { question: 'How many documents are there?' })
+  check('ask returns an answer', ask1.status === 200 && typeof ask1.json.answer === 'string' && ask1.json.answer.length > 0, `status ${ask1.status}`)
+  check('ask cites real documents', Array.isArray(ask1.json.citations) && ask1.json.citations.every(c => /^[0-9a-f-]{36}$/.test(c.documentId)), JSON.stringify(ask1.json.citations || []).slice(0, 80))
+  const askEmpty = await api('POST', '/ask', { question: '   ' })
+  check('ask rejects an empty question', askEmpty.status === 400, 'status ' + askEmpty.status)
+  const askLong = await api('POST', '/ask', { question: 'x'.repeat(2001) })
+  check('ask rejects a too-long question', askLong.status >= 400 && askLong.status < 500, 'status ' + askLong.status)
+
   console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll checks passed')
   process.exit(failures ? 1 : 0)
 })().catch(e => { console.error(e); process.exit(2) })
