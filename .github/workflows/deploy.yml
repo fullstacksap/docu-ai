@@ -28,6 +28,13 @@ jobs:
           NODE_ENV=multiuser PORT=4005 npm start &
           for i in $(seq 1 30); do curl -s -o /dev/null localhost:4005/odata/v4/review/ && break; sleep 1; done
           BASE=http://localhost:4005/odata/v4/review npm run test:access
+      - name: Notification cleanup test
+        run: npm run test:purge
+      - name: Failed submit test (the mock SAP rejects on purpose)
+        run: |
+          S4_MOCK_FAIL=true PORT=4006 npm start &
+          for i in $(seq 1 30); do curl -sf localhost:4006/odata/v4/review/ >/dev/null && break; sleep 1; done
+          BASE=http://localhost:4006/odata/v4/review npm run test:submit-failure
 
   deploy:
     if: github.event_name == 'workflow_dispatch'
