@@ -27,6 +27,21 @@
           tooltip="{= ${shell>/expanded} ? 'Collapse menu' : 'Expand menu' }"
           press=".onToggleSideNav"/>
       </HBox>
+      <!-- Notification bell: background events (extraction done, failed, submitted ...). On every page. -->
+      <HBox renderType="Bare" width="100%" alignItems="Center"
+            justifyContent="{= ${shell>/expanded} ? 'Start' : 'Center' }" class="docaiBellRow">
+        <Button id="bell"
+          icon="sap-icon://bell"
+          text="{= ${shell>/expanded} ? 'Notifications' : '' }"
+          type="Transparent"
+          tooltip="Notifications"
+          press=".onBell"
+          class="docaiBell">
+          <customData>
+            <BadgeCustomData key="badge" value="{notif>/badge}" visible="{= ${notif>/unread} > 0 }"/>
+          </customData>
+        </Button>
+      </HBox>
       <tnt:SideNavigation
         id="sideNav"
         expanded="{shell>/expanded}"
@@ -49,7 +64,7 @@
     <VBox renderType="Bare" height="100%" class="docaiMain">
 
       <!-- Top bar. Left: the file box + Extract (Extract only ever acts on the file in the box).
-           Right: Inbox (files BPA delivered), Help, Bell (documents needing review). -->
+           Right: Inbox (files BPA delivered), Help. The notification bell is in the side navigation (every page). -->
       <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" class="docaiTopBar" visible="{bar>/showTopBar}">
 
         <HBox renderType="Bare" alignItems="Center" class="docaiTopLeft">
@@ -99,11 +114,6 @@
             </customData>
           </Button>
           <Button icon="sap-icon://sys-help" type="Transparent" tooltip="Help" press=".onHelp"/>
-          <Button icon="sap-icon://bell" type="Transparent" tooltip="Documents that need review" press=".onBell">
-            <customData>
-              <BadgeCustomData key="badge" value="{bar>/reviewCount}" visible="{= ${bar>/reviewCount} > 0 }"/>
-            </customData>
-          </Button>
         </HBox>
 
       </HBox>

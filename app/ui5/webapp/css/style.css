@@ -512,3 +512,7 @@
 .docaiAskInput.sapMFocus, .docaiAskInput .sapMTextAreaInner:focus { outline: none !important; box-shadow: none !important; border-color: transparent !important; background: transparent !important; }
 .docaiAskInput::before, .docaiAskInput::after { display: none !important; }
 .docaiAskInput .sapMInputBaseContentWrapper::before, .docaiAskInput .sapMInputBaseContentWrapper::after { display: none !important; }
+
+/* ---------- notification bell (side navigation) ---------- */
+.docaiBellRow { padding: 0 0.5rem 0.5rem; box-sizing: border-box; }
+.docaiBell.sapMBtn { border-radius: 0.5rem; }

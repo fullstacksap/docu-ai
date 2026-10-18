@@ -1,0 +1,29 @@
+<core:FragmentDefinition
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core">
+
+  <!-- The bell: newest 20 background events for this user. Click one to open its document. -->
+  <Popover id="notifPopover" placement="Auto" contentWidth="24rem" showHeader="false" class="docaiNotifPopover">
+    <content>
+      <Toolbar>
+        <Title text="Notifications"/>
+        <ToolbarSpacer/>
+        <Button text="Mark all as read" type="Transparent"
+                enabled="{= ${notif>/unread} > 0 }" press=".onMarkAllRead"/>
+      </Toolbar>
+      <NotificationList
+        items="{path: 'notif>/items', templateShareable: false}"
+        noDataText="No notifications yet. Results of extraction and submit show up here.">
+        <NotificationListItem
+          title="{notif>title}"
+          description="{notif>description}"
+          datetime="{notif>ago}"
+          unread="{notif>unread}"
+          priority="{notif>priority}"
+          authorName="{notif>label}"
+          showCloseButton="false"
+          press=".onNotifPress"/>
+      </NotificationList>
+    </content>
+  </Popover>
+</core:FragmentDefinition>

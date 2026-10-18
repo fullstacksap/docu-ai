@@ -39,6 +39,10 @@ sap.ui.define([
         extractEnabled: false
       }), "bar");
 
+      // the bell: newest notifications + unread count, refreshed by polling (spec 04)
+      this.getView().setModel(new JSONModel({ items: [], unread: 0, badge: "" }), "notif");
+      this._seenNotes = null;       // ids seen so far; null until the first load (so old ones do not count as new)
+
       this._docs = [];              // every document, as the lists see them
       this._picked = null;          // the stored document chosen in the box
       this._localFile = null;       // or a PDF chosen from this computer
@@ -61,11 +65,19 @@ sap.ui.define([
       // the screens (and this bar) announce changes so every list stays current
       this._bus = this.getOwnerComponent().getEventBus();
       this._bus.subscribe("doccap", "docsChanged", this._loadDocs, this);
+
+      // poll the bell every 30 seconds (not while the tab is hidden)
+      this._loadNotifications();
+      this._noteTimer = setInterval(function () {
+        if (!document.hidden) { this._loadNotifications(); }
+      }.bind(this), 30000);
     },
 
     onExit: function () {
       if (this._bus) { this._bus.unsubscribe("doccap", "docsChanged", this._loadDocs, this); }
       if (this._inbox) { this._inbox.destroy(); }
+      if (this._notifPopover) { this._notifPopover.destroy(); }
+      clearInterval(this._noteTimer);
     },
 
     _applySideClass: function () {
@@ -329,8 +341,53 @@ sap.ui.define([
       );
     },
 
-    onBell: function () {
-      this._router.navTo("documents", { "?query": { stage: "review" } });
+    // ----- the notification bell -----
+
+    _loadNotifications: async function () {
+      let r;
+      try { r = await api.notifications(); } catch (err) { return; }   // the bell must never break the page
+      const model = this.getView().getModel("notif");
+      model.setProperty("/items", r.items);
+      model.setProperty("/unread", r.unread);
+      model.setProperty("/badge", r.unread > 99 ? "99+" : String(r.unread));
+
+      // a new event means a document changed: refresh the lists too
+      const ids = new Set(r.items.map((n) => n.id));
+      if (this._seenNotes && r.items.some((n) => !this._seenNotes.has(n.id))) {
+        this._bus.publish("doccap", "docsChanged");
+      }
+      this._seenNotes = ids;
+    },
+
+    onBell: async function (e) {
+      if (!this._notifPopover) {
+        this._notifPopover = await Fragment.load({
+          id: this.getView().getId() + "--notif",
+          name: "doccap.ui5.view.NotificationPopover",
+          controller: this
+        });
+        this.getView().addDependent(this._notifPopover);
+      }
+      if (this._notifPopover.isOpen()) { this._notifPopover.close(); return; }
+      this._notifPopover.openBy(e.getSource());
+      this._loadNotifications();
+    },
+
+    onNotifPress: async function (e) {
+      const n = e.getSource().getBindingContext("notif").getObject();
+      this._notifPopover.close();
+      try { if (n.unread) { await api.markNotificationRead(n.id); } } catch (err) { /* opening the document matters more */ }
+      this._loadNotifications();
+      if (n.documentId) { this._router.navTo("review", { docId: n.documentId }); }
+    },
+
+    onMarkAllRead: async function () {
+      try {
+        await api.markAllNotificationsRead();
+      } catch (err) {
+        MessageToast.show("Could not mark the notifications as read: " + err.message);
+      }
+      this._loadNotifications();
     }
   });
 });

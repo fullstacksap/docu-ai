@@ -136,6 +136,68 @@ sap.ui.define([
     };
   }
 
+  // ---------------------------------------------------------------- notifications
+
+  const NOTE_ICON = {
+    ExtractionFinished: "sap-icon://accept",
+    ExtractionFailed: "sap-icon://error",
+    DuplicateFound: "sap-icon://duplicate",
+    ValidationFailed: "sap-icon://alert",
+    SubmitSucceeded: "sap-icon://paper-plane",
+    SubmitFailed: "sap-icon://error"
+  };
+  const NOTE_LABEL = {
+    ExtractionFinished: "Extraction",
+    ExtractionFailed: "Extraction",
+    DuplicateFound: "Upload",
+    ValidationFailed: "Validation",
+    SubmitSucceeded: "Submit",
+    SubmitFailed: "Submit"
+  };
+  const NOTE_PRIORITY = { ExtractionFailed: "High", SubmitFailed: "High", ValidationFailed: "Medium", DuplicateFound: "Medium" };
+
+  function ago(iso) {
+    const t = Date.parse(iso);
+    if (isNaN(t)) { return ""; }
+    const min = Math.floor((Date.now() - t) / 60000);
+    if (min < 1) { return "just now"; }
+    if (min < 60) { return min + " min ago"; }
+    const h = Math.floor(min / 60);
+    if (h < 24) { return h + (h === 1 ? " hour ago" : " hours ago"); }
+    const d = Math.floor(h / 24);
+    return d + (d === 1 ? " day ago" : " days ago");
+  }
+
+  /** One notification as the bell sees it. The service message is "<file name>: <what happened>". */
+  function normNotification(n) {
+    const name = n.documentName || "Document";
+    const prefix = name + ": ";
+    const text = String(n.message || "");
+    return {
+      id: n.ID,
+      documentId: n.documentID,
+      type: n.type,
+      title: name,
+      description: text.startsWith(prefix) ? text.slice(prefix.length) : text,
+      icon: NOTE_ICON[n.type] || "sap-icon://bell",
+      label: NOTE_LABEL[n.type] || "Notification",
+      priority: NOTE_PRIORITY[n.type] || "None",
+      unread: !n.isRead,
+      createdAt: n.createdAt,
+      ago: ago(n.createdAt)
+    };
+  }
+
+  // mock mode (?mock=1): a few events so the bell can be tried without the service
+  const mockNotes = [
+    { ID: "n1", documentID: "d1", documentName: "invoice-A.pdf", type: "ExtractionFinished", message: "invoice-A.pdf: extraction finished", isRead: false, createdAt: new Date(Date.now() - 4 * 60000).toISOString() },
+    { ID: "n2", documentID: "d2", documentName: "scan-0042.pdf", type: "ExtractionFailed", message: "scan-0042.pdf: extraction failed - no readable text", isRead: false, createdAt: new Date(Date.now() - 3 * 3600000).toISOString() },
+    { ID: "n3", documentID: "d3", documentName: "invoice-B.pdf", type: "SubmitSucceeded", message: "invoice-B.pdf: submitted to SAP", isRead: true, createdAt: new Date(Date.now() - 30 * 3600000).toISOString() }
+  ];
+  function mockNotifications() {
+    return { items: mockNotes.map(normNotification), unread: mockNotes.filter((n) => !n.isRead).length };
+  }
+
   // ---------------------------------------------------------------- real mode
 
   let csrf = null;
@@ -428,6 +490,27 @@ sap.ui.define([
       await http("POST", CONFIG.documents + "(" + idLiteral(docId) + ")/" + CONFIG.submitAction, {
         body: { target: target }
       });
+    },
+
+    // ---- notifications (the bell) ----
+    // Returns { items: [newest 20], unread: n }. Polled by the shell; see srv notifications (spec 04).
+    async notifications() {
+      if (MOCK) { return mockNotifications(); }
+      const [list, count] = await Promise.all([
+        http("GET", "Notifications?$orderby=createdAt desc&$top=20"),
+        http("GET", "Notifications?$filter=isRead eq false&$top=0&$count=true")
+      ]);
+      return { items: (list.value || []).map(normNotification), unread: Number(count["@odata.count"]) || 0 };
+    },
+
+    async markNotificationRead(id) {
+      if (MOCK) { const n = mockNotes.find((x) => x.ID === id); if (n) { n.isRead = true; } return; }
+      await http("POST", "Notifications(" + idLiteral(id) + ")/ReviewService.markRead", { body: {} });
+    },
+
+    async markAllNotificationsRead() {
+      if (MOCK) { mockNotes.forEach((n) => { n.isRead = true; }); return; }
+      await http("POST", "markAllRead", { body: {} });
     },
 
     /**
