@@ -8,7 +8,11 @@
     "watch": "cds watch",
     "test": "node test/smoke.js",
     "check:dox": "node test/dox-check.js",
-    "sample:large": "node test/make-large-sample.js"
+    "sample:large": "node test/make-large-sample.js",
+    "check:llm": "node test/llm-check.js",
+    "test:access": "node test/access.js",
+    "test:purge": "node test/purge.js",
+    "test:submit-failure": "node test/submit-failure.js"
   },
   "dependencies": {
     "@cap-js/postgres": "^3",
@@ -35,7 +39,35 @@
         },
         "auth": "dummy"
       },
-     "[production]": { "db": "postgres", "auth": "xsuaa" }
+      "[production]": {
+        "db": "postgres",
+        "auth": "xsuaa"
+      },
+      "[multiuser]": {
+        "auth": {
+          "kind": "mocked",
+          "users": {
+            "ana": {
+              "password": "ana"
+            },
+            "ben": {
+              "password": "ben"
+            },
+            "ceo": {
+              "password": "ceo",
+              "roles": [
+                "admin"
+              ]
+            }
+          }
+        },
+        "db": {
+          "kind": "sqlite",
+          "credentials": {
+            "url": ":memory:"
+          }
+        }
+      }
     }
   }
 }
