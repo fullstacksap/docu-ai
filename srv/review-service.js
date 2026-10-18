@@ -3,6 +3,7 @@ const cds = require('@sap/cds')
 const crypto = require('crypto')
 const dox = require('./lib/dox')
 const s4 = require('./lib/s4')
+const { ask } = require('./lib/ask')
 
 const REQUIRED_FOR_SUBMIT = ['documentNumber', 'documentDate', 'grossAmount', 'currencyCode', 'senderName']
 
@@ -137,6 +138,8 @@ module.exports = class ReviewService extends cds.ApplicationService {
       }
       return reload(ID)
     })
+
+    this.on('ask', req => ask(this, req))
 
     return super.init()
   }

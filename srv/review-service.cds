@@ -25,6 +25,12 @@ service ReviewService @(path: '/odata/v4/review', requires: 'authenticated-user'
 
   // The UI may read fields and save a corrected value (+ reviewed flag), nothing else (see review-service.js).
   entity ExtractedFields as projection on docx.ExtractedFields;
+
+  // Ask AI: the AI reads documents through read-only tools, as the logged-in user (srv/lib/ask.js).
+  // history is a JSON string: [{ "role": "user" | "assistant", "content": "..." }]
+  type Citation  { documentId : UUID; label : String; }
+  type AskResult { answer : String; citations : many Citation; }
+  action ask(question : String(2000), history : LargeString) returns AskResult;
 }
 
 annotate ReviewService.Documents with {
