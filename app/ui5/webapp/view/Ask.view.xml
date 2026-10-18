@@ -4,28 +4,53 @@
   xmlns="sap.m"
   xmlns:core="sap.ui.core">
 
-  <Page id="page" showHeader="false" class="docaiPage">
+  <Page id="page" showHeader="false" enableScrolling="false" class="docaiPage docaiAskPage">
     <content>
-      <VBox class="docaiAiStrip" renderType="Bare">
-        <HBox alignItems="Center" renderType="Bare" class="docaiAiPromptRow">
-          <Input
-            id="aiPrompt"
-            width="100%"
-            placeholder="e.g. Which invoices are waiting on a PO number?"
-            value="{ask>/prompt}"
-            submit=".onAsk"
-            class="docaiAiPrompt"/>
-          <Button text="Ask" icon="sap-icon://paper-plane" type="Emphasized" press=".onAsk" class="sapUiTinyMarginBegin"/>
+      <!-- one layout for both states: empty (greeting + input centred) and chat (messages + input docked at the bottom) -->
+      <VBox id="askLayout" class="docaiAskLayout docaiAskLayoutEmpty" renderType="Bare">
+
+        <HBox justifyContent="End" class="docaiAskColumn docaiAskTop" renderType="Bare"
+              visible="{= ${ask>/messages}.length > 0 }">
+          <Button text="New chat" icon="sap-icon://add" type="Transparent" press=".onNewChat" enabled="{= !${ask>/busy} }"/>
         </HBox>
-        <HBox wrap="Wrap" items="{ask>/chips}" class="docaiChips">
-          <Button text="{ask>text}" press=".onChip" class="docaiChip sapUiTinyMarginEnd sapUiTinyMarginTop"/>
-        </HBox>
-        <MessageStrip
-          visible="{= !!${ask>/reply} }"
-          text="{ask>/reply}"
-          type="{ask>/replyType}"
-          showIcon="true"
-          class="sapUiSmallMarginTop"/>
+
+        <VBox class="docaiAskHero" alignItems="Center" renderType="Bare"
+              visible="{= ${ask>/messages}.length === 0 }">
+          <core:Icon src="sap-icon://da" size="2.5rem" class="docaiAskLogo"/>
+          <Title text="Ask about your documents" level="H2" class="sapUiTinyMarginTop"/>
+          <Text text="Counts, totals, status and field values from the documents you have extracted." class="docaiAskHint sapUiTinyMarginTop"/>
+        </VBox>
+
+        <ScrollContainer id="askScroll" vertical="true" horizontal="false" height="100%" class="docaiAskScroll"
+                         visible="{= ${ask>/messages}.length > 0 }">
+          <VBox id="askMessages" items="{ask>/messages}" class="docaiAskColumn docaiAskMessages" renderType="Bare">
+            <VBox class="docaiMsg" renderType="Bare">
+              <customData>
+                <core:CustomData key="role" value="{ask>role}" writeToDom="true"/>
+              </customData>
+              <FormattedText htmlText="{ask>html}" visible="{= ${ask>role} !== 'thinking' }"/>
+              <HBox alignItems="Center" renderType="Bare" visible="{= ${ask>role} === 'thinking' }">
+                <BusyIndicator size="1rem" class="sapUiTinyMarginEnd"/>
+                <Text text="Looking through your documents…" class="docaiAskHint"/>
+              </HBox>
+            </VBox>
+          </VBox>
+        </ScrollContainer>
+
+        <VBox class="docaiAskColumn docaiAskComposerWrap" renderType="Bare">
+          <VBox class="docaiAskComposer" renderType="Bare">
+            <TextArea id="askInput" value="{ask>/prompt}" liveChange=".onLiveChange"
+                      placeholder="Ask about your documents…" rows="1" growing="true" growingMaxLines="6"
+                      width="100%" maxLength="2000" class="docaiAskInput"/>
+            <Button icon="sap-icon://paper-plane" tooltip="Send" type="Emphasized" press=".onSend"
+                    enabled="{= !${ask>/busy} &amp;&amp; !!${ask>/prompt} }" class="docaiAskSend"/>
+          </VBox>
+          <HBox visible="{= ${ask>/messages}.length === 0 }" wrap="Wrap" items="{ask>/chips}" justifyContent="Center" class="docaiChips">
+            <Button text="{ask>text}" press=".onChip" class="docaiChip sapUiTinyMarginEnd sapUiTinyMarginTop"/>
+          </HBox>
+          <Text text="AI can make mistakes. Check the linked documents." textAlign="Center" width="100%" class="docaiAskHint docaiAskNote"/>
+        </VBox>
+
       </VBox>
     </content>
   </Page>

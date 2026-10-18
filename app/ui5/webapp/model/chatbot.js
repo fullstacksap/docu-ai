@@ -1,27 +1,23 @@
 /**
- * Hook for the future chatbot app (it will read the same OData service).
- * Until CHATBOT_URL is set, the AI strip shows a "not connected yet" notice.
- *
- * Expected contract (change freely when the chatbot exists):
- *   POST CHATBOT_URL  { prompt, context }  ->  { answer }
+ * Suggestions for the Ask AI page, and the demo answers used in mock mode (?mock=1).
+ * The real answers come from the CAP action "ask" (see api.ask and srv/lib/ask.js).
  */
 sap.ui.define([], function () {
   "use strict";
 
-  const CHATBOT_URL = null;   // e.g. "/chatbot/api/ask"
-
+  // Questions the AI tools can answer (document list, one document, totals / counts by field).
   const SUGGESTIONS = [
-    "Which documents need attention?",
-    "What was submitted this week?",
-    "Show invoices with a total above 10,000",
-    "Which vendor has the most flagged fields?"
+    "Which documents are still waiting to be reviewed?",
+    "List the documents that were submitted",
+    "What is the total gross amount by currency?",
+    "Which supplier has the most documents?"
   ];
 
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 
   /**
-   * Demo only: answers a few of the suggested questions from the document list the UI already has,
-   * so the Ask AI page does something before the chatbot app exists. Not an AI model.
+   * Mock mode only: answers a few questions from the document list the UI already has.
+   * Not an AI model.
    */
   function demoAnswer(prompt, docs) {
     const q = String(prompt || "").toLowerCase();
@@ -29,7 +25,7 @@ sap.ui.define([], function () {
     const submitted = docs.filter((d) => d.stageKey === "submitted");
     const names = (list) => list.slice(0, 5).map((d) => d.fileName + (d.flaggedCount ? " (" + d.flaggedCount + " flagged)" : "")).join(", ");
 
-    if (/attention|review|flag|wait/.test(q) && !/vendor/.test(q)) {
+    if (/attention|review|flag|wait/.test(q) && !/vendor|supplier/.test(q)) {
       return review.length
         ? plural(review.length, "document needs", "documents need") + " attention: " + names(review) + "."
         : "Nothing needs attention right now.";
@@ -39,8 +35,8 @@ sap.ui.define([], function () {
         ? plural(submitted.length, "document has", "documents have") + " been submitted: " + names(submitted) + "."
         : "Nothing has been submitted yet.";
     }
-    if (/vendor|total|above|amount/.test(q)) {
-      return "That needs the extracted field values, which the demo list does not include. It will work once the chatbot app is connected.";
+    if (/vendor|supplier|total|above|amount/.test(q)) {
+      return "That needs the extracted field values, which the mock document list does not include. Run the app against the CAP service to get real answers.";
     }
     return "I have " + plural(docs.length, "document", "documents") + ": " + review.length + " need review, " +
       docs.filter((d) => d.stageKey === "ready").length + " are ready and " + submitted.length + " are submitted.";
@@ -48,23 +44,6 @@ sap.ui.define([], function () {
 
   return {
     suggestions: SUGGESTIONS,
-    demoAnswer: demoAnswer,
-
-    isConnected: function () {
-      return !!CHATBOT_URL;
-    },
-
-    async ask(prompt, context) {
-      if (!CHATBOT_URL) { return { connected: false }; }
-      const res = await fetch(CHATBOT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ prompt: prompt, context: context || {} }),
-        credentials: "same-origin"
-      });
-      if (!res.ok) { throw new Error(res.status + " " + res.statusText); }
-      const j = await res.json();
-      return { connected: true, answer: j.answer || j.reply || JSON.stringify(j) };
-    }
+    demoAnswer: demoAnswer
   };
 });

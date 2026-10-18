@@ -13,8 +13,9 @@
 sap.ui.define([
   "./stage",
   "./doxMap",
-  "./validation"
-], function (stage, doxMap, validation) {
+  "./validation",
+  "./chatbot"
+], function (stage, doxMap, validation, chatbot) {
   "use strict";
 
   const CONFIG = {
@@ -427,6 +428,20 @@ sap.ui.define([
       await http("POST", CONFIG.documents + "(" + idLiteral(docId) + ")/" + CONFIG.submitAction, {
         body: { target: target }
       });
+    },
+
+    /**
+     * Ask AI. history = recent [{ role: "user" | "assistant", content }] (the backend keeps the last 10).
+     * Returns { answer, citations: [{ documentId, label }] }. In the answer text a document is written [doc:<id>].
+     * Mock mode (?mock=1) answers from the mock document list.
+     */
+    async ask(question, history) {
+      if (MOCK) {
+        await mockLoad();
+        return { answer: "(Mock mode) " + chatbot.demoAnswer(question, mock.docs.map(normDoc)), citations: [] };
+      }
+      const r = await http("POST", "ask", { body: { question: question, history: JSON.stringify(history || []) } });
+      return { answer: (r && r.answer) || "", citations: (r && r.citations) || [] };
     },
 
     /** Start extraction for a file that is already stored (for example one BPA delivered). */

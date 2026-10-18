@@ -474,3 +474,41 @@
 /* validation result at the top of the fields */
 .docaiValidationStrip.sapMMsgStrip { border-radius: 0.5rem; }
 .docaiValidationList.sapMList { border: 1px solid var(--sapList_BorderColor); }
+
+/* ---------- ask ai (chat) ---------- */
+.docaiAskPage .sapMPageEnableScrolling, .docaiAskPage > section { height: 100%; }
+.docaiAskLayout { height: 100%; display: flex; flex-direction: column; align-items: center; padding: 0 1rem 0.75rem; box-sizing: border-box; }
+.docaiAskLayoutEmpty { justify-content: center; }
+.docaiAskColumn { width: 100%; max-width: 720px; }
+.docaiAskTop { padding-top: 0.5rem; }
+.docaiAskHero { margin-bottom: 1.25rem; text-align: center; }
+.docaiAskLogo { color: var(--sapBrandColor); }
+.docaiAskHint { color: var(--sapContent_LabelColor); font-size: var(--sapFontSmallSize); }
+.docaiAskScroll { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; justify-content: center; }
+.docaiAskScroll > .sapMScrollContScroll { width: 100%; display: flex; justify-content: center; }
+.docaiAskMessages { padding: 0.5rem 0 1rem; margin: 0 auto; }
+.docaiMsg { margin: 0.4rem 0; padding: 0.65rem 0.9rem; border-radius: 1rem; max-width: 85%; line-height: 1.45; }
+.docaiMsg[data-role="user"] { margin-left: auto; background: var(--sapButton_Selected_Background, var(--sapList_SelectionBackgroundColor)); }
+.docaiMsg[data-role="assistant"], .docaiMsg[data-role="thinking"] { background: var(--sapTile_Background); border: 1px solid var(--sapList_BorderColor); }
+.docaiMsg[data-role="error"] { background: var(--sapErrorBackground); border: 1px solid var(--sapErrorBorderColor); color: var(--sapNegativeTextColor); }
+.docaiAskComposerWrap { flex: 0 0 auto; }
+.docaiAskComposer {
+  position: relative; width: 100%;
+  background: var(--sapField_Background, #fff);
+  border: 1px solid var(--sapField_BorderColor);
+  border-radius: 1.5rem;
+  box-shadow: var(--sapContent_Shadow1, none);
+}
+.docaiAskComposer:focus-within { border-color: var(--sapContent_FocusColor); box-shadow: 0 0 0 1px var(--sapContent_FocusColor); }
+/* the box itself is the visible field; the text area inside is flat */
+.docaiAskInput.sapMTextArea,
+.docaiAskInput.sapMTextArea .sapMTextAreaInner,
+.docaiAskInput.sapMTextArea .sapMTextAreaInner:focus { border: none; background: transparent; box-shadow: none; outline: none; }
+.docaiAskInput.sapMTextArea .sapMTextAreaInner { padding: 0.7rem 3.25rem 0.7rem 1.1rem; }
+.docaiAskSend.sapMBtn { position: absolute; right: 0.4rem; bottom: 0.4rem; border-radius: 50%; min-width: 2.25rem; width: 2.25rem; height: 2.25rem; }
+.docaiAskNote.sapMText { display: block; text-align: center; margin-top: 0.5rem; }
+/* UI5 draws its own focus frame on the text area; the rounded box around it already shows focus */
+.docaiAskInput, .docaiAskInput *, .docaiAskInput::before, .docaiAskInput::after,
+.docaiAskInput.sapMFocus, .docaiAskInput .sapMTextAreaInner:focus { outline: none !important; box-shadow: none !important; border-color: transparent !important; background: transparent !important; }
+.docaiAskInput::before, .docaiAskInput::after { display: none !important; }
+.docaiAskInput .sapMInputBaseContentWrapper::before, .docaiAskInput .sapMInputBaseContentWrapper::after { display: none !important; }
