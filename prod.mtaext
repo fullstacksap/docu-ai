@@ -1,0 +1,22 @@
+_schema-version: 3.3.0
+ID: doc-extractor-prod
+extends: doc-extractor
+modules:
+  - name: doc-extractor
+    parameters:
+      routes:
+        - route: docu-ai.${default-domain}
+resources:
+  - name: doc-extractor-auth
+    parameters:
+      # full config repeated on purpose, so nothing from mta.yaml is lost when merging
+      config:
+        xsappname: doc-extractor-${org}-${space}
+        tenant-mode: dedicated
+        oauth2-configuration:
+          credential-types:
+            - "binding-secret"
+            - "x509"
+          redirect-uris:
+            - https://*~{app-api/app-uri}/**
+            - https://docu-ai.cfapps.us10-001.hana.ondemand.com/**

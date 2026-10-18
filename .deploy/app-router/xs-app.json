@@ -1,4 +1,5 @@
 {
+  "welcomeFile": "/ui5/webapp/index.html",
   "routes": [
     {
       "source": "^/(.*)$",

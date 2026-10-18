@@ -1,0 +1,51 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]      # runs the tests only
+  pull_request:
+  workflow_dispatch:      # Actions > deploy > Run workflow = test + deploy to prod
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Smoke test (mock mode)
+        run: |
+          npm start &
+          for i in $(seq 1 30); do curl -sf localhost:4004/odata/v4/review/ >/dev/null && break; sleep 1; done
+          npm test
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    environment: prod     # add required reviewers in Settings > Environments if your plan allows it
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm i -g mbt
+      - name: Build MTA archive
+        run: mbt build -t ./
+      - name: Install cf CLI and multiapps plugin
+        run: |
+          curl -sL "https://packages.cloudfoundry.org/stable?release=linux64-binary&version=v8&source=github" | sudo tar -zx -C /usr/local/bin cf8 cf
+          cf install-plugin multiapps -f
+      - name: Deploy to prod
+        env:
+          CF_API: ${{ secrets.CF_API }}
+          CF_USER: ${{ secrets.CF_USER }}
+          CF_PASS: ${{ secrets.CF_PASS }}
+          CF_ORG: ${{ secrets.CF_ORG }}
+        run: |
+          cf login -a "$CF_API" -u "$CF_USER" -p "$CF_PASS" -o "$CF_ORG" -s prod
+          cf deploy ./*.mtar -e prod.mtaext -f
