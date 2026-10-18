@@ -4,12 +4,13 @@ const crypto = require('crypto')
 const dox = require('./lib/dox')
 const s4 = require('./lib/s4')
 const { ask } = require('./lib/ask')
+const { purge: purgeNotifications } = require('./lib/notifications')
 
 const REQUIRED_FOR_SUBMIT = ['documentNumber', 'documentDate', 'grossAmount', 'currencyCode', 'senderName']
 
 module.exports = class ReviewService extends cds.ApplicationService {
   async init () {
-    const { Documents, ExtractedFields } = this.entities
+    const { Documents, ExtractedFields, Notifications } = this.entities
     const db = await cds.connect.to('db')
     const { Documents: Docs, ExtractedFields: Fields } = cds.entities('docx')
 
@@ -27,8 +28,47 @@ module.exports = class ReviewService extends cds.ApplicationService {
       for await (const chunk of c) chunks.push(Buffer.from(chunk))
       return Buffer.concat(chunks)
     }
-    const setStatus = (ID, status, extra = {}) =>
-      db.run(UPDATE(Docs, ID).with({ status, ...extra }))
+    // ---- notifications ---------------------------------------------------------------------
+    // Written in ONE place: setStatus() below, whenever a document really changes status (same status
+    // twice = no second notification). Submit failures do not change the status, so they call notify() directly.
+    const { Notification: Notif } = cds.entities('docx')
+    const short = (t, n = 120) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n)
+    const MESSAGES = {
+      ExtractionFinished: name => `${name}: extraction finished`,
+      ExtractionFailed: (name, why) => `${name}: extraction failed${why ? ' - ' + short(why) : ''}`,
+      DuplicateFound: name => `${name}: the same file was uploaded before`,
+      SubmitSucceeded: name => `${name}: submitted to SAP`,
+      SubmitFailed: (name, why) => `${name}: submit failed${why ? ' - ' + short(why) : ''}`,
+      ValidationFailed: (name, why) => `${name}: validation failed${why ? ' - ' + short(why) : ''}`
+    }
+    const EVENT_FOR_STATUS = { Extracted: 'ExtractionFinished', Failed: 'ExtractionFailed', Duplicate: 'DuplicateFound', Submitted: 'SubmitSucceeded' }
+
+    // Never breaks the work it reports on: a failed notification is only logged.
+    const notify = async (ID, type, reason) => {
+      try {
+        const d = await db.run(SELECT.one.from(Docs).columns('createdBy', 'fileName').where({ ID }))
+        if (!d?.createdBy) return
+        const name = d.fileName || 'Document'
+        await db.run(INSERT.into(Notif).entries({
+          recipient: d.createdBy, type, documentID: ID, documentName: name,
+          message: MESSAGES[type](name, reason).slice(0, 300)
+        }))
+      } catch (e) {
+        log.warn(`notification ${type} for ${ID} not written: ${e.message}`)
+      }
+    }
+    this.notify = notify // reused by the validation service later
+
+    const setStatus = async (ID, status, extra = {}) => {
+      const before = await db.run(SELECT.one.from(Docs).columns('status').where({ ID }))
+      await db.run(UPDATE(Docs, ID).with({ status, ...extra }))
+      if (before && before.status !== status && EVENT_FOR_STATUS[status]) await notify(ID, EVENT_FOR_STATUS[status], extra.errorText)
+    }
+
+    // Old notifications are removed (default 30 days, NOTIFICATION_RETENTION_DAYS). At start and every 6 hours.
+    const purge = () => purgeNotifications(db).catch(e => log.warn('notification cleanup failed: ' + e.message))
+    purge()
+    setInterval(purge, 6 * 3600 * 1000).unref()
     const reload = ID => db.run(SELECT.one.from(Documents).where({ ID }))
 
     /**
@@ -133,13 +173,29 @@ module.exports = class ReviewService extends cds.ApplicationService {
         await setStatus(ID, 'Submitted', { submittedRef: reference, submittedAt: new Date().toISOString(), errorText: null })
       } catch (e) {
         log.error(`document ${ID}: submit failed`, e)
-        await db.run(UPDATE(Docs, ID).with({ errorText: String(e.message).slice(0, 500) }))
+        // req.error below rolls back this request's transaction, so the error text and the notification
+        // are written separately (the same way the extraction runs: cds.spawn = its own transaction)
+        cds.spawn({ user: cds.User.privileged }, async () => {
+          await db.run(UPDATE(Docs, ID).with({ errorText: String(e.message).slice(0, 500) }))
+          await notify(ID, 'SubmitFailed', e.message)
+        })
         return req.error(502, 'Submit failed: ' + e.message)
       }
       return reload(ID)
     })
 
     this.on('ask', req => ask(this, req))
+
+    // ---- notifications: mark as read ---------------------------------------------------------
+    // The recipient is checked here too (not only in @restrict): defence in depth.
+    this.on('markRead', Notifications, async req => {
+      const ID = idOf(req)
+      const n = await db.run(UPDATE(Notif).set({ isRead: true }).where({ ID, recipient: req.user.id }))
+      if (!n) return req.error(404, 'Notification not found')
+    })
+    this.on('markAllRead', async req => {
+      return db.run(UPDATE(Notif).set({ isRead: true }).where({ recipient: req.user.id, isRead: false }))
+    })
 
     return super.init()
   }

@@ -26,6 +26,12 @@ service ReviewService @(path: '/odata/v4/review', requires: 'authenticated-user'
   // The UI may read fields and save a corrected value (+ reviewed flag), nothing else (see review-service.js).
   entity ExtractedFields as projection on docx.ExtractedFields;
 
+  // The bell. Read-only for the UI; the only changes are the two actions below.
+  entity Notifications as projection on docx.Notification actions {
+    action markRead();
+  };
+  action markAllRead() returns Integer;   // how many were unread
+
   // Ask AI: the AI reads documents through read-only tools, as the logged-in user (srv/lib/ask.js).
   // history is a JSON string: [{ "role": "user" | "assistant", "content": "..." }]
   type Citation  { documentId : UUID; label : String; }
@@ -58,3 +64,24 @@ annotate ReviewService.ExtractedFields with {
   page           @readonly;
   x @readonly; y @readonly; w @readonly; h @readonly;
 };
+
+// ---- who can see what -------------------------------------------------------------------------
+// A user sees and changes only the documents they uploaded (createdBy). The "admin" role sees all.
+// Background work (extraction) runs as a privileged user inside the service, so it is not affected.
+// New documents: any logged-in user may create one; createdBy is filled in by the framework.
+annotate ReviewService.Documents with @restrict: [
+  { grant: 'CREATE', to: 'authenticated-user' },
+  { grant: ['READ', 'UPDATE', 'DELETE', 'extract', 'submit'], to: 'authenticated-user', where: 'createdBy = $user' },
+  { grant: '*', to: 'admin' }
+];
+
+// Fields follow their document. They can be read and corrected, never created or deleted by the UI.
+annotate ReviewService.ExtractedFields with @restrict: [
+  { grant: ['READ', 'UPDATE'], to: 'authenticated-user', where: 'document.createdBy = $user' },
+  { grant: '*', to: 'admin' }
+];
+
+// Notifications are private: everyone, admins included, sees only their own.
+annotate ReviewService.Notifications with @readonly @restrict: [
+  { grant: ['READ', 'markRead'], to: 'authenticated-user', where: 'recipient = $user' }
+];

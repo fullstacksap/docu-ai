@@ -16,6 +16,7 @@ const crypto = require('crypto')
  */
 async function submit (payload, idempotencyKey) {
   await new Promise(r => setTimeout(r, 500))
+  if (process.env.S4_MOCK_FAIL === 'true') throw new Error('SAP rejected the invoice (mock failure, S4_MOCK_FAIL=true)')   // for tests
   const ref = 'MOCK-' + crypto.createHash('sha1').update(idempotencyKey).digest('hex').slice(0, 10).toUpperCase()
   return { reference: ref }
 }

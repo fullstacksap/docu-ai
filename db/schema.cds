@@ -54,3 +54,26 @@ entity ExtractedFields : cuid {
   w              : Decimal(9,6);
   h              : Decimal(9,6);
 }
+
+// ---- notifications (the bell) ------------------------------------------------------------------
+// One row per background event, for one user. The recipient is the owner of the document (createdBy),
+// never "whoever triggered it", because extraction runs in the background without a user.
+// documentID is a plain id (not an association) so deleting a document never conflicts with its notifications.
+type NotificationType : String enum {
+  ExtractionFinished;
+  ExtractionFailed;
+  DuplicateFound;
+  ValidationFailed;   // reserved: written by the validation service (spec 03) once it exists
+  SubmitSucceeded;
+  SubmitFailed;
+}
+
+entity Notification : cuid {
+  recipient    : String(255) not null;
+  type         : NotificationType;
+  documentID   : UUID;
+  documentName : String(255);
+  message      : String(300);      // document name + short reason only, never field values
+  isRead       : Boolean default false;
+  createdAt    : Timestamp @cds.on.insert: $now;
+}
