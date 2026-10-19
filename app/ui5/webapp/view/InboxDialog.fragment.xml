@@ -3,16 +3,16 @@
   xmlns:core="sap.ui.core">
 
   <!-- Files that BPA delivered and nobody has extracted yet. Picking one puts it in the file box. -->
-  <Dialog title="Inbox: files from BPA" contentWidth="32rem" contentHeight="22rem" draggable="true" resizable="false">
+  <Dialog title="{i18n>inboxDialogTitle}" contentWidth="32rem" contentHeight="22rem" draggable="true" resizable="false">
     <content>
       <MessageStrip
-        text="Pick a file to put it in the search box, then click Extract."
+        text="{i18n>inboxDialogHint}"
         showIcon="true"
         class="sapUiSmallMargin"/>
       <List
         mode="None"
         items="{path: 'bar>/inbox', templateShareable: false}"
-        noDataText="No files waiting. Files that BPA sends will show up here."
+        noDataText="{i18n>inboxEmpty}"
         itemPress=".onInboxSelect">
         <StandardListItem
           type="Active"
@@ -22,7 +22,7 @@
       </List>
     </content>
     <endButton>
-      <Button text="Close" press=".onInboxClose"/>
+      <Button text="{i18n>close}" press=".onInboxClose"/>
     </endButton>
   </Dialog>
 </core:FragmentDefinition>

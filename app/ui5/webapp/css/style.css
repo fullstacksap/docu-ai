@@ -516,3 +516,10 @@
 /* ---------- notification bell (side navigation) ---------- */
 .docaiBellRow { padding: 0 0.5rem 0.5rem; box-sizing: border-box; }
 .docaiBell.sapMBtn { border-radius: 0.5rem; }
+
+/* ---------- phone width: the top bar stays on one row ---------- */
+@media (max-width: 600px) {
+  .docaiTopBar { padding: 0 0.5rem; gap: 0.25rem; }
+  .docaiTopLeft { flex: 1 1 0; min-width: 0; }
+  .docaiFileBox { min-width: 0 !important; }   /* the layout data sets min-width inline, so it needs !important */
+}

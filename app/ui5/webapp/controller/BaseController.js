@@ -18,6 +18,11 @@ sap.ui.define([
       return this.getOwnerComponent().getRouter();
     },
 
+    /** Text from the i18n file: this.getText("key", [arg0, arg1]) */
+    getText: function (key, args) {
+      return this.getOwnerComponent().getModel("i18n").getResourceBundle().getText(key, args);
+    },
+
     /** press handler of a row in the shared table */
     onOpen: function (e) {
       const doc = e.getSource().getBindingContext("docs").getObject();

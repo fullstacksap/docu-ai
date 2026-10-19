@@ -5,11 +5,16 @@
     "type": "application",
     "title": "Document AI",
     "description": "Review fields extracted from documents and submit them",
-    "applicationVersion": { "version": "0.2.0" }
+    "applicationVersion": { "version": "0.2.0" },
+    "i18n": {
+      "bundleUrl": "i18n/i18n.properties",
+      "supportedLocales": [""],
+      "fallbackLocale": ""
+    }
   },
   "sap.ui": {
     "technology": "UI5",
-    "deviceTypes": { "desktop": true, "tablet": true, "phone": false }
+    "deviceTypes": { "desktop": true, "tablet": true, "phone": true }
   },
   "sap.ui5": {
     "rootView": {
@@ -27,6 +32,12 @@
         "sap.tnt": {},
         "sap.ui.layout": {},
         "sap.ui.unified": {}
+      }
+    },
+    "models": {
+      "i18n": {
+        "type": "sap.ui.model.resource.ResourceModel",
+        "settings": { "bundleName": "doccap.ui5.i18n.i18n", "supportedLocales": [""], "fallbackLocale": "" }
       }
     },
     "contentDensities": { "compact": true, "cozy": true },

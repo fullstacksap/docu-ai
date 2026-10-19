@@ -20,6 +20,21 @@ sap.ui.define([
 
   return Controller.extend("doccap.ui5.controller.App", {
 
+    /** Text from the i18n file: this._t("key", [arg0, arg1]) */
+    _t: function (key, args) {
+      return this.getOwnerComponent().getModel("i18n").getResourceBundle().getText(key, args);
+    },
+
+    /** Name of the icon-only bell button (tooltip and screen-reader label). */
+    _bellLabel: function (unread) {
+      return unread > 0 ? this._t("bellLabelUnread", [unread]) : this._t("bellLabel");
+    },
+
+    /** Name of the icon-only Inbox button. */
+    _inboxLabel: function (waiting) {
+      return waiting > 0 ? this._t("inboxLabelWaiting", [waiting]) : this._t("inboxLabel");
+    },
+
     onInit: function () {
       this.getView().setModel(new JSONModel({
         expanded: window.innerWidth >= 1000   // start collapsed on narrow windows
@@ -31,16 +46,17 @@ sap.ui.define([
         suggestions: [],
         inbox: [],
         inboxCount: 0,
+        inboxLabel: this._inboxLabel(0),
         reviewCount: 0,
-        showTopBar: false, 
-        extractText: "Extract",
+        showTopBar: false,
+        extractText: this._t("extractButton"),
         extractIcon: "sap-icon://upload",
         extractType: "Emphasized",
         extractEnabled: false
       }), "bar");
 
       // the bell: newest notifications + unread count, refreshed by polling (spec 04)
-      this.getView().setModel(new JSONModel({ items: [], unread: 0, badge: "" }), "notif");
+      this.getView().setModel(new JSONModel({ items: [], unread: 0, badge: "", label: this._bellLabel(0) }), "notif");
       this._seenNotes = null;       // ids seen so far; null until the first load (so old ones do not count as new)
 
       this._docs = [];              // every document, as the lists see them
@@ -126,6 +142,7 @@ sap.ui.define([
         description: [d.folder, d.sender, d.subject].filter(Boolean).join(" · ")
       })));
       bar.setProperty("/inboxCount", waiting.length);
+      bar.setProperty("/inboxLabel", this._inboxLabel(waiting.length));
       bar.setProperty("/reviewCount", this._docs.filter((d) => d.stageKey === "review").length);
 
       // the picked file may have changed state (for example extraction just finished)
@@ -139,7 +156,7 @@ sap.ui.define([
     /** What Extract says and does depends only on what is in the box. */
     _syncButton: function () {
       const bar = this._bar();
-      let text = "Extract";
+      let text = this._t("extractButton");
       let icon = "sap-icon://upload";
       let type = "Emphasized";
       let enabled = false;
@@ -149,7 +166,7 @@ sap.ui.define([
       } else if (this._picked) {
         enabled = true;
         if (!this._picked.canExtract) {          // already extracted (or running): do not spend another extraction
-          text = "Open";
+          text = this._t("openButton");
           icon = "sap-icon://display";
           type = "Default";
         }
@@ -186,7 +203,7 @@ sap.ui.define([
         .map((d) => ({
           id: d.id,
           fileName: d.fileName,
-          hint: d.folder + " · " + (d.canExtract ? "Ready to extract" : "Already extracted")
+          hint: d.folder + " · " + this._t(d.canExtract ? "hintReadyToExtract" : "hintAlreadyExtracted")
         }));
     },
 
@@ -237,7 +254,7 @@ sap.ui.define([
         const file = input.files && input.files[0];
         if (!file) { return; }
         if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) {
-          MessageBox.warning("Only PDF files can be extracted right now.");
+          MessageBox.warning(this._t("onlyPdf"));
           return;
         }
         this._localFile = file;
@@ -258,13 +275,13 @@ sap.ui.define([
         try {
           const doc = await api.upload(this._localFile, "");
           this._started.add(doc.id);
-          MessageToast.show(doc.fileName + " uploaded. Extraction has started.");
+          MessageToast.show(this._t("uploadStarted", [doc.fileName]));
           this._localFile = null;
           this._picked = Object.assign({}, doc, { canExtract: false });
           this._announceChange();
           this._router.navTo("review", { docId: doc.id });
         } catch (err) {
-          MessageBox.error("Upload failed: " + err.message);
+          MessageBox.error(this._t("uploadFailed", [err.message]));
         } finally {
           view.setBusy(false);
         }
@@ -286,11 +303,11 @@ sap.ui.define([
         await api.extract(doc.id);
         this._started.add(doc.id);
         this._picked = Object.assign({}, doc, { canExtract: false });
-        MessageToast.show("Extraction started for " + doc.fileName + ".");
+        MessageToast.show(this._t("extractionStarted", [doc.fileName]));
         this._announceChange();
         this._router.navTo("review", { docId: doc.id });
       } catch (err) {
-        MessageBox.error("Could not start extraction: " + err.message);
+        MessageBox.error(this._t("extractionFailed", [err.message]));
       } finally {
         view.setBusy(false);
       }
@@ -333,12 +350,7 @@ sap.ui.define([
     // ----- help and bell -----
 
     onHelp: function () {
-      MessageBox.information(
-        "Type a file name and pick it from the list, or click the clip to choose a PDF from your computer.\n\n" +
-        "Extract works on the file in the box. A file that was already extracted shows Open instead, so it is not extracted twice.\n\n" +
-        "Files that BPA delivers wait under Inbox.",
-        { title: "How it works" }
-      );
+      MessageBox.information(this._t("helpText"), { title: this._t("helpTitle") });
     },
 
     // ----- the notification bell -----
@@ -350,6 +362,7 @@ sap.ui.define([
       model.setProperty("/items", r.items);
       model.setProperty("/unread", r.unread);
       model.setProperty("/badge", r.unread > 99 ? "99+" : String(r.unread));
+      model.setProperty("/label", this._bellLabel(r.unread));
 
       // a new event means a document changed: refresh the lists too
       const ids = new Set(r.items.map((n) => n.id));
@@ -385,7 +398,7 @@ sap.ui.define([
       try {
         await api.markAllNotificationsRead();
       } catch (err) {
-        MessageToast.show("Could not mark the notifications as read: " + err.message);
+        MessageToast.show(this._t("markReadFailed", [err.message]));
       }
       this._loadNotifications();
     }

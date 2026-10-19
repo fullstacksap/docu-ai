@@ -20,21 +20,23 @@
         alignItems="Center"
         justifyContent="{= ${shell>/expanded} ? 'SpaceBetween' : 'Center' }"
         class="docaiSideHead">
-        <Title text="Doc AI" level="H5" visible="{shell>/expanded}" class="docaiSideTitle"/>
+        <Title text="{i18n>appTitle}" level="H5" visible="{shell>/expanded}" class="docaiSideTitle"/>
         <Button
           type="Emphasized"
           icon="{= ${shell>/expanded} ? 'sap-icon://navigation-left-arrow' : 'sap-icon://navigation-right-arrow' }"
-          tooltip="{= ${shell>/expanded} ? 'Collapse menu' : 'Expand menu' }"
+          tooltip="{= ${shell>/expanded} ? ${i18n>navCollapse} : ${i18n>navExpand} }"
           press=".onToggleSideNav"/>
       </HBox>
       <!-- Notification bell: background events (extraction done, failed, submitted ...). On every page. -->
       <HBox renderType="Bare" width="100%" alignItems="Center"
             justifyContent="{= ${shell>/expanded} ? 'Start' : 'Center' }" class="docaiBellRow">
+        <!-- Icon only. The name (with the unread count) is the tooltip and the screen-reader label. -->
+        <core:InvisibleText id="bellText" text="{notif>/label}"/>
         <Button id="bell"
           icon="sap-icon://bell"
-          text="{= ${shell>/expanded} ? 'Notifications' : '' }"
           type="Transparent"
-          tooltip="Notifications"
+          tooltip="{notif>/label}"
+          ariaLabelledBy="bellText"
           press=".onBell"
           class="docaiBell">
           <customData>
@@ -48,13 +50,13 @@
         itemSelect=".onNavSelect"
         class="docaiNav">
         <tnt:NavigationList>
-          <tnt:NavigationListItem text="Home" icon="sap-icon://home" key="home"/>
-          <tnt:NavigationListItem text="Documents" icon="sap-icon://documents" key="documents"/>
-          <tnt:NavigationListItem text="Ask AI" icon="sap-icon://ai" key="ask"/>
+          <tnt:NavigationListItem text="{i18n>navHome}" icon="sap-icon://home" key="home"/>
+          <tnt:NavigationListItem text="{i18n>navDocuments}" icon="sap-icon://documents" key="documents"/>
+          <tnt:NavigationListItem text="{i18n>navAsk}" icon="sap-icon://ai" key="ask"/>
         </tnt:NavigationList>
         <tnt:fixedItem>
           <tnt:NavigationList>
-            <tnt:NavigationListItem text="Settings" icon="sap-icon://action-settings" key="settings"/>
+            <tnt:NavigationListItem text="{i18n>navSettings}" icon="sap-icon://action-settings" key="settings"/>
           </tnt:NavigationList>
         </tnt:fixedItem>
       </tnt:SideNavigation>
@@ -72,7 +74,7 @@
             id="fileBox"
             class="docaiFileBox"
             width="100%"
-            placeholder="Search a file to extract, or click the clip to browse"
+            placeholder="{i18n>fileBoxPlaceholder}"
             value="{bar>/text}"
             showSuggestion="true"
             filterSuggests="false"
@@ -98,22 +100,31 @@
             icon="{bar>/extractIcon}"
             type="{bar>/extractType}"
             enabled="{bar>/extractEnabled}"
+            tooltip="{bar>/extractText}"
             press=".onExtractPress"
             class="sapUiTinyMarginBegin docaiExtractBtn"/>
         </HBox>
 
         <HBox renderType="Bare" alignItems="Center" class="docaiTopRight">
+          <!-- Icon-only buttons: tooltip for sighted users, hidden text for screen readers -->
+          <core:InvisibleText id="inboxText" text="{bar>/inboxLabel}"/>
+          <core:InvisibleText id="helpText" text="{i18n>helpLabel}"/>
           <Button
-            text="Inbox"
             icon="sap-icon://inbox"
             type="Transparent"
-            tooltip="Files received from BPA"
+            tooltip="{bar>/inboxLabel}"
+            ariaLabelledBy="inboxText"
             press=".onInbox">
             <customData>
               <BadgeCustomData key="badge" value="{bar>/inboxCount}" visible="{= ${bar>/inboxCount} > 0 }"/>
             </customData>
           </Button>
-          <Button icon="sap-icon://sys-help" type="Transparent" tooltip="Help" press=".onHelp"/>
+          <Button
+            icon="sap-icon://sys-help"
+            type="Transparent"
+            tooltip="{i18n>helpLabel}"
+            ariaLabelledBy="helpText"
+            press=".onHelp"/>
         </HBox>
 
       </HBox>
