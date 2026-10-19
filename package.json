@@ -12,6 +12,7 @@
     "check:llm": "node test/llm-check.js",
     "test:access": "node test/access.js",
     "test:purge": "node test/purge.js",
+    "test:validate": "node test/validate-check.js",
     "test:submit-failure": "node test/submit-failure.js"
   },
   "dependencies": {
