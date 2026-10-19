@@ -513,6 +513,13 @@ sap.ui.define([
       await http("POST", "markAllRead", { body: {} });
     },
 
+    /** Settings decided by the server. Today: { confidenceThreshold } (fields under it are flagged). */
+    async config() {
+      if (MOCK) { return { confidenceThreshold: 0.85 }; }
+      const r = await http("GET", "config()");
+      return { confidenceThreshold: typeof r.confidenceThreshold === "number" ? r.confidenceThreshold : null };
+    },
+
     /**
      * Ask AI. history = recent [{ role: "user" | "assistant", content }] (the backend keeps the last 10).
      * Returns { answer, citations: [{ documentId, label }] }. In the answer text a document is written [doc:<id>].

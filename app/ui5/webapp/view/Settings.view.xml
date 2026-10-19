@@ -8,17 +8,16 @@
       <VBox class="sapUiMediumMargin" width="34rem">
         <Title text="Review" level="H4"/>
 
-        <Label text="Flag fields below this confidence" class="sapUiSmallMarginTop"/>
+        <Label text="Fields are flagged below this confidence" class="sapUiSmallMarginTop"/>
         <Slider
           min="0.5"
           max="0.99"
           step="0.01"
           value="{settings>/threshold}"
-          showAdvancedTooltip="true"
-          change=".onSettingChange"
+          enabled="false"
           width="100%"
           class="sapUiMediumMarginTop"/>
-        <Text text="Currently {= Math.round(${settings>/threshold} * 100) }%. Fields under this are queued as Needs attention."/>
+        <Text text="Currently {= Math.round(${settings>/threshold} * 100) }%. Fields under this are queued as Needs review. Set by the server, so it is the same for everyone."/>
 
         <HBox alignItems="Center" class="sapUiSmallMarginTop">
           <Switch state="{settings>/autoAdvance}" change=".onSettingChange"/>

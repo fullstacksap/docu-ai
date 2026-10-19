@@ -12,7 +12,8 @@ sap.ui.define([
 
     onReset: function () {
       const model = this.getView().getModel("settings");
-      model.setData(Object.assign({}, settings.defaults));
+      // the threshold belongs to the server, so a reset keeps what the server told us
+      model.setData(Object.assign({}, settings.defaults, { threshold: model.getProperty("/threshold") }));
       settings.save(model.getData());
     }
   });
