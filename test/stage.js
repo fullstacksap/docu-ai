@@ -1,6 +1,6 @@
 'use strict'
 /**
- * Documents.stage (spec 05): submitted -> no header fields -> any flagged field -> ready (first match wins).
+ * Documents.stage (spec 05): submitted -> no header fields -> validation failed or any flagged field -> ready (first match wins).
  *   npm start      (in one terminal, DOX_MODE=mock)
  *   npm run test:stage
  */
@@ -72,6 +72,18 @@ const isFlagged = f => !f.reviewed && (f.confidence == null || Number(f.confiden
   for (const f of flagged) await api('PATCH', `/ExtractedFields(${f.ID})`, { value: f.value || 'x', reviewed: true })
   const d2 = await get(ID)
   check('all flagged fields confirmed -> stage "ready"', d2.stage === 'ready' && Number(d2.flaggedCount) === 0, `${d2.stage} flaggedCount=${d2.flaggedCount}`)
+
+  // 4b. a failed validation keeps the document in review even when every field is confirmed;
+  //     submit refuses it, so "ready" would be wrong. The stage follows the result of the last validation.
+  const vBad = await api('POST', `/Documents(${ID})/ReviewService.validate`, { target: 'RISE' })
+  check('validation against RISE fails for the sample (open PO amount too small there)', vBad.json.status === 'INVALID', String(vBad.json.status))
+  const d2b = await get(ID)
+  check('all fields confirmed but validation failed -> stage "review"', d2b.stage === 'review' && Number(d2b.flaggedCount) === 0, `${d2b.stage} flaggedCount=${d2b.flaggedCount}`)
+  const vGood = await api('POST', `/Documents(${ID})/ReviewService.validate`, { target: 'Grow' })
+  const d2c = await get(ID)
+  check('validation passes again -> the stage follows it', d2c.stage === (vGood.json.status === 'VALID' ? 'ready' : 'review'), `${vGood.json.status} -> ${d2c.stage}`)
+  const invalidList = await api('GET', `/Documents?$filter=validationStatus eq 'Invalid' and stage eq 'ready'&$count=true&$top=0`)
+  check('no document is both Invalid and "ready"', invalidList.status === 200 && invalidList.json['@odata.count'] === 0, `count=${invalidList.json['@odata.count']}`)
 
   // 5. unconfirming by emptying an unconfirmed value brings it back to review
   const f0 = (await headerFields(ID)).find(f => Number(f.confidence) >= 0.85 && !f.reviewed && f.value)

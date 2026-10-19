@@ -14,9 +14,11 @@ service ReviewService @(path: '/odata/v4/review', requires: 'authenticated-user'
     (select c.flaggedCount from docx.DocumentCounts as c where c.ID = d.ID) as flaggedCount : Integer,
     case when d.status = 'Submitted' then true else false end as submitted : Boolean,
     // The stage, first match wins. The UI only displays it (it never decides it).
-    //   submitted -> no header fields -> any flagged field -> ready
+    //   submitted -> no header fields -> validation failed or any flagged field -> ready
+    // A document whose last validation failed is never "ready": submit would refuse it (srv/review-service.js).
     case when d.status = 'Submitted' then 'submitted'
          when (select c.fieldCount   from docx.DocumentCounts as c where c.ID = d.ID) = 0 then 'extracted'
+         when d.validationStatus = 'Invalid' then 'review'
          when (select c.flaggedCount from docx.DocumentCounts as c where c.ID = d.ID) > 0 then 'review'
          else 'ready'
     end as stage : String(10)
