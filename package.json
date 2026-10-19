@@ -16,6 +16,7 @@
     "test:header": "node test/header-copy.js",
     "test:stage": "node test/stage.js",
     "test:config": "node test/config.js",
+    "test:list": "node test/list-query.js",
     "test:validation": "node test/validation-flow.js",
     "test:submit-failure": "node test/submit-failure.js"
   },
