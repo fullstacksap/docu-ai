@@ -8,15 +8,18 @@ service ReviewService @(path: '/odata/v4/review', requires: 'authenticated-user'
 
   entity Documents as select from docx.Documents as d {
     *,
-    // Counts for the stage bar and "% resolved". Header fields only (lineNo = 0).
-    // 0.85 is the UI's default confidence threshold (webapp/model/settings.js).
-    (select count(*) from docx.ExtractedFields as f
-       where f.document.ID = d.ID and f.lineNo = 0) as fieldCount : Integer,
-    (select count(*) from docx.ExtractedFields as f
-       where f.document.ID = d.ID and f.lineNo = 0
-         and (f.reviewed is null or f.reviewed = false)
-         and (f.confidence is null or f.confidence < 0.85 or f.value is null or f.value = '')) as flaggedCount : Integer,
-    case when d.status = 'Submitted' then true else false end as submitted : Boolean
+    // Counts for the stage bar and "% resolved". What "flagged" means (and the 0.85 threshold) is defined
+    // once, in the DocumentCounts view in db/schema.cds. Nothing about it is repeated here.
+    (select c.fieldCount   from docx.DocumentCounts as c where c.ID = d.ID) as fieldCount   : Integer,
+    (select c.flaggedCount from docx.DocumentCounts as c where c.ID = d.ID) as flaggedCount : Integer,
+    case when d.status = 'Submitted' then true else false end as submitted : Boolean,
+    // The stage, first match wins. The UI only displays it (it never decides it).
+    //   submitted -> no header fields -> any flagged field -> ready
+    case when d.status = 'Submitted' then 'submitted'
+         when (select c.fieldCount   from docx.DocumentCounts as c where c.ID = d.ID) = 0 then 'extracted'
+         when (select c.flaggedCount from docx.DocumentCounts as c where c.ID = d.ID) > 0 then 'review'
+         else 'ready'
+    end as stage : String(10)
   } actions {
     action extract() returns Documents;
     // target (Grow | RISE) is sent by the UI; routing by target is still to do (see s4.js)
@@ -46,6 +49,7 @@ service ReviewService @(path: '/odata/v4/review', requires: 'authenticated-user'
 }
 
 annotate ReviewService.Documents with {
+  stage         @readonly;
   status        @readonly;
   errorText     @readonly;
   fileHash      @readonly;

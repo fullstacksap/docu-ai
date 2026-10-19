@@ -64,6 +64,22 @@ entity ExtractedFields : cuid {
   h              : Decimal(9,6);
 }
 
+// ---- field counts per document ------------------------------------------------------------------
+// The ONE place where "flagged" is defined and where the confidence threshold (0.85) is written.
+// Header fields only (lineNo = 0). A field is flagged while nobody has confirmed it (reviewed) and either
+// its confidence is below the threshold or its value is empty. The service reads fieldCount, flaggedCount
+// and the stage from here (srv/review-service.cds), so they cannot drift apart.
+// Keep 0.85 equal to the default in app/ui5/webapp/model/settings.js until the slider reads it from the server.
+entity DocumentCounts as select from Documents as d {
+  key d.ID,
+  (select count(*) from ExtractedFields as f
+     where f.document.ID = d.ID and f.lineNo = 0) as fieldCount : Integer,
+  (select count(*) from ExtractedFields as f
+     where f.document.ID = d.ID and f.lineNo = 0
+       and (f.reviewed is null or f.reviewed = false)
+       and (f.confidence is null or f.confidence < 0.85 or f.value is null or f.value = '')) as flaggedCount : Integer
+}
+
 // ---- notifications (the bell) ------------------------------------------------------------------
 // One row per background event, for one user. The recipient is the owner of the document (createdBy),
 // never "whoever triggered it", because extraction runs in the background without a user.
