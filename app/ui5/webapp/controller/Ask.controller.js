@@ -1,34 +1,19 @@
 sap.ui.define([
   "sap/ui/core/mvc/Controller",
   "sap/ui/model/json/JSONModel",
+  "sap/m/MessageToast",
   "../model/chatbot",
-  "../model/api"
-], function (Controller, JSONModel, chatbot, api) {
+  "../model/api",
+  "../model/markdown"
+], function (Controller, JSONModel, MessageToast, chatbot, api, markdown) {
   "use strict";
 
-  const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-
-  function escapeHtml(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  }
-
-  /**
-   * Answer text -> safe HTML. The text is escaped first, so nothing the AI (or a document) wrote can
-   * become markup. Then [doc:<id>] (and any bare document id) turn into links to the review page,
-   * and line breaks are kept.
-   */
-  function answerHtml(text, citations) {
-    const labels = {};
-    (citations || []).forEach((c) => { labels[String(c.documentId).toLowerCase()] = c.label; });
-    const link = (id) => {
-      const label = labels[id.toLowerCase()] || "document";
-      return '<a href="#/review/' + id + '">' + escapeHtml(label) + "</a>";
-    };
-    return escapeHtml(text)
-      .replace(/\[doc:([0-9a-f-]{36})\]/gi, (m, id) => link(id))
-      .replace(/(^|[^/>"\w-])([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![\w-])/gi, (m, pre, id) => pre + link(id))
-      .replace(/\r?\n/g, "<br>");
-  }
+  // what the "thinking" line says, in turn, while the answer is being worked out
+  const STATUS = [
+    [0, "Looking through your documents…"],
+    [6000, "Still working, checking the extracted values…"],
+    [15000, "This is taking longer than usual…"]
+  ];
 
   return Controller.extend("doccap.ui5.controller.Ask", {
 
@@ -43,6 +28,7 @@ sap.ui.define([
       // Enter sends, Shift+Enter adds a new line
       this.byId("askInput").addEventDelegate({
         onsapenter: function (e) {
+          if (e.shiftKey) { return; }
           e.preventDefault();
           this.onSend();
         }
@@ -74,11 +60,38 @@ sap.ui.define([
       this.getView().getModel("ask").setProperty("/prompt", e.getParameter("value"));
     },
 
-    // a suggestion only fills the input; the user sends it
+    // a suggestion is sent straight away
     onChip: function (e) {
       const model = this.getView().getModel("ask");
+      if (model.getProperty("/busy")) { return; }
       model.setProperty("/prompt", e.getSource().getText());
-      this.byId("askInput").focus();
+      this.onSend();
+    },
+
+    onCopy: function (e) {
+      const msg = e.getSource().getBindingContext("ask").getObject();
+      const done = function () { MessageToast.show("Copied"); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(msg.text).then(done, function () { MessageToast.show("Copy is not allowed in this browser"); });
+      } else {
+        MessageToast.show("Copy is not allowed in this browser");
+      }
+    },
+
+    // ask the same question again: the old answer (or error) is replaced
+    onRetry: function (e) {
+      const model = this.getView().getModel("ask");
+      if (model.getProperty("/busy")) { return; }
+      const path = e.getSource().getBindingContext("ask").getPath();
+      const index = Number(path.split("/").pop());
+      const messages = model.getProperty("/messages");
+      let q = index - 1;
+      while (q >= 0 && messages[q].role !== "user") { q--; }
+      if (q < 0) { return; }
+      const question = messages[q].text;
+      model.setProperty("/messages", messages.slice(0, q));
+      model.setProperty("/prompt", question);
+      this.onSend();
     },
 
     onNewChat: function () {
@@ -101,19 +114,32 @@ sap.ui.define([
         .map((m) => ({ role: m.role, content: m.text }));
 
       const messages = model.getProperty("/messages").slice();
-      messages.push({ role: "user", text: question, html: escapeHtml(question).replace(/\r?\n/g, "<br>") });
-      messages.push({ role: "thinking", text: "", html: "" });
+      messages.push({ role: "user", text: question, html: markdown.plain(question) });
+      messages.push({ role: "thinking", text: "", html: "", status: STATUS[0][1] });
       model.setProperty("/messages", messages);
       model.setProperty("/prompt", "");
       model.setProperty("/busy", true);
       this._syncLayout();
 
+      // the thinking line changes wording when the answer takes a while
+      const started = Date.now();
+      const ticker = setInterval(() => {
+        const waited = Date.now() - started;
+        const text = STATUS.filter((s) => waited >= s[0]).pop()[1];
+        const list = model.getProperty("/messages");
+        const last = list[list.length - 1];
+        if (last && last.role === "thinking" && last.status !== text) { model.setProperty("/messages/" + (list.length - 1) + "/status", text); }
+      }, 1000);
+
       let reply;
       try {
         const r = await api.ask(question, history);
-        reply = { role: "assistant", text: r.answer, html: answerHtml(r.answer, r.citations) };
+        reply = { role: "assistant", text: r.answer, html: markdown.render(r.answer, r.citations), citations: r.citations || [] };
       } catch (err) {
-        reply = { role: "error", text: err.message, html: escapeHtml(err.message || "The AI could not answer. Try again.") };
+        const why = (err && err.message) || "The AI could not answer.";
+        reply = { role: "error", text: why, html: markdown.plain(why) };
+      } finally {
+        clearInterval(ticker);
       }
 
       const done = model.getProperty("/messages").filter((m) => m.role !== "thinking");

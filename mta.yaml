@@ -12,6 +12,8 @@ build-parameters:
         - npx cds build --production
         # CAP serves the web pages (app/) from the srv module, so copy them next to it
         - node -e "require('fs').cpSync('app/ui5','gen/srv/app/ui5',{recursive:true})"
+        # the mock DOX reads its sample from test-data/ (only used when no DOX credentials are set)
+        - node -e "require('fs').cpSync('test-data/sample-dox-job.json','gen/srv/test-data/sample-dox-job.json')"
 
 modules:
   - name: doc-extractor-srv
@@ -29,6 +31,7 @@ modules:
     requires:
       - name: doc-extractor-auth
       - name: doc-extractor-postgres
+      - name: doc-extractor-config   # DOX and AI settings (srv/lib/bind-env.js)
 
   - name: doc-extractor-postgres-deployer
     type: nodejs
@@ -68,7 +71,13 @@ resources:
   - name: doc-extractor-postgres
     type: org.cloudfoundry.existing-service
     parameters:
-      service-name: db      # must match the plan name from: cf marketplace -e postgresql-db
+      service-name: db      # name of the existing PostgreSQL service INSTANCE in the space (cf services)
+
+  # Secrets: created once by hand so they never sit in Git or in the mtar. See srv/lib/bind-env.js for the command.
+  - name: doc-extractor-config
+    type: org.cloudfoundry.existing-service
+    parameters:
+      service-name: doc-extractor-config
 
   - name: doc-extractor-auth
     type: org.cloudfoundry.managed-service

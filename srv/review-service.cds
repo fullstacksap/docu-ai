@@ -58,6 +58,7 @@ annotate ReviewService.Documents with {
   stage         @readonly;
   status        @readonly;
   errorText     @readonly;
+  extractAttempts @readonly;
   fileHash      @readonly;
   fileSize      @readonly;
   source        @readonly;

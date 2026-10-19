@@ -23,6 +23,7 @@ entity Documents : cuid, managed {
                   @Core.ContentDisposition.Type    : 'inline';   // show in the browser/viewer instead of downloading
   status        : DocStatus default #Uploaded;
   errorText     : String(500);
+  extractAttempts : Integer default 0;   // automatic restarts of a lost extraction (srv/lib/recovery.js)
   source        : String(20) default 'Manual';   // Manual | Inbox
   docType       : String(30) default 'invoice';
   folder        : String(100) default 'Unfiled';   // grouping shown in the UI

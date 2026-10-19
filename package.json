@@ -12,6 +12,8 @@
     "check:llm": "node test/llm-check.js",
     "test:access": "node test/access.js",
     "test:purge": "node test/purge.js",
+    "test:recovery": "node test/recovery.js",
+    "test:markdown": "node test/markdown.js",
     "test:validate": "node test/validate-check.js",
     "test:header": "node test/header-copy.js",
     "test:stage": "node test/stage.js",

@@ -28,6 +28,7 @@ Statuses: Uploaded, Extracting, Extracted, Reviewed, Submitted, Duplicate, Faile
 With no `DOX_*` values the app uses `test-data/sample-dox-job.json` (a real DOX response for the SAP sample invoice), so every upload returns the same fields.
 
 For real extraction: copy `.env.example` to `.env`, fill in the URL, token URL, client ID and secret, restart. Check the log line `extracted N fields (real mode)`.
+A `.env` file is not deployed. In Cloud Foundry the same settings come from a user-provided service (see below).
 The upload call in `dox.js` (multipart `file` + `options`) follows the DOX API as I know it. Compare it with your Swagger page (POST /document/jobs) if the first real call fails.
 
 ## WebViewer (optional)
@@ -35,13 +36,29 @@ The upload call in `dox.js` (multipart `file` + `options`) follows the DOX API a
 Without it the preview section falls back to the browser's PDF viewer (no highlights).
 To get field highlights: download the Apryse WebViewer package, copy its `lib` folder to `app/documents/webapp/webviewer/lib` (so `webviewer.min.js` sits directly inside), and set the license key in `webapp/index.html`. That folder is git-ignored.
 
+## Deploy to Cloud Foundry
+
+One-time setup in the target space:
+
+```bash
+cf create-service postgresql-db <plan> db        # skip if the instance "db" already exists
+cf cups doc-extractor-config -p '{"DOX_URL":"...","DOX_TOKEN_URL":"...","DOX_CLIENT_ID":"...","DOX_CLIENT_SECRET":"...","LLM_API_KEY":"..."}'
+```
+
+Then `mbt build` and `cf deploy mta_archives/*.mtar -e prod.mtaext` (or run the GitHub workflow). Check the srv log for
+`settings from service doc-extractor-config` and that there is no "MOCK mode" warning.
+To change a value: `cf uups doc-extractor-config -p '{...}'`, then `cf restart doc-extractor-srv`.
+
+Users: everyone who logs in sees their own documents. For the `admin` role (sees all documents), create a role collection
+in the BTP cockpit that contains the role `admin` of this app and assign it to the user.
+
+A lost extraction (restart while it ran) is found again within a minute and re-run, at most `EXTRACT_MAX_ATTEMPTS` (3) times.
+
 ## Not done yet
 
-- Real submit to Grow/RISE (BTP Destination + communication arrangement)
-- Validation against master data (vendor, PO) and routing by confidence
-- BPA inbox (`runExtraction(ID)` in `document-service.js` is the entry point it will call)
-- Persistent queue for extract and submit (now `cds.spawn`, which loses work if the server restarts)
-- Authorization, HANA persistence, MTA deployment
+- Real submit to Grow/RISE (BTP Destination + communication arrangement); `srv/lib/s4.js` is a mock
+- Real validation against master data (vendor, PO); `srv/lib/validate.js` uses fake demo data, so in production real vendors are reported as unknown
+- Automatic retry of DOX failures (a failed extraction waits for the Extract button)
 
 ## Security
 

@@ -6,6 +6,7 @@ const s4 = require('./lib/s4')
 const { validate: checkDocument } = require('./lib/validate')
 const { ask } = require('./lib/ask')
 const { purge: purgeNotifications } = require('./lib/notifications')
+const { recoverStuck } = require('./lib/recovery')
 const { CONFIDENCE_THRESHOLD } = require('./lib/config')
 
 const REQUIRED_FOR_SUBMIT = ['documentNumber', 'documentDate', 'grossAmount', 'currencyCode', 'senderName']
@@ -150,6 +151,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
         await syncHeader(ID)
         await setStatus(ID, 'Extracted', {
           errorText: null,
+          extractAttempts: 0,
           doxJobId: job.id,
           schemaName: job.schemaName,
           schemaVersion: job.schemaVersion,
@@ -169,6 +171,13 @@ module.exports = class ReviewService extends cds.ApplicationService {
     }
     this.runExtraction = runExtraction // reused later by the inbox entry point
 
+    // Extraction runs in the background (cds.spawn below). When the app restarts in the middle of one, the document
+    // would stay "Extracting" forever, so every minute lost work is found again and re-run (srv/lib/recovery.js).
+    const recover = () => recoverStuck({ db, Docs, run: runExtraction, fail: (ID, text) => setStatus(ID, 'Failed', { errorText: text }), log })
+      .catch(e => log.warn('extraction recovery failed: ' + e.message))
+    recover()
+    setInterval(recover, 60 * 1000).unref()
+
     // Fields are created by the extraction only. The UI may change a value, never add or remove a field.
     // (A handler, because @restrict is not enforced with the dummy auth used in development.)
     this.before(['CREATE', 'DELETE'], ExtractedFields, req => req.reject(405, 'Fields can only be edited, not created or deleted'))
@@ -176,7 +185,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // ---- events ------------------------------------------------------------------------------
     // The UI uploads in two calls: POST Documents (metadata), then PUT Documents(ID)/content (the file).
     // Extraction starts after the file is stored, never after the first call (there is no file yet).
-    // For production use cds.queued(...) / the persistent outbox instead of spawn, to get retries.
+    // If the app restarts before it finishes, recoverStuck() (above) finds the document again and re-runs it.
     this.after('UPDATE', Documents, (_, req) => {
       if (!('content' in req.data)) return
       const ID = req.data.ID || idOf(req)

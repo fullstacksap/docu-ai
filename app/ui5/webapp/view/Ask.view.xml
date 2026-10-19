@@ -17,23 +17,33 @@
         <VBox class="docaiAskHero" alignItems="Center" renderType="Bare"
               visible="{= ${ask>/messages}.length === 0 }">
           <core:Icon src="sap-icon://da" size="2.5rem" class="docaiAskLogo"/>
-          <Title text="Ask about your documents" level="H2" class="sapUiTinyMarginTop"/>
+          <Title text="What would you like to know?" level="H2" class="sapUiTinyMarginTop"/>
           <Text text="Counts, totals, status and field values from the documents you have extracted." class="docaiAskHint sapUiTinyMarginTop"/>
         </VBox>
 
         <ScrollContainer id="askScroll" vertical="true" horizontal="false" height="100%" class="docaiAskScroll"
                          visible="{= ${ask>/messages}.length > 0 }">
           <VBox id="askMessages" items="{ask>/messages}" class="docaiAskColumn docaiAskMessages" renderType="Bare">
-            <VBox class="docaiMsg" renderType="Bare">
+            <HBox class="docaiMsg" renderType="Bare">
               <customData>
                 <core:CustomData key="role" value="{ask>role}" writeToDom="true"/>
               </customData>
-              <FormattedText htmlText="{ask>html}" visible="{= ${ask>role} !== 'thinking' }"/>
-              <HBox alignItems="Center" renderType="Bare" visible="{= ${ask>role} === 'thinking' }">
-                <BusyIndicator size="1rem" class="sapUiTinyMarginEnd"/>
-                <Text text="Looking through your documents…" class="docaiAskHint"/>
-              </HBox>
-            </VBox>
+              <core:Icon src="sap-icon://da" class="docaiAvatar" visible="{= ${ask>role} !== 'user' }"/>
+              <VBox class="docaiMsgBody" renderType="Bare">
+                <core:HTML content="{ask>html}" visible="{= ${ask>role} !== 'thinking' }"/>
+                <HBox alignItems="Center" renderType="Bare" class="docaiThinking" visible="{= ${ask>role} === 'thinking' }">
+                  <core:HTML content="&lt;span class='docaiDots'&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;/span&gt;"/>
+                  <Text text="{ask>status}" class="docaiAskHint"/>
+                </HBox>
+                <HBox renderType="Bare" class="docaiMsgActions"
+                      visible="{= (${ask>role} === 'assistant' || ${ask>role} === 'error') &amp;&amp; !${ask>/busy} }">
+                  <Button icon="sap-icon://copy" tooltip="Copy answer" type="Transparent" press=".onCopy"
+                          visible="{= ${ask>role} === 'assistant' }" class="docaiMsgAction"/>
+                  <Button icon="sap-icon://refresh" tooltip="Ask again" type="Transparent" press=".onRetry"
+                          class="docaiMsgAction"/>
+                </HBox>
+              </VBox>
+            </HBox>
           </VBox>
         </ScrollContainer>
 
@@ -48,7 +58,7 @@
           <HBox visible="{= ${ask>/messages}.length === 0 }" wrap="Wrap" items="{ask>/chips}" justifyContent="Center" class="docaiChips">
             <Button text="{ask>text}" press=".onChip" class="docaiChip sapUiTinyMarginEnd sapUiTinyMarginTop"/>
           </HBox>
-          <Text text="AI can make mistakes. Check the linked documents." textAlign="Center" width="100%" class="docaiAskHint docaiAskNote"/>
+          <Text text="AI can make mistakes. Check the linked documents. Enter sends, Shift+Enter adds a line." textAlign="Center" width="100%" class="docaiAskHint docaiAskNote"/>
         </VBox>
 
       </VBox>
