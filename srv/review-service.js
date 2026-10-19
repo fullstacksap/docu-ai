@@ -6,6 +6,7 @@ const s4 = require('./lib/s4')
 const { validate: checkDocument } = require('./lib/validate')
 const { ask } = require('./lib/ask')
 const { purge: purgeNotifications } = require('./lib/notifications')
+const { CONFIDENCE_THRESHOLD } = require('./lib/config')
 
 const REQUIRED_FOR_SUBMIT = ['documentNumber', 'documentDate', 'grossAmount', 'currencyCode', 'senderName']
 const TARGETS = ['Grow', 'RISE']
@@ -263,6 +264,8 @@ module.exports = class ReviewService extends cds.ApplicationService {
       }
       return reload(ID)
     })
+
+    this.on('config', () => ({ confidenceThreshold: CONFIDENCE_THRESHOLD }))
 
     this.on('ask', req => ask(this, req))
 

@@ -41,6 +41,10 @@ service ReviewService @(path: '/odata/v4/review', requires: 'authenticated-user'
   };
   action markAllRead() returns Integer;   // how many were unread
 
+  // Settings the UI shows but cannot change. The threshold is decided on the server (srv/lib/config.js).
+  type Config { confidenceThreshold : Double; }
+  function config() returns Config;
+
   // Ask AI: the AI reads documents through read-only tools, as the logged-in user (srv/lib/ask.js).
   // history is a JSON string: [{ "role": "user" | "assistant", "content": "..." }]
   type Citation  { documentId : UUID; label : String; }
