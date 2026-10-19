@@ -4,29 +4,51 @@ sap.ui.define([
   "sap/m/MessageBox",
   "../model/api",
   "../model/stage",
-  "../model/docFilter"
-], function (BaseController, JSONModel, MessageBox, api, stage, docFilter) {
+  "../model/docFilter",
+  "../model/docQuery"
+], function (BaseController, JSONModel, MessageBox, api, stage, docFilter, docQuery) {
   "use strict";
 
+  const PAGE = 25;         // rows per request; "Show more" adds another page
+  const SEARCH_DELAY = 300; // ms to wait after the last key before asking the server
   const STAGE_KEYS = ["all"].concat(stage.STAGES.map((s) => s.key));
+  const STATUSES = ["Uploaded", "Extracting", "Extracted", "Reviewed", "Submitted", "Duplicate", "Failed"];
+
+  /**
+   * The Documents list. The server filters, sorts and pages (see model/docQuery.js); this controller keeps the
+   * choices in the "docs" model and asks for a page whenever one of them changes.
+   */
   return BaseController.extend("doccap.ui5.controller.Documents", {
 
     onInit: function () {
-      this._all = [];
+      this._seq = 0;          // numbers the requests, so a slow old answer never overwrites a newer one
+      this._folderList = [];  // [{ name, count }] from the server
 
       this.getView().setModel(new JSONModel({
         headerText: "",
-        growing: true,
+        growing: false,       // paging is done with the Show more button below the table, from the server
         rows: [],
+        count: 0,             // documents matching the filters, on the server
+        left: 0,
+        canShowMore: false,
+        showMoreText: "",
+        loading: false,
         stage: "all",
         folder: docFilter.ALL,
-        folders: [{ key: docFilter.ALL, text: "All folders" }],
+        folders: [{ key: docFilter.ALL, text: this.getText("allFolders") }],
+        statuses: [],
+        from: null,
+        to: null,
+        moreOpen: false,
+        moreCount: 0,
+        moreText: this.getText("docsMoreFilters"),
         sort: "newest",
         q: "",
         filtered: false,
         dialogFiltered: false,
         stageChoices: [],
-        folderChoices: []
+        folderChoices: [],
+        statusChoices: STATUSES.map((k) => ({ key: k, text: this.getText("status" + k) }))
       }), "docs");
 
       this.getRouter().getRoute("documents").attachPatternMatched(this._onMatched, this);
@@ -41,6 +63,9 @@ sap.ui.define([
       model.setProperty("/stage", STAGE_KEYS.includes(query.stage) ? query.stage : "all");
       model.setProperty("/q", query.q || "");
       model.setProperty("/folder", query.folder || docFilter.ALL);
+      model.setProperty("/statuses", []);
+      model.setProperty("/from", null);
+      model.setProperty("/to", null);
       model.setProperty("/sort", "newest");
       await this._reload();
     },
@@ -49,23 +74,126 @@ sap.ui.define([
       return this._reload();
     },
 
+    /** new extraction, refresh button, "docsChanged" from the top bar: folders and the first page again */
     _reload: async function () {
-      try {
-        this._all = await api.listDocuments();
-      } catch (err) {
-        MessageBox.error("Could not load documents: " + err.message);
-        this._all = [];
-      }
-      this._apply();
+      await Promise.all([this._loadFolders(), this._loadPage(false)]);
     },
 
+    /** a filter, the search text or the sort changed: back to the first page */
     _apply: function () {
+      return this._loadPage(false);
+    },
+
+    _loadFolders: async function () {
+      try {
+        this._folderList = await api.listFolders();
+      } catch (err) {
+        this._folderList = [];   // the Folder filter just stays short; the list itself reports errors
+      }
+      this._syncFilterState();
+    },
+
+    /**
+     * Ask the server for a page. append = false: the first page, replacing the rows;
+     * append = true: the next page (skip what is already shown), added below.
+     */
+    _loadPage: async function (append) {
       const model = this.getView().getModel("docs");
-      this._syncFilterState(this._all);
-      const rows = docFilter.apply(this._all, model.getData());
-      model.setProperty("/rows", rows);
-      const q = (model.getProperty("/q") || "").trim();
-      model.setProperty("/headerText", rows.length + " of " + this._all.length + " documents" + (q ? ' matching "' + q + '"' : ""));
+      const seq = ++this._seq;
+      const shown = append ? model.getProperty("/rows").length : 0;
+      model.setProperty("/loading", true);
+      try {
+        const res = await api.queryDocuments(model.getData(), PAGE, shown);
+        if (seq !== this._seq) { return; }   // a newer request was started meanwhile
+        model.setProperty("/rows", append ? model.getProperty("/rows").concat(res.rows) : res.rows);
+        model.setProperty("/count", res.count);
+      } catch (err) {
+        if (seq !== this._seq) { return; }
+        MessageBox.error(this.getText("docsLoadFailed", [err.message]));
+        if (!append) {
+          model.setProperty("/rows", []);
+          model.setProperty("/count", 0);
+        }
+      }
+      model.setProperty("/loading", false);
+      this._syncFilterState();
+    },
+
+    // ----- the choices on the page -----
+
+    /** typing waits a moment; the search button / Enter asks at once */
+    onQuery: function (e) {
+      const value = e.getParameter("newValue") ?? e.getParameter("query") ?? "";
+      this.getView().getModel("docs").setProperty("/q", value);
+      clearTimeout(this._timer);
+      if (e.getParameter("query") !== undefined) {
+        this._apply();
+      } else {
+        this._timer = setTimeout(() => this._apply(), SEARCH_DELAY);
+      }
+    },
+
+    onToggleMore: function () {
+      const m = this.getView().getModel("docs");
+      m.setProperty("/moreOpen", !m.getProperty("/moreOpen"));
+    },
+
+    /** status or date range changed */
+    onMoreFilterChange: function () {
+      return this._apply();
+    },
+
+    onShowMore: function () {
+      return this._loadPage(true);
+    },
+
+    onClearFilters: function () {
+      const m = this.getView().getModel("docs");
+      clearTimeout(this._timer);
+      m.setProperty("/q", "");
+      m.setProperty("/stage", "all");
+      m.setProperty("/folder", docFilter.ALL);
+      m.setProperty("/statuses", []);
+      m.setProperty("/from", null);
+      m.setProperty("/to", null);
+      m.setProperty("/sort", "newest");
+      return this._apply();
+    },
+
+    onExit: function () {
+      clearTimeout(this._timer);
+      BaseController.prototype.onExit.apply(this, arguments);
+    },
+
+    /** header text, "Show more (n left)", the folder choices and the "filtered" flags */
+    _syncFilterState: function () {
+      const m = this.getView().getModel("docs");
+      const s = m.getData();
+
+      const folders = [{ key: docFilter.ALL, text: this.getText("allFolders") }]
+        .concat(this._folderList.map((f) => ({ key: f.name, text: f.name + " (" + f.count + ")" })));
+      if (s.folder && s.folder !== docFilter.ALL && !this._folderList.some((f) => f.name === s.folder)) {
+        folders.push({ key: s.folder, text: s.folder });   // e.g. a folder named in the link that has no documents
+      }
+      m.setProperty("/folders", folders);
+      m.setProperty("/folderChoices", folders.filter((f) => f.key !== docFilter.ALL));
+      m.setProperty("/stageChoices", stage.STAGES.map((st) => ({ key: st.key, text: st.text })));
+
+      const shown = s.rows.length;
+      const left = Math.max(0, s.count - shown);
+      const q = (s.q || "").trim();
+      m.setProperty("/left", left);
+      m.setProperty("/canShowMore", left > 0);
+      m.setProperty("/showMoreText", this.getText("docsShowMore", [left]));
+      m.setProperty("/headerText", q
+        ? this.getText("docsHeaderQuery", [shown, s.count, q])
+        : this.getText("docsHeader", [shown, s.count]));
+
+      const more = docQuery.moreCount(s);
+      m.setProperty("/moreCount", more);
+      m.setProperty("/moreText", more ? this.getText("docsMoreFiltersCount", [more]) : this.getText("docsMoreFilters"));
+      m.setProperty("/filtered", docFilter.isFiltered(s));
+      m.setProperty("/dialogFiltered", docFilter.isDialogFiltered(s));
     }
   });
 });

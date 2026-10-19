@@ -4,11 +4,76 @@
   xmlns="sap.m"
   xmlns:core="sap.ui.core">
 
-  <Page id="page" title="Documents" class="docaiPage">
+  <Page id="page" title="{i18n>docsTitle}" class="docaiPage">
 
     <content>
       <VBox renderType="Bare" class="docaiHomeWrap">
+
+        <!-- search, More filters, Clear: the server does the work (see Documents.controller.js) -->
+        <HBox alignItems="Center" renderType="Bare" class="docaiHomeTop">
+          <SearchField
+            width="100%"
+            placeholder="{i18n>docsSearchPlaceholder}"
+            value="{docs>/q}"
+            liveChange=".onQuery"
+            search=".onQuery"
+            class="docaiHomeSearch"/>
+          <Button
+            text="{docs>/moreText}"
+            icon="{= ${docs>/moreOpen} ? 'sap-icon://navigation-up-arrow' : 'sap-icon://navigation-down-arrow' }"
+            iconFirst="false"
+            type="Transparent"
+            press=".onToggleMore"
+            class="sapUiTinyMarginBegin"/>
+          <Button
+            text="{i18n>docsClear}"
+            icon="sap-icon://clear-filter"
+            type="Transparent"
+            visible="{docs>/filtered}"
+            press=".onClearFilters"/>
+        </HBox>
+
+        <HBox
+          renderType="Bare"
+          wrap="Wrap"
+          alignItems="End"
+          visible="{docs>/moreOpen}"
+          class="docaiMoreFilters">
+          <VBox renderType="Bare" class="docaiMoreItem">
+            <Label text="{i18n>docsStatusLabel}" labelFor="statusFilter"/>
+            <MultiComboBox
+              id="statusFilter"
+              width="16rem"
+              placeholder="{i18n>docsStatusPlaceholder}"
+              selectedKeys="{docs>/statuses}"
+              selectionFinish=".onMoreFilterChange"
+              items="{path: 'docs>/statusChoices', templateShareable: false}">
+              <core:Item key="{docs>key}" text="{docs>text}"/>
+            </MultiComboBox>
+          </VBox>
+          <VBox renderType="Bare" class="docaiMoreItem">
+            <Label text="{i18n>docsDatesLabel}" labelFor="dateFilter"/>
+            <DateRangeSelection
+              id="dateFilter"
+              width="16rem"
+              placeholder="{i18n>docsDatesPlaceholder}"
+              dateValue="{docs>/from}"
+              secondDateValue="{docs>/to}"
+              change=".onMoreFilterChange"/>
+          </VBox>
+        </HBox>
+
         <core:Fragment fragmentName="doccap.ui5.view.DocTable" type="XML"/>
+
+        <HBox justifyContent="Center" alignItems="Center" renderType="Bare" class="docaiMoreRow">
+          <Button
+            text="{docs>/showMoreText}"
+            icon="sap-icon://slim-arrow-down"
+            type="Transparent"
+            visible="{docs>/canShowMore}"
+            enabled="{= !${docs>/loading} }"
+            press=".onShowMore"/>
+        </HBox>
       </VBox>
     </content>
   </Page>

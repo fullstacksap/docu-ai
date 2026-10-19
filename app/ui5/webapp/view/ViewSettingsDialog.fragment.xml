@@ -5,15 +5,15 @@
   <!-- Opened by the Filter and Sort buttons above the document list (see BaseController). -->
   <ViewSettingsDialog confirm=".onViewSettingsConfirm">
     <sortItems>
-      <ViewSettingsItem key="newest" text="Newest first"/>
-      <ViewSettingsItem key="oldest" text="Oldest first"/>
-      <ViewSettingsItem key="name" text="Name (A–Z)"/>
-      <ViewSettingsItem key="flagged" text="Most flagged"/>
+      <ViewSettingsItem key="newest" text="{i18n>sortNewest}"/>
+      <ViewSettingsItem key="oldest" text="{i18n>sortOldest}"/>
+      <ViewSettingsItem key="name" text="{i18n>sortName}"/>
+      <ViewSettingsItem key="flagged" text="{i18n>sortFlagged}"/>
     </sortItems>
     <filterItems>
       <ViewSettingsFilterItem
         key="stage"
-        text="Stage"
+        text="{i18n>colStage}"
         multiSelect="false"
         items="{path: 'docs>/stageChoices', templateShareable: false}">
         <items>
@@ -22,7 +22,7 @@
       </ViewSettingsFilterItem>
       <ViewSettingsFilterItem
         key="folder"
-        text="Folder"
+        text="{i18n>colFolder}"
         multiSelect="false"
         items="{path: 'docs>/folderChoices', templateShareable: false}">
         <items>

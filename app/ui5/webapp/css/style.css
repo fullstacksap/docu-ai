@@ -523,3 +523,7 @@
   .docaiTopLeft { flex: 1 1 0; min-width: 0; }
   .docaiFileBox { min-width: 0 !important; }   /* the layout data sets min-width inline, so it needs !important */
 }
+
+/* Documents page: the "More filters" row */
+.docaiMoreFilters { gap: 1rem; margin-bottom: 1rem; }
+.docaiMoreItem { gap: 0.25rem; }
