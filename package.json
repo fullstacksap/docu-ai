@@ -13,6 +13,7 @@
     "test:access": "node test/access.js",
     "test:purge": "node test/purge.js",
     "test:validate": "node test/validate-check.js",
+    "test:header": "node test/header-copy.js",
     "test:submit-failure": "node test/submit-failure.js"
   },
   "dependencies": {

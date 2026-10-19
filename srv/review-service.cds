@@ -51,6 +51,13 @@ annotate ReviewService.Documents with {
   pageCount     @readonly;
   submittedRef  @readonly;
   submittedAt   @readonly;
+  supplierName        @readonly;
+  purchaseOrderNumber @readonly;
+  validationStatus    @readonly;
+  validationTarget    @readonly;
+  validationIssues    @readonly;
+  payloadHash         @readonly;
+  validatedAt         @readonly;
 };
 
 annotate ReviewService.ExtractedFields with {

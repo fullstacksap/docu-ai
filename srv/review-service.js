@@ -71,6 +71,24 @@ module.exports = class ReviewService extends cds.ApplicationService {
     setInterval(purge, 6 * 3600 * 1000).unref()
     const reload = ID => db.run(SELECT.one.from(Documents).where({ ID }))
 
+    // ---- supplier and PO number on the document ------------------------------------------------
+    // Copied from the header fields (never typed by hand) so the Documents search and Ask AI can filter on a
+    // real column instead of reading every field row. Called after extraction and after a value is corrected.
+    const COPIED = { senderName: 'supplierName', purchaseOrderNumber: 'purchaseOrderNumber' }
+    const syncHeader = async ID => {
+      const rows = await db.run(SELECT.from(Fields).columns('name', 'value').where({ document_ID: ID, lineNo: 0, name: { in: Object.keys(COPIED) } }))
+      const set = { supplierName: null, purchaseOrderNumber: null }
+      for (const r of rows) set[COPIED[r.name]] = r.value || null
+      await db.run(UPDATE(Docs, ID).with(set))
+    }
+    // Documents that existed before these columns: fill them once at start (does nothing when all are filled).
+    const backfillHeader = async () => {
+      const todo = await db.run(SELECT.from(Docs).columns('ID').where({ supplierName: null, purchaseOrderNumber: null }))
+      for (const { ID } of todo) await syncHeader(ID)
+      if (todo.length) log.info(`filled supplier and PO number on ${todo.length} existing documents`)
+    }
+    backfillHeader().catch(e => log.warn('supplier/PO backfill failed: ' + e.message))
+
     /**
      * The extraction pipeline: read file -> hash -> duplicate check -> DOX -> store fields.
      * Called after a document is first saved, and by the "Extract" button.
@@ -99,6 +117,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
 
         await db.run(DELETE.from(Fields).where({ document_ID: ID }))
         if (rows.length) await db.run(INSERT.into(Fields).entries(rows))
+        await syncHeader(ID)
         await setStatus(ID, 'Extracted', {
           errorText: null,
           doxJobId: job.id,
@@ -131,8 +150,9 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // A person saved a corrected value on an extracted document -> count it as reviewed.
     this.after('UPDATE', ExtractedFields, async (_, req) => {
       const ID = req.data.ID || idOf(req)
-      const f = await db.run(SELECT.one.from(Fields).columns('document_ID').where({ ID }))
+      const f = await db.run(SELECT.one.from(Fields).columns('document_ID', 'name', 'lineNo').where({ ID }))
       if (!f) return
+      if (!f.lineNo && COPIED[f.name]) await syncHeader(f.document_ID)
       const cur = await db.run(SELECT.one.from(Docs).columns('status').where({ ID: f.document_ID }))
       if (cur?.status === 'Extracted') await setStatus(f.document_ID, 'Reviewed')
     })

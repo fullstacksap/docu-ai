@@ -31,6 +31,15 @@ entity Documents : cuid, managed {
   schemaName    : String(100);
   schemaVersion : String(10);
   pageCount     : Integer;
+  // copied from the extracted header fields (senderName, purchaseOrderNumber) so search and Ask AI can query them directly
+  supplierName        : String(500);
+  purchaseOrderNumber : String(50);
+  // result of the last validation (srv/lib/validate.js). validationStatus null = not validated yet
+  validationStatus    : String(10);    // Valid | Invalid
+  validationTarget    : String(10);    // Grow | RISE: validation depends on the target system
+  validationIssues    : LargeString;   // JSON: [{ field, severity, code, message, source }]
+  payloadHash         : String(64);    // hash of the payload that was validated; submit sends exactly that payload
+  validatedAt         : Timestamp;
   // filled when submitted (mock for now)
   submittedRef  : String(100);
   submittedAt   : Timestamp;
