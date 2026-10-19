@@ -14,8 +14,10 @@ sap.ui.define([
   "./stage",
   "./doxMap",
   "./validation",
-  "./chatbot"
-], function (stage, doxMap, validation, chatbot) {
+  "./chatbot",
+  "./docQuery",
+  "./docFilter"
+], function (stage, doxMap, validation, chatbot, docQuery, docFilter) {
   "use strict";
 
   const CONFIG = {
@@ -61,7 +63,8 @@ sap.ui.define([
     const counts = hasCounts
       ? { submitted: !!d.submitted, fieldCount: d.fieldCount, flaggedCount: d.flaggedCount || 0 }
       : null;
-    const st = stage.byKey(hasCounts ? stage.keyOf(counts) : stage.keyFromStatus(d.status));
+    // the server decides the stage (Documents.stage); the local rule is only the fallback for mock data
+    const st = stage.byKey(d.stage) || stage.byKey(hasCounts ? stage.keyOf(counts) : stage.keyFromStatus(d.status));
     const source = d.source || "Upload";
     // extraction state: running, or failed (shown on the document page; a failed run is not a stage)
     const run = String(d.intakeStatus || d.status || "").toLowerCase();
@@ -362,6 +365,36 @@ sap.ui.define([
       }
       const r = await http("GET", CONFIG.documents + "?$orderby=createdAt desc&$top=500");
       return (r.value || []).map(normDoc);
+    },
+
+    /**
+     * One page of the Documents list, filtered, sorted and paged on the server.
+     * state: { stage, folder, statuses[], from, to, q, sort } (see docQuery.js). Returns { rows, count } where
+     * count is the number of documents matching the filters (not just this page).
+     */
+    async queryDocuments(state, top, skip) {
+      if (MOCK) {
+        await mockLoad();
+        const raw = mock.docs.filter((d) => !(state.statuses && state.statuses.length) || state.statuses.includes(d.status));
+        const rows = docFilter.apply(raw.map(normDoc), state)
+          .filter((d) => (!state.from || new Date(d.uploadedAt) >= state.from) &&
+            (!state.to || new Date(d.uploadedAt) < new Date(state.to.getTime() + 864e5)));
+        return { rows: rows.slice(skip || 0, (skip || 0) + top), count: rows.length };
+      }
+      const r = await http("GET", CONFIG.documents + "?" + docQuery.page(state, top, skip));
+      return { rows: (r.value || []).map(normDoc), count: Number(r["@odata.count"]) || 0 };
+    },
+
+    /** Folder names with how many documents each holds: [{ name, count }], from $apply=groupby on the server. */
+    async listFolders() {
+      if (MOCK) {
+        await mockLoad();
+        const n = {};
+        mock.docs.forEach((d) => { const f = d.folder || "Unfiled"; n[f] = (n[f] || 0) + 1; });
+        return Object.keys(n).sort().map((name) => ({ name: name, count: n[name] }));
+      }
+      const r = await http("GET", CONFIG.documents + "?" + docQuery.folders());
+      return (r.value || []).map((x) => ({ name: x.folder || "Unfiled", count: Number(x.n) || 0 }));
     },
 
     async getDocument(id) {

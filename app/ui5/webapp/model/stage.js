@@ -8,18 +8,18 @@
  *
  * First match wins:
  *   submitted                -> Submitted
- *   fieldCount == 0          -> Processing    (nothing to review yet: extraction running, failed or empty)
+ *   fieldCount == 0          -> Extracted     (nothing to review yet: extraction running, failed or empty)
  *   flaggedCount > 0         -> Needs review
  *   otherwise                -> Ready
  *
- * The same rule has to exist in CAP (for the analytics service and the agent),
- * see README "Stage logic in CAP". Keep the two identical.
+ * The server decides the stage (Documents.stage in srv/review-service.cds) and the list only displays it.
+ * keyOf below is the fallback for a service that does not send it (mock mode); keep the two identical.
  */
 sap.ui.define([], function () {
   "use strict";
 
   const STAGES = [
-    { key: "extracted", text: "Processing", state: "Information", bar: "None", icon: "sap-icon://document-text" },
+    { key: "extracted", text: "Extracted", state: "Information", bar: "None", icon: "sap-icon://document-text" },
     { key: "review", text: "Needs review", state: "Warning", bar: "Warning", icon: "sap-icon://alert" },
     { key: "ready", text: "Ready", state: "Success", bar: "Success", icon: "sap-icon://accept" },
     { key: "submitted", text: "Submitted", state: "None", bar: "Success", icon: "sap-icon://paper-plane" }
