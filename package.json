@@ -14,6 +14,7 @@
     "test:purge": "node test/purge.js",
     "test:validate": "node test/validate-check.js",
     "test:header": "node test/header-copy.js",
+    "test:validation": "node test/validation-flow.js",
     "test:submit-failure": "node test/submit-failure.js"
   },
   "dependencies": {

@@ -3,10 +3,14 @@ const cds = require('@sap/cds')
 const crypto = require('crypto')
 const dox = require('./lib/dox')
 const s4 = require('./lib/s4')
+const { validate: checkDocument } = require('./lib/validate')
 const { ask } = require('./lib/ask')
 const { purge: purgeNotifications } = require('./lib/notifications')
 
 const REQUIRED_FOR_SUBMIT = ['documentNumber', 'documentDate', 'grossAmount', 'currencyCode', 'senderName']
+const TARGETS = ['Grow', 'RISE']
+// Which system a document is checked against when nobody picked one (automatic run after extraction).
+const DEFAULT_TARGET = TARGETS.includes(process.env.VALIDATION_TARGET) ? process.env.VALIDATION_TARGET : 'Grow'
 
 module.exports = class ReviewService extends cds.ApplicationService {
   async init () {
@@ -63,6 +67,31 @@ module.exports = class ReviewService extends cds.ApplicationService {
       const before = await db.run(SELECT.one.from(Docs).columns('status').where({ ID }))
       await db.run(UPDATE(Docs, ID).with({ status, ...extra }))
       if (before && before.status !== status && EVENT_FOR_STATUS[status]) await notify(ID, EVENT_FOR_STATUS[status], extra.errorText)
+    }
+
+    // ---- validation ---------------------------------------------------------------------------
+    // The check itself is srv/lib/validate.js (demo rules today, the validation service later). Here we only run it
+    // on the SAVED fields, store the answer on the document, and tell the owner when it turns invalid.
+    const pickTarget = (asked, fallback) => (TARGETS.includes(asked) ? asked : fallback || DEFAULT_TARGET)
+    const validationRecord = (result, target) => ({
+      validationStatus: result.valid ? 'Valid' : 'Invalid',
+      validationTarget: target,
+      validationIssues: JSON.stringify(result.issues),
+      payloadHash: result.payloadHash,
+      validatedAt: new Date().toISOString()
+    })
+    const runValidation = async (ID, target) => {
+      const doc = await db.run(SELECT.one.from(Docs).columns('docType', 'validationStatus').where({ ID }))
+      const fields = await db.run(SELECT.from(Fields).where({ document_ID: ID }))
+      const result = checkDocument(doc?.docType, fields, { target })
+      await db.run(UPDATE(Docs, ID).with(validationRecord(result, target)))
+      // One notification when it turns invalid, not one per re-run. Field LABELS only, never values.
+      if (!result.valid && doc?.validationStatus !== 'Invalid') {
+        const label = Object.fromEntries(fields.filter(f => !f.lineNo).map(f => [f.name, f.label || f.name]))
+        const names = [...new Set(result.issues.filter(i => i.severity === 'error').map(i => (i.field ? label[i.field] || i.field : 'document')))]
+        await notify(ID, 'ValidationFailed', `${names.length} problem${names.length > 1 ? 's' : ''} (${names.slice(0, 3).join(', ')}${names.length > 3 ? ', ...' : ''})`)
+      }
+      return result
     }
 
     // Old notifications are removed (default 30 days, NOTIFICATION_RETENTION_DAYS). At start and every 6 hours.
@@ -126,6 +155,12 @@ module.exports = class ReviewService extends cds.ApplicationService {
           pageCount: job.pageCount
         })
         log.info(`document ${ID}: extracted ${rows.length} fields (${dox.mode()} mode)`)
+        try {
+          const v = await runValidation(ID, DEFAULT_TARGET)
+          log.info(`document ${ID}: validated against ${DEFAULT_TARGET}: ${v.valid ? 'valid' : v.issues.filter(i => i.severity === 'error').length + ' error(s)'}`)
+        } catch (e) {
+          log.warn(`document ${ID}: automatic validation failed: ${e.message}`)
+        }
       } catch (e) {
         log.error(`document ${ID}: extraction failed`, e)
         await setStatus(ID, 'Failed', { errorText: String(e.message).slice(0, 500) })
@@ -168,6 +203,21 @@ module.exports = class ReviewService extends cds.ApplicationService {
       return reload(ID)
     })
 
+    this.on('validate', Documents, async req => {
+      const ID = idOf(req)
+      const doc = await db.run(SELECT.one.from(Docs).columns('status', 'validationTarget').where({ ID }))
+      if (!doc) return req.error(404, 'Document not found')
+      if (doc.status === 'Submitted') return req.error(409, 'Already submitted, it cannot be validated again')
+      if (['Uploaded', 'Extracting', 'Duplicate', 'Failed'].includes(doc.status)) {
+        return req.error(409, `Nothing to validate in status ${doc.status}`)
+      }
+      const target = pickTarget(req.data.target, doc.validationTarget)
+      const result = await runValidation(ID, target)
+      const errors = result.issues.filter(i => i.severity === 'error').length
+      log.info(`document ${ID}: validated by ${req.user.id} against ${target}: ${result.valid ? 'valid' : errors + ' error(s)'}`)
+      return { status: result.valid ? 'VALID' : 'INVALID', errors: result.issues, payloadHash: result.payloadHash }
+    })
+
     this.on('submit', Documents, async req => {
       const ID = idOf(req)
       const doc = await db.run(SELECT.one.from(Docs).where({ ID }))
@@ -188,9 +238,19 @@ module.exports = class ReviewService extends cds.ApplicationService {
       const missing = REQUIRED_FOR_SUBMIT.filter(n => !header[n])
       if (missing.length) return req.error(422, `Fill in these fields before submitting: ${missing.join(', ')}`)
 
+      // Check again on what is saved right now (the stored result may be older than the last edit), refuse errors,
+      // and send exactly the payload that was just checked: the one whose hash is stored on the document.
+      const target = pickTarget(req.data.target, doc.validationTarget)
+      const check = checkDocument(doc.docType, fields, { target })
+      if (!check.valid) {
+        const problems = check.issues.filter(i => i.severity === 'error')
+        return req.error(422, `Cannot submit: SAP would reject this document (${problems.length} problem${problems.length > 1 ? 's' : ''}). ` +
+          problems.slice(0, 3).map(i => i.message).join(' '))
+      }
+
       try {
-        const { reference } = await s4.submit({ header, items: Object.values(items) }, ID)
-        await setStatus(ID, 'Submitted', { submittedRef: reference, submittedAt: new Date().toISOString(), errorText: null })
+        const { reference } = await s4.submit(JSON.parse(check.payload), ID)
+        await setStatus(ID, 'Submitted', { submittedRef: reference, submittedAt: new Date().toISOString(), errorText: null, ...validationRecord(check, target) })
       } catch (e) {
         log.error(`document ${ID}: submit failed`, e)
         // req.error below rolls back this request's transaction, so the error text and the notification

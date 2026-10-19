@@ -53,9 +53,11 @@ const pdf = () => Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer
   const cleared = (await api('GET', `/Documents(${ID})`)).json
   check('an emptied PO number clears the column', cleared.purchaseOrderNumber === null, String(cleared.purchaseOrderNumber))
 
-  const ro = await api('PATCH', `/Documents(${ID})`, { supplierName: 'hacked', payloadHash: 'x' })
+  const before = (await api('GET', `/Documents(${ID})`)).json
+  const ro = await api('PATCH', `/Documents(${ID})`, { supplierName: 'hacked', payloadHash: 'x', validationStatus: 'Valid' })
   const still = (await api('GET', `/Documents(${ID})`)).json
-  check('the copied columns cannot be set through the service', still.supplierName === 'Orion Aviation Supplies Sdn Bhd' && still.payloadHash === null, `status ${ro.status}`)
+  check('the copied and validation columns cannot be set through the service',
+    still.supplierName === before.supplierName && still.payloadHash === before.payloadHash && still.validationStatus === before.validationStatus, `status ${ro.status}`)
 
   console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed')
   process.exit(failures ? 1 : 0)

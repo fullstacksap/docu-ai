@@ -130,6 +130,12 @@ async function waitExtracted (user, ID) {
   const patchPeek = await call('ben', 'PATCH', `/Notifications(${anaNote.ID})`, { message: 'changed' })
   check('nobody can edit a notification', patchPeek.status >= 400, 'status ' + patchPeek.status)
 
+  // validate follows the same owner rule as submit: ben cannot run it on ana's document, ana can
+  const vBen = await call('ben', 'POST', `/Documents(${a.ID})/ReviewService.validate`, { target: 'Grow' })
+  check('ben cannot validate ana\'s document', vBen.status >= 400 && vBen.status < 500, 'status ' + vBen.status)
+  const vAna = await call('ana', 'POST', `/Documents(${a.ID})/ReviewService.validate`, { target: 'Grow' })
+  check('ana can validate her own document', vAna.status === 200 && ['VALID', 'INVALID'].includes(vAna.json.status), `status ${vAna.status} ${vAna.json.status}`)
+
   // admin sees everything
   const listC = (await call('ceo', 'GET', '/Documents?$top=200')).json.value || []
   check('admin sees both users\' documents', listC.some(d => d.ID === a.ID) && listC.some(d => d.ID === b.ID), String(listC.length))

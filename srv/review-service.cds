@@ -21,7 +21,13 @@ service ReviewService @(path: '/odata/v4/review', requires: 'authenticated-user'
     action extract() returns Documents;
     // target (Grow | RISE) is sent by the UI; routing by target is still to do (see s4.js)
     action submit(target : String) returns Documents;
+    // Checks the SAVED fields against the target and stores the result on the document (srv/lib/validate.js).
+    action validate(target : String) returns ValidationResult;
   };
+
+  // The answer the UI reads (app/ui5/webapp/model/api.js validate()). status is VALID or INVALID.
+  type ValidationIssue  { field : String; severity : String; code : String; message : String; source : String; }
+  type ValidationResult { status : String; errors : many ValidationIssue; payloadHash : String; }
 
   // The UI may read fields and save a corrected value (+ reviewed flag), nothing else (see review-service.js).
   entity ExtractedFields as projection on docx.ExtractedFields;
@@ -78,7 +84,7 @@ annotate ReviewService.ExtractedFields with {
 // New documents: any logged-in user may create one; createdBy is filled in by the framework.
 annotate ReviewService.Documents with @restrict: [
   { grant: 'CREATE', to: 'authenticated-user' },
-  { grant: ['READ', 'UPDATE', 'DELETE', 'extract', 'submit'], to: 'authenticated-user', where: 'createdBy = $user' },
+  { grant: ['READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate'], to: 'authenticated-user', where: 'createdBy = $user' },
   { grant: '*', to: 'admin' }
 ];
 
