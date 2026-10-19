@@ -6,14 +6,14 @@
   <Popover id="notifPopover" placement="Auto" contentWidth="24rem" showHeader="false" class="docaiNotifPopover">
     <content>
       <Toolbar>
-        <Title text="Notifications"/>
+        <Title text="{i18n>notifTitle}"/>
         <ToolbarSpacer/>
-        <Button text="Mark all as read" type="Transparent"
+        <Button text="{i18n>notifMarkAllRead}" type="Transparent"
                 enabled="{= ${notif>/unread} > 0 }" press=".onMarkAllRead"/>
       </Toolbar>
       <NotificationList
         items="{path: 'notif>/items', templateShareable: false}"
-        noDataText="No notifications yet. Results of extraction and submit show up here.">
+        noDataText="{i18n>notifEmpty}">
         <NotificationListItem
           title="{notif>title}"
           description="{notif>description}"

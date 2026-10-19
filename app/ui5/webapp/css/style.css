@@ -243,7 +243,7 @@
   border-radius: 2rem;
 }
 
-/* ================= top bar: file box + Extract on the left, Inbox / Help / bell on the right ================= */
+/* ================= top bar: file box + Extract on the left, bell / Inbox / Help on the right ================= */
 .docaiTopBar {
   height: 3.5rem;
   box-sizing: border-box;
@@ -512,10 +512,6 @@
 .docaiAskInput.sapMFocus, .docaiAskInput .sapMTextAreaInner:focus { outline: none !important; box-shadow: none !important; border-color: transparent !important; background: transparent !important; }
 .docaiAskInput::before, .docaiAskInput::after { display: none !important; }
 .docaiAskInput .sapMInputBaseContentWrapper::before, .docaiAskInput .sapMInputBaseContentWrapper::after { display: none !important; }
-
-/* ---------- notification bell (side navigation) ---------- */
-.docaiBellRow { padding: 0 0.5rem 0.5rem; box-sizing: border-box; }
-.docaiBell.sapMBtn { border-radius: 0.5rem; }
 
 /* ---------- phone width: the top bar stays on one row ---------- */
 @media (max-width: 600px) {
