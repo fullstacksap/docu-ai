@@ -6,6 +6,8 @@
     The document rows, shared by Home and Documents.
     The view's controller provides .onOpen; the view provides a model named "docs":
       { headerText, growing, rows: [ normalised documents from model/api.js ] }
+    Optional: when the model has canDelete = true (the Documents page), a delete column is shown and the
+    controller provides .onDelete. Without the flag (Home) the column stays hidden.
   -->
   <Table
     items="{path: 'docs>/rows', templateShareable: false}"
@@ -39,6 +41,7 @@
       <Column width="9rem"><Text text="{i18n>colStage}"/></Column>
       <Column minScreenWidth="Desktop" demandPopin="true" width="10rem"><Text text="{i18n>colResolved}"/></Column>
       <Column minScreenWidth="Tablet" demandPopin="true" hAlign="End" width="5.5rem"><Text text="{i18n>colFlagged}"/></Column>
+      <Column visible="{= !!${docs>/canDelete} }" hAlign="End" width="3.5rem"/>
     </columns>
     <items>
       <ColumnListItem type="Navigation" press=".onOpen">
@@ -56,6 +59,12 @@
           <ObjectNumber
             number="{= ${docs>flaggedCount} === null ? '–' : ${docs>flaggedCount} }"
             state="{= ${docs>flaggedCount} > 0 ? 'Warning' : 'None' }"/>
+          <Button
+            icon="sap-icon://delete"
+            type="Transparent"
+            tooltip="{i18n>docsDeleteTooltip}"
+            visible="{= !!${docs>/canDelete} &amp;&amp; !!${docs>canDelete} }"
+            press=".onDelete"/>
         </cells>
       </ColumnListItem>
     </items>

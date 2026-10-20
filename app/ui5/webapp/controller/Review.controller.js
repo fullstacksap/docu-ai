@@ -263,6 +263,7 @@ sap.ui.define([
 
         if (s.key === "extracted") {
           if (doc.failed) { state = "error"; sub = "Extraction failed"; }
+          else if (doc.stageKey === "duplicate") { state = "error"; sub = "Same file as an earlier upload"; }
           else if (doc.processing) { state = "busy"; sub = "Reading the document"; }
           else { sub = total ? total + " fields found" : "No fields found"; }
         } else if (s.key === "review") {

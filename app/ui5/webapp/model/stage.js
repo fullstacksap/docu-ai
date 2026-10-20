@@ -8,7 +8,10 @@
  *
  * First match wins:
  *   submitted                -> Submitted
- *   fieldCount == 0          -> Extracted     (nothing to review yet: extraction running, failed or empty)
+ *   status Failed            -> Failed        (not part of the four-step pipeline)
+ *   status Duplicate         -> Duplicate     (same file as an earlier upload; not part of the pipeline)
+ *   status Extracting        -> Extracting    (running now; not part of the pipeline)
+ *   fieldCount == 0          -> Extracted     (nothing to review yet: just uploaded, or extracted with no fields)
  *   flaggedCount > 0         -> Needs review
  *   otherwise                -> Ready
  *
@@ -25,23 +28,37 @@ sap.ui.define([], function () {
     { key: "submitted", text: "Submitted", state: "None", bar: "Success", icon: "sap-icon://paper-plane" }
   ];
 
+  // Not steps of the pipeline (Home and the review stepper only show STAGES), but a document can be in one of
+  // them, so the list and the filter know them. ALL = both lists.
+  const OTHER = [
+    { key: "extracting", text: "Extracting", state: "Information", bar: "None", icon: "sap-icon://synchronize" },
+    { key: "failed", text: "Failed", state: "Error", bar: "Error", icon: "sap-icon://error" },
+    { key: "duplicate", text: "Duplicate", state: "Warning", bar: "None", icon: "sap-icon://duplicate" }
+  ];
+  const ALL = STAGES.concat(OTHER);
+
   const BY_KEY = {};
-  STAGES.forEach((s) => { BY_KEY[s.key] = s; });
+  ALL.forEach((s) => { BY_KEY[s.key] = s; });
 
   // For a service that does not expose field counts yet: map a free-text status to a stage.
   const FROM_STATUS = {
     submitted: "submitted", done: "submitted",
     ready: "ready", approved: "ready", reviewed: "ready",
     needsreview: "review", needsattention: "review", inreview: "review", review: "review",
-    extracted: "extracted", new: "extracted", pending: "extracted", processing: "extracted"
+    extracted: "extracted", new: "extracted", pending: "extracted", uploaded: "extracted",
+    processing: "extracting", extracting: "extracting", failed: "failed", duplicate: "duplicate"
   };
 
   return {
     STAGES: STAGES,
+    OTHER: OTHER,
+    ALL: ALL,
     byKey: (key) => BY_KEY[key] || null,
 
     keyOf: function (c) {
       if (c.submitted) { return "submitted"; }
+      const run = String(c.status || "").toLowerCase();
+      if (run === "failed" || run === "duplicate" || run === "extracting") { return run; }
       if (!c.fieldCount) { return "extracted"; }
       if (c.flaggedCount > 0) { return "review"; }
       return "ready";

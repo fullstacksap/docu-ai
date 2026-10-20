@@ -61,7 +61,7 @@ sap.ui.define([
   function normDoc(d) {
     const hasCounts = typeof d.fieldCount === "number";
     const counts = hasCounts
-      ? { submitted: !!d.submitted, fieldCount: d.fieldCount, flaggedCount: d.flaggedCount || 0 }
+      ? { submitted: !!d.submitted, status: d.status, fieldCount: d.fieldCount, flaggedCount: d.flaggedCount || 0 }
       : null;
     // the server decides the stage (Documents.stage); the local rule is only the fallback for mock data
     const st = stage.byKey(d.stage) || stage.byKey(hasCounts ? stage.keyOf(counts) : stage.keyFromStatus(d.status));
@@ -89,6 +89,10 @@ sap.ui.define([
       intakeStatus: d.intakeStatus || null,
       processing: processing,
       failed: run === "failed",
+      status: d.status || null,
+      // the server decides (srv/review-service.js); this only hides the icon where delete would be refused anyway:
+      // a submitted document stays as the trace of what went to SAP, a running extraction must finish first
+      canDelete: !(d.submitted || d.status === "Submitted") && !["extracting", "processing"].includes(run),
       errorText: d.errorText || null,
       // received (e.g. from BPA) and not extracted yet: the only state in which Extract may run
       canExtract: String(d.intakeStatus || "").toLowerCase() === "received" && !(d.fieldCount > 0),
@@ -581,6 +585,27 @@ sap.ui.define([
       }
       await http("POST", CONFIG.documents + "(" + idLiteral(docId) + ")/" + CONFIG.extractAction, { body: {} });
       return this.getDocument(docId);
+    },
+
+    /**
+     * Delete a document; its extracted fields go with it (composition). The server refuses a submitted document
+     * and one whose extraction is still running, with a message the screen shows. The mock follows the same rules.
+     */
+    async deleteDocument(docId) {
+      if (MOCK) {
+        await mockLoad();
+        const i = mock.docs.findIndex((x) => x.ID === docId);
+        if (i < 0) { throw new Error("Document not found"); }
+        const d = mock.docs[i];
+        if (d.submitted || d.status === "Submitted") { throw new Error("A submitted document cannot be deleted: it was already sent to SAP."); }
+        if (["processing", "extracting"].includes(String(d.intakeStatus || d.status || "").toLowerCase())) {
+          throw new Error("Extraction is still running. Delete the document when it has finished.");
+        }
+        mock.docs.splice(i, 1);
+        return;
+      }
+      // If-Match: * because managed documents carry an ETag and the UI does not track it
+      await http("DELETE", CONFIG.documents + "(" + idLiteral(docId) + ")", { headers: { "If-Match": "*" } });
     },
 
     async upload(file, folder) {

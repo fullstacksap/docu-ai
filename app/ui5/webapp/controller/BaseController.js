@@ -122,7 +122,7 @@ sap.ui.define([
       m.setProperty("/folders", folders);
       // choices offered by the Filter dialog (no "all" entry: nothing selected means all)
       m.setProperty("/folderChoices", folders.filter((f) => f.key !== docFilter.ALL));
-      m.setProperty("/stageChoices", stage.STAGES.map((st) => ({ key: st.key, text: st.text })));
+      m.setProperty("/stageChoices", stage.ALL.map((st) => ({ key: st.key, text: st.text })));
       m.setProperty("/filtered", docFilter.isFiltered(m.getData()));
       m.setProperty("/dialogFiltered", docFilter.isDialogFiltered(m.getData()));
     }

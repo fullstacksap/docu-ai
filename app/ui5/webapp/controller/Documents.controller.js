@@ -2,16 +2,17 @@ sap.ui.define([
   "./BaseController",
   "sap/ui/model/json/JSONModel",
   "sap/m/MessageBox",
+  "sap/m/MessageToast",
   "../model/api",
   "../model/stage",
   "../model/docFilter",
   "../model/docQuery"
-], function (BaseController, JSONModel, MessageBox, api, stage, docFilter, docQuery) {
+], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, docQuery) {
   "use strict";
 
   const PAGE = 25;         // rows per request; "Show more" adds another page
   const SEARCH_DELAY = 300; // ms to wait after the last key before asking the server
-  const STAGE_KEYS = ["all"].concat(stage.STAGES.map((s) => s.key));
+  const STAGE_KEYS = ["all"].concat(stage.ALL.map((s) => s.key));
   const STATUSES = ["Uploaded", "Extracting", "Extracted", "Reviewed", "Submitted", "Duplicate", "Failed"];
 
   /**
@@ -33,6 +34,7 @@ sap.ui.define([
         canShowMore: false,
         showMoreText: "",
         loading: false,
+        canDelete: true,      // shows the delete column of the shared table (Home uses the same table but has no such flag)
         stage: "all",
         folder: docFilter.ALL,
         folders: [{ key: docFilter.ALL, text: this.getText("allFolders") }],
@@ -160,6 +162,42 @@ sap.ui.define([
       return this._apply();
     },
 
+    // ----- delete -----
+
+    /** trash icon on a row: ask first, the server has the final say (srv/review-service.js) */
+    onDelete: function (e) {
+      const row = e.getSource().getBindingContext("docs").getObject();
+      const deleteText = this.getText("docsDeleteAction");
+      MessageBox.confirm(this.getText("docsDeleteConfirm", [row.fileName]), {
+        title: this.getText("docsDeleteTitle"),
+        actions: [deleteText, MessageBox.Action.CANCEL],
+        emphasizedAction: deleteText,
+        onClose: (action) => {
+          if (action === deleteText) { this._delete(row); }
+        }
+      });
+    },
+
+    _delete: async function (row) {
+      const view = this.getView();
+      const model = view.getModel("docs");
+      view.setBusy(true);
+      try {
+        await api.deleteDocument(row.id);
+        // take the row out of the pages already loaded (the server dropped it too, so "Show more" still lines up)
+        model.setProperty("/rows", model.getProperty("/rows").filter((r) => r.id !== row.id));
+        model.setProperty("/count", Math.max(0, model.getProperty("/count") - 1));
+        this._syncFilterState();
+        MessageToast.show(this.getText("docsDeleted", [row.fileName]));
+        this._loadFolders();   // folder counts changed
+      } catch (err) {
+        MessageBox.error(this.getText("docsDeleteFailed", [err.message]));
+        this._reload();        // the list may be out of date (for example the document was submitted meanwhile)
+      } finally {
+        view.setBusy(false);
+      }
+    },
+
     onExit: function () {
       clearTimeout(this._timer);
       BaseController.prototype.onExit.apply(this, arguments);
@@ -177,7 +215,7 @@ sap.ui.define([
       }
       m.setProperty("/folders", folders);
       m.setProperty("/folderChoices", folders.filter((f) => f.key !== docFilter.ALL));
-      m.setProperty("/stageChoices", stage.STAGES.map((st) => ({ key: st.key, text: st.text })));
+      m.setProperty("/stageChoices", stage.ALL.map((st) => ({ key: st.key, text: st.text })));
 
       const shown = s.rows.length;
       const left = Math.max(0, s.count - shown);
