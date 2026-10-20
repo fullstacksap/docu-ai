@@ -1,24 +1,61 @@
 'use strict'
 /**
- * Submit target (SAP Grow / RISE). MOCK for now.
+ * Submit target (SAP Grow / RISE).
  *
- * Later this becomes an OData call through a BTP Destination, e.g.
- *   const api = await cds.connect.to('S4_INVOICE')   // destination configured in package.json
- *   await api.send({ method: 'POST', path: '/A_SupplierInvoice', data: ... })
- * Keep the function signature, so nothing else changes.
+ *   mock  - nothing is configured (see s4-config.js): returns a MOCK-... reference. Used by local runs and the tests.
+ *   real  - creates the supplier invoice through the SAP API. By default it is PARKED (a draft for the AP clerk).
+ *
+ * Same signature in both modes, so the caller does not change.
  */
 const crypto = require('crypto')
+const strict = require('./strict')
+const cfgOf = require('./s4-config')
+const client = require('./s4-client')
+const lookup = require('./s4-lookup')
+const { mapInvoice, marker } = require('./s4-map')
 
 /**
  * @param {object} payload  { header: {name: value}, items: [{name: value}] }
  * @param {string} idempotencyKey  stable key per document, so a retry never posts twice
+ * @param {{target?: string}} [options]
  * @returns {Promise<{reference: string}>}
  */
-async function submit (payload, idempotencyKey) {
-  await new Promise(r => setTimeout(r, 500))
-  if (process.env.S4_MOCK_FAIL === 'true') throw new Error('SAP rejected the invoice (mock failure, S4_MOCK_FAIL=true)')   // for tests
-  const ref = 'MOCK-' + crypto.createHash('sha1').update(idempotencyKey).digest('hex').slice(0, 10).toUpperCase()
-  return { reference: ref }
+async function submit (payload, idempotencyKey, options = {}) {
+  if (cfgOf.mode() === 'mock' && strict.on() && process.env.S4_MOCK_FAIL !== 'true') throw strict.refuse('The connection to SAP Grow/RISE')
+  if (cfgOf.mode() === 'mock') {
+    await new Promise(r => setTimeout(r, 500))
+    if (process.env.S4_MOCK_FAIL === 'true') throw new Error('SAP rejected the invoice (mock failure, S4_MOCK_FAIL=true)')   // for tests
+    const ref = 'MOCK-' + crypto.createHash('sha1').update(idempotencyKey).digest('hex').slice(0, 10).toUpperCase()
+    return { reference: ref }
+  }
+
+  const cfg = cfgOf.settings(options.target || cfgOf.forcedTarget() || 'Grow')
+  const { header } = payload
+  const problems = cfgOf.setupProblems(cfg, { hasPurchaseOrder: !!header.purchaseOrderNumber })
+  if (problems.length) throw new client.S4Error(problems.join(' '))
+
+  const vendors = await lookup.findVendors(cfg, header.senderName)
+  if (vendors.length !== 1) {
+    throw new client.S4Error(vendors.length ? `More than one vendor in SAP is called "${header.senderName}".` : `Vendor "${header.senderName}" was not found in SAP.`)
+  }
+  const supplier = vendors[0].supplier
+
+  // Does SAP already have this invoice? Ours (a retry after a lost answer): hand back its reference.
+  // Somebody else's with the same number: stop, this would be a duplicate.
+  const existing = await lookup.findInvoice(cfg, { companyCode: cfg.companyCode, supplier, reference: header.documentNumber })
+  if (existing) {
+    const ref = `${existing.number}/${existing.fiscalYear}`
+    if (existing.headerText === marker(idempotencyKey)) return { reference: describe(ref, existing.status) }
+    throw new client.S4Error(`SAP already has an invoice ${header.documentNumber} from this vendor (${ref}). Not creating a duplicate.`)
+  }
+
+  const po = header.purchaseOrderNumber ? await lookup.getPurchaseOrder(cfg, header.purchaseOrderNumber) : null
+  const body = mapInvoice(payload, { cfg, supplier, po, key: idempotencyKey })
+  const created = await client.post(cfg, 'invoice', '/A_SupplierInvoice', body)
+  return { reference: describe(`${created.SupplierInvoice}/${created.FiscalYear}`, created.SupplierInvoiceStatus || (cfg.mode === 'park' ? 'A' : '')) }
 }
+
+// "5105600123/2026 (parked)": the person reading it knows whether SAP still needs a click
+const describe = (ref, status) => (status === 'A' ? `${ref} (parked)` : ref)
 
 module.exports = { submit }

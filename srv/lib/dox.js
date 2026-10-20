@@ -18,6 +18,7 @@
  *   DOX_TIMEOUT_MS    give up after, default 120000
  */
 const fs = require('fs')
+const strict = require('./strict')
 const path = require('path')
 
 const env = process.env
@@ -63,6 +64,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
  * @param {{fileName:string, mimeType:string, docType?:string}} meta
  */
 async function extract (buffer, meta) {
+  if (mode() === 'mock' && strict.on()) throw strict.refuse('Document extraction (SAP DOX)')
   if (mode() === 'mock') {
     await sleep(1500) // pretend the robot is thinking
     const file = env.DOX_MOCK_SAMPLE ? path.resolve(env.DOX_MOCK_SAMPLE) : path.join(__dirname, '../../test-data/sample-dox-job.json')
