@@ -42,8 +42,18 @@ sap.ui.define([], function () {
       docs.filter((d) => d.stageKey === "ready").length + " are ready and " + submitted.length + " are submitted.";
   }
 
+  /** Mock mode only: documents to show as cards for the same two list questions demoAnswer understands. */
+  function demoCards(prompt, docs) {
+    const q = String(prompt || "").toLowerCase();
+    let list = [];
+    if (/attention|review|flag|wait/.test(q) && !/vendor|supplier/.test(q)) { list = docs.filter((d) => d.stageKey === "review"); }
+    else if (/submit/.test(q)) { list = docs.filter((d) => d.stageKey === "submitted"); }
+    return list.slice(0, 5).map((d) => ({ documentId: d.ID, fileName: d.fileName, status: d.stageKey === "submitted" ? "Submitted" : "Extracted", uploaded: d.createdAt || null, supplier: null, amount: null }));
+  }
+
   return {
     suggestions: SUGGESTIONS,
-    demoAnswer: demoAnswer
+    demoAnswer: demoAnswer,
+    demoCards: demoCards
   };
 });

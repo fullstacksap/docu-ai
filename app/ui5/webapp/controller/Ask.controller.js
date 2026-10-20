@@ -15,6 +15,18 @@ sap.ui.define([
     [15000, "This is taking longer than usual…"]
   ];
 
+  // "TEMP TEST.pdf" card: second line is built from what the backend sent, skipping what is missing
+  function cardSubtitle(c) {
+    const parts = [];
+    if (c.supplier) { parts.push(c.supplier); }
+    if (c.amount) { parts.push(c.amount); }
+    if (c.uploaded) {
+      const d = new Date(c.uploaded);
+      if (!isNaN(d)) { parts.push("Uploaded " + d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })); }
+    }
+    return parts.join(" · ");
+  }
+
   return Controller.extend("doccap.ui5.controller.Ask", {
 
     onInit: function () {
@@ -94,6 +106,12 @@ sap.ui.define([
       this.onSend();
     },
 
+    // the Open button on a document card: same page the [doc:...] links open
+    onOpenCard: function (e) {
+      const card = e.getSource().getBindingContext("ask").getObject();
+      this.getOwnerComponent().getRouter().navTo("review", { docId: card.documentId });
+    },
+
     onNewChat: function () {
       const model = this.getView().getModel("ask");
       if (model.getProperty("/busy")) { return; }
@@ -114,8 +132,8 @@ sap.ui.define([
         .map((m) => ({ role: m.role, content: m.text }));
 
       const messages = model.getProperty("/messages").slice();
-      messages.push({ role: "user", text: question, html: markdown.plain(question) });
-      messages.push({ role: "thinking", text: "", html: "", status: STATUS[0][1] });
+      messages.push({ role: "user", text: question, html: markdown.plain(question), cards: [] });
+      messages.push({ role: "thinking", text: "", html: "", status: STATUS[0][1], cards: [] });
       model.setProperty("/messages", messages);
       model.setProperty("/prompt", "");
       model.setProperty("/busy", true);
@@ -134,10 +152,11 @@ sap.ui.define([
       let reply;
       try {
         const r = await api.ask(question, history);
-        reply = { role: "assistant", text: r.answer, html: markdown.render(r.answer, r.citations), citations: r.citations || [] };
+        const cards = (r.cards || []).map((c) => ({ documentId: c.documentId, fileName: c.fileName, status: c.status || "", subtitle: cardSubtitle(c) }));
+        reply = { role: "assistant", text: r.answer, html: markdown.render(r.answer, r.citations), citations: r.citations || [], cards: cards };
       } catch (err) {
         const why = (err && err.message) || "The AI could not answer.";
-        reply = { role: "error", text: why, html: markdown.plain(why) };
+        reply = { role: "error", text: why, html: markdown.plain(why), cards: [] };
       } finally {
         clearInterval(ticker);
       }

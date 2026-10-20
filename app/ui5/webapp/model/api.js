@@ -555,16 +555,17 @@ sap.ui.define([
 
     /**
      * Ask AI. history = recent [{ role: "user" | "assistant", content }] (the backend keeps the last 10).
-     * Returns { answer, citations: [{ documentId, label }] }. In the answer text a document is written [doc:<id>].
+     * Returns { answer, citations: [{ documentId, label }], cards: [{ documentId, fileName, status, uploaded, supplier, amount }] }. In the answer text a document is written [doc:<id>].
      * Mock mode (?mock=1) answers from the mock document list.
      */
     async ask(question, history) {
       if (MOCK) {
         await mockLoad();
-        return { answer: "(Mock mode) " + chatbot.demoAnswer(question, mock.docs.map(normDoc)), citations: [] };
+        const docs = mock.docs.map(normDoc);
+        return { answer: "(Mock mode) " + chatbot.demoAnswer(question, docs), citations: [], cards: chatbot.demoCards(question, docs) };
       }
       const r = await http("POST", "ask", { body: { question: question, history: JSON.stringify(history || []) } });
-      return { answer: (r && r.answer) || "", citations: (r && r.citations) || [] };
+      return { answer: (r && r.answer) || "", citations: (r && r.citations) || [], cards: (r && r.cards) || [] };
     },
 
     /** Start extraction for a file that is already stored (for example one BPA delivered). */

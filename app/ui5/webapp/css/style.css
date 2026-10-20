@@ -487,16 +487,18 @@
 .docaiAskScroll { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; justify-content: center; }
 .docaiAskScroll > .sapMScrollContScroll { width: 100%; display: flex; justify-content: center; }
 .docaiAskMessages { padding: 0.5rem 0 1rem; margin: 0 auto; }
-/* messages: the user's words in a soft bubble on the right, the AI's answer as plain text next to a small avatar */
-.docaiMsg { margin: 0.6rem 0; line-height: 1.55; animation: docaiFadeIn 0.2s ease-out; }
+/* messages (Claude-style): the user's words in a small grey bubble on the right, the answer as plain text across the column */
+.docaiMsg { margin: 0 0 1rem; line-height: 1.6; animation: docaiFadeIn 0.2s ease-out; }
 .docaiMsg[data-role="user"] { justify-content: flex-end; }
-.docaiMsg[data-role="user"] .docaiMsgBody { background: var(--sapButton_Selected_Background, var(--sapList_SelectionBackgroundColor)); border-radius: 1.1rem; padding: 0.55rem 0.95rem; max-width: 85%; }
+.docaiMsg[data-role="user"] .docaiMsgBody {
+  background: #e5e7eb;
+  background: color-mix(in srgb, var(--sapContent_LabelColor, #6a6d70) 14%, transparent);
+  border-radius: 1.1rem; padding: 0.55rem 0.95rem; max-width: 80%;
+}
 .docaiMsg[data-role="assistant"], .docaiMsg[data-role="thinking"], .docaiMsg[data-role="error"] { align-items: flex-start; }
-.docaiAvatar { flex: 0 0 auto; width: 1.75rem; height: 1.75rem; margin-right: 0.75rem; margin-top: 0.1rem; border-radius: 50%; background: var(--sapBrandColor); color: var(--sapContent_ContrastIconColor, #fff) !important; font-size: 0.85rem; display: flex; align-items: center; justify-content: center; }
 .docaiMsgBody { min-width: 0; flex: 0 1 auto; }
 .docaiMsg[data-role="assistant"] .docaiMsgBody, .docaiMsg[data-role="error"] .docaiMsgBody { flex: 1 1 auto; }
 .docaiMsg[data-role="error"] .docaiMd { color: var(--sapNegativeTextColor); }
-.docaiMsg[data-role="error"] .docaiAvatar { background: var(--sapNegativeElementColor); }
 @keyframes docaiFadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 /* rendered answer (model/markdown.js) */
@@ -513,12 +515,23 @@
 .docaiTableWrap { overflow-x: auto; margin: 0.2rem 0 0.8rem; border: 1px solid var(--sapList_BorderColor); border-radius: 0.6rem; }
 .docaiTable { border-collapse: collapse; width: 100%; font-size: var(--sapFontSize); }
 .docaiTable th { text-align: left; font-weight: 600; background: var(--sapList_HeaderBackground, var(--sapBackgroundColor)); color: var(--sapContent_LabelColor); }
-.docaiTable th, .docaiTable td { padding: 0.45rem 0.8rem; border-bottom: 1px solid var(--sapList_BorderColor); white-space: nowrap; }
+.docaiTable th, .docaiTable td { padding: 0.6rem 1rem; border-bottom: 1px solid var(--sapList_BorderColor); white-space: nowrap; }
 .docaiTable tbody tr:last-child td { border-bottom: none; }
 .docaiTable td.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* a document the answer mentions: a small pill */
 .docaiMd a.docaiCite { display: inline-block; padding: 0 0.55rem; margin: 0 0.1rem; border: 1px solid var(--sapList_BorderColor); border-radius: 1rem; background: var(--sapTile_Background); color: var(--sapLinkColor); text-decoration: none; font-size: 0.9em; line-height: 1.5; }
 .docaiMd a.docaiCite:hover { background: var(--sapList_Hover_Background); border-color: var(--sapLinkColor); }
+
+/* document cards under an answer */
+.docaiCards { margin: 0.25rem 0 0.5rem; }
+.docaiCard { border: 1px solid var(--sapList_BorderColor); border-radius: 0.9rem; padding: 0.65rem 0.85rem; margin-bottom: 0.5rem; background: var(--sapTile_Background, #fff); gap: 0.75rem; }
+.docaiCardIcon { flex: 0 0 auto; width: 2.5rem; height: 2.5rem; border-radius: 0.6rem; background: var(--sapBackgroundColor); color: var(--sapContent_LabelColor) !important; display: flex; align-items: center; justify-content: center; }
+.docaiCardMain { flex: 1 1 auto; min-width: 0; }
+.docaiCardTitle.sapMText { font-weight: 600; display: block; }
+.docaiCardSub.sapMText { color: var(--sapContent_LabelColor); font-size: var(--sapFontSmallSize); display: block; }
+.docaiCardStatus { flex: 0 0 auto; }
+.docaiCardOpen.sapMBtn { flex: 0 0 auto; border-radius: 0.6rem; }
+@media (max-width: 600px) { .docaiCardStatus { display: none; } }
 
 /* thinking */
 .docaiThinking { padding: 0.35rem 0; }
@@ -529,9 +542,9 @@
 @keyframes docaiBounce { 0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1); } }
 
 /* copy / ask again */
-.docaiMsgActions { margin-top: 0.25rem; opacity: 0; transition: opacity 0.15s; }
+.docaiMsgActions { margin-top: 0; opacity: 0; transition: opacity 0.15s; }
 .docaiMsg:hover .docaiMsgActions, .docaiMsg:focus-within .docaiMsgActions, .docaiMsg:last-child .docaiMsgActions { opacity: 1; }
-.docaiMsgAction.sapMBtn { min-width: 2rem; height: 2rem; color: var(--sapContent_LabelColor); }
+.docaiMsgAction.sapMBtn { min-width: 1.75rem; height: 1.75rem; color: var(--sapContent_LabelColor); }
 
 /* suggestions on the empty page: cards instead of pills */
 .docaiAskLayoutEmpty .docaiChips { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.9rem; }
