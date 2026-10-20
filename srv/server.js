@@ -10,6 +10,10 @@ if (applied.length) cds.log('config').info(`settings from service ${SERVICE_NAME
 cds.on('served', () => {
   if (process.env.NODE_ENV !== 'production') return
   const log = cds.log('config')
+  const strict = require('./lib/strict').on()
+  if (strict && require('./lib/dox').mode() === 'mock') log.error('STRICT_MODE: DOX is not configured, extraction will be refused.')
+  if (strict && require('./lib/s4-config').mode() === 'mock') log.error('STRICT_MODE: no SAP Grow/RISE system is configured, submit will be refused.')
+  if (strict) log.info('STRICT_MODE is on: no sample data, no fake submit.')
   if (require('./lib/dox').mode() === 'mock') log.warn('DOX is in MOCK mode: every upload returns the SAP sample invoice. Set DOX_URL, DOX_TOKEN_URL, DOX_CLIENT_ID, DOX_CLIENT_SECRET.')
   if (require('./lib/llm-client').mode() === 'mock') log.warn('Ask AI is in MOCK mode (no LLM_API_KEY): answers are canned.')
 })

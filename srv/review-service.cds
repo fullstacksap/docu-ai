@@ -50,7 +50,9 @@ service ReviewService @(path: '/odata/v4/review', requires: 'authenticated-user'
   // Ask AI: the AI reads documents through read-only tools, as the logged-in user (srv/lib/ask.js).
   // history is a JSON string: [{ "role": "user" | "assistant", "content": "..." }]
   type Citation  { documentId : UUID; label : String; }
-  type AskResult { answer : String; citations : many Citation; }
+  // A document the answer wants to show as a card (id, file name, status, a few facts). Built from tool results, never from model text.
+  type AskCard   { documentId : UUID; fileName : String; status : String; uploaded : String; supplier : String; amount : String; }
+  type AskResult { answer : String; citations : many Citation; cards : many AskCard; }
   action ask(question : String(2000), history : LargeString) returns AskResult;
 }
 

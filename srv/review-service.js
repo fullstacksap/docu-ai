@@ -3,7 +3,8 @@ const cds = require('@sap/cds')
 const crypto = require('crypto')
 const dox = require('./lib/dox')
 const s4 = require('./lib/s4')
-const { validate: checkDocument } = require('./lib/validate')
+const { check: checkDocument } = require('./lib/validation')
+const s4config = require('./lib/s4-config')
 const { ask } = require('./lib/ask')
 const { purge: purgeNotifications } = require('./lib/notifications')
 const { recoverStuck } = require('./lib/recovery')
@@ -74,7 +75,8 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // ---- validation ---------------------------------------------------------------------------
     // The check itself is srv/lib/validate.js (demo rules today, the validation service later). Here we only run it
     // on the SAVED fields, store the answer on the document, and tell the owner when it turns invalid.
-    const pickTarget = (asked, fallback) => (TARGETS.includes(asked) ? asked : fallback || DEFAULT_TARGET)
+    // With one real SAP system connected, that system is the target whatever the screen sent (s4-config.js).
+    const pickTarget = (asked, fallback) => s4config.forcedTarget() || (TARGETS.includes(asked) ? asked : fallback || DEFAULT_TARGET)
     const validationRecord = (result, target) => ({
       validationStatus: result.valid ? 'Valid' : 'Invalid',
       validationTarget: target,
@@ -85,7 +87,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
     const runValidation = async (ID, target) => {
       const doc = await db.run(SELECT.one.from(Docs).columns('docType', 'validationStatus').where({ ID }))
       const fields = await db.run(SELECT.from(Fields).where({ document_ID: ID }))
-      const result = checkDocument(doc?.docType, fields, { target })
+      const result = await checkDocument(doc?.docType, fields, { target })
       await db.run(UPDATE(Docs, ID).with(validationRecord(result, target)))
       // One notification when it turns invalid, not one per re-run. Field LABELS only, never values.
       if (!result.valid && doc?.validationStatus !== 'Invalid') {
@@ -128,7 +130,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
       try {
         await setStatus(ID, 'Extracting', { errorText: null })
 
-        const row = await db.run(SELECT.one.from(Docs).columns('fileName', 'mimeType', 'docType', 'content').where({ ID }))
+        const row = await db.run(SELECT.one.from(Docs).columns('fileName', 'mimeType', 'docType', 'content', 'createdBy').where({ ID }))
         const buffer = await asBuffer(row?.content)
         if (!buffer?.length) throw new Error('No file content found. Upload a PDF first.')
 
@@ -137,7 +139,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
 
         const dup = await db.run(
           SELECT.one.from(Docs).columns('ID', 'fileName')
-            .where({ fileHash, ID: { '!=': ID }, status: { 'not in': ['Failed', 'Duplicate'] } })
+            .where({ fileHash, createdBy: row.createdBy, ID: { '!=': ID }, status: { 'not in': ['Failed', 'Duplicate'] } })
         )
         if (dup) {
           return setStatus(ID, 'Duplicate', { errorText: `Same file as "${dup.fileName}" (${dup.ID})` })
@@ -159,8 +161,8 @@ module.exports = class ReviewService extends cds.ApplicationService {
         })
         log.info(`document ${ID}: extracted ${rows.length} fields (${dox.mode()} mode)`)
         try {
-          const v = await runValidation(ID, DEFAULT_TARGET)
-          log.info(`document ${ID}: validated against ${DEFAULT_TARGET}: ${v.valid ? 'valid' : v.issues.filter(i => i.severity === 'error').length + ' error(s)'}`)
+          const v = await runValidation(ID, pickTarget())
+          log.info(`document ${ID}: validated against ${pickTarget()}: ${v.valid ? 'valid' : v.issues.filter(i => i.severity === 'error').length + ' error(s)'}`)
         } catch (e) {
           log.warn(`document ${ID}: automatic validation failed: ${e.message}`)
         }
@@ -222,7 +224,8 @@ module.exports = class ReviewService extends cds.ApplicationService {
         return req.error(409, `Nothing to validate in status ${doc.status}`)
       }
       const target = pickTarget(req.data.target, doc.validationTarget)
-      const result = await runValidation(ID, target)
+      let result
+      try { result = await runValidation(ID, target) } catch (e) { return req.error(502, 'Could not check this document against SAP: ' + e.message) }
       const errors = result.issues.filter(i => i.severity === 'error').length
       log.info(`document ${ID}: validated by ${req.user.id} against ${target}: ${result.valid ? 'valid' : errors + ' error(s)'}`)
       return { status: result.valid ? 'VALID' : 'INVALID', errors: result.issues, payloadHash: result.payloadHash }
@@ -251,7 +254,8 @@ module.exports = class ReviewService extends cds.ApplicationService {
       // Check again on what is saved right now (the stored result may be older than the last edit), refuse errors,
       // and send exactly the payload that was just checked: the one whose hash is stored on the document.
       const target = pickTarget(req.data.target, doc.validationTarget)
-      const check = checkDocument(doc.docType, fields, { target })
+      let check
+      try { check = await checkDocument(doc.docType, fields, { target }) } catch (e) { return req.error(502, 'Could not check this document against SAP: ' + e.message) }
       if (!check.valid) {
         const problems = check.issues.filter(i => i.severity === 'error')
         return req.error(422, `Cannot submit: SAP would reject this document (${problems.length} problem${problems.length > 1 ? 's' : ''}). ` +
@@ -259,7 +263,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
       }
 
       try {
-        const { reference } = await s4.submit(JSON.parse(check.payload), ID)
+        const { reference } = await s4.submit(JSON.parse(check.payload), ID, { target })
         await setStatus(ID, 'Submitted', { submittedRef: reference, submittedAt: new Date().toISOString(), errorText: null, ...validationRecord(check, target) })
       } catch (e) {
         log.error(`document ${ID}: submit failed`, e)
@@ -277,6 +281,8 @@ module.exports = class ReviewService extends cds.ApplicationService {
     this.on('config', () => ({ confidenceThreshold: CONFIDENCE_THRESHOLD }))
 
     this.on('ask', req => ask(this, req))
+
+    this.on('checkSap', () => require('./lib/sap-check').run())
 
     // ---- notifications: mark as read ---------------------------------------------------------
     // The recipient is checked here too (not only in @restrict): defence in depth.

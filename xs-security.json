@@ -1,6 +1,10 @@
 {
   "scopes": [
     {
+      "name": "$XSAPPNAME.user",
+      "description": "Upload, review and submit own documents"
+    },
+    {
       "name": "$XSAPPNAME.admin",
       "description": "See and manage the documents of all users"
     }
@@ -8,9 +12,18 @@
   "attributes": [],
   "role-templates": [
     {
+      "name": "user",
+      "description": "Upload, review and submit own documents",
+      "scope-references": [
+        "$XSAPPNAME.user"
+      ]
+    },
+    {
       "name": "admin",
       "description": "See and manage the documents of all users",
-      "scope-references": ["$XSAPPNAME.admin"]
+      "scope-references": [
+        "$XSAPPNAME.admin"
+      ]
     }
   ]
 }
