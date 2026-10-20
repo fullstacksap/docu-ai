@@ -14,6 +14,7 @@
     "test:purge": "node test/purge.js",
     "test:recovery": "node test/recovery.js",
     "test:markdown": "node test/markdown.js",
+    "test:askcards": "node test/ask-cards.js",
     "test:validate": "node test/validate-check.js",
     "test:header": "node test/header-copy.js",
     "test:stage": "node test/stage.js",
