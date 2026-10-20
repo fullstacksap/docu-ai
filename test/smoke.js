@@ -142,6 +142,8 @@ async function waitFor (ID, wanted, ms = 15000) {
   const ask1 = await api('POST', '/ask', { question: 'How many documents are there?' })
   check('ask returns an answer', ask1.status === 200 && typeof ask1.json.answer === 'string' && ask1.json.answer.length > 0, `status ${ask1.status}`)
   check('ask cites real documents', Array.isArray(ask1.json.citations) && ask1.json.citations.every(c => /^[0-9a-f-]{36}$/.test(c.documentId)), JSON.stringify(ask1.json.citations || []).slice(0, 80))
+  check('ask returns cards that are real documents', Array.isArray(ask1.json.cards) && ask1.json.cards.every(c => /^[0-9a-f-]{36}$/.test(c.documentId) && typeof c.fileName === 'string'), JSON.stringify(ask1.json.cards || []).slice(0, 80))
+  check('the cards line is not left in the answer', !/\[cards:/i.test(ask1.json.answer))
   const askEmpty = await api('POST', '/ask', { question: '   ' })
   check('ask rejects an empty question', askEmpty.status === 400, 'status ' + askEmpty.status)
   const askLong = await api('POST', '/ask', { question: 'x'.repeat(2001) })

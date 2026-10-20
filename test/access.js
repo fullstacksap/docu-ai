@@ -99,6 +99,12 @@ async function waitExtracted (user, ID) {
   const still = await call('ana', 'GET', `/Documents(${a.ID})`)
   check('ana\'s document is untouched', still.status === 200 && still.json.status !== 'Failed', `${still.status} ${still.json.status}`)
 
+  // the SAP connection check is for admins only
+  const chkAna = await call('ana', 'GET', '/checkSap()')
+  check('ana cannot run the SAP connection check', chkAna.status === 403, 'status ' + chkAna.status)
+  const chkCeo = await call('ceo', 'GET', '/checkSap()')
+  check('the admin can run it (nothing configured here, so it says so)', chkCeo.status === 200 && (chkCeo.json.value || []).length >= 1, 'status ' + chkCeo.status)
+
   // Ask AI only reaches the asker's documents (mock mode lists documents and cites them)
   const askB = await call('ben', 'POST', '/ask', { question: 'List my documents' })
   const citedB = (askB.json.citations || []).map(c => c.documentId)
