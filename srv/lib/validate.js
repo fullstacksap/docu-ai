@@ -9,7 +9,7 @@
  *
  *   fields   rows like docx.ExtractedFields: { lineNo, name, label, value, confidence }
  *            (lineNo 0 = header field, 1..n = line item)
- *   options  { target: 'Grow' | 'RISE', today: Date (for tests) }
+ *   options  { target: 'Grow' | 'RISE', today: Date (for tests), skipDemo: true to leave out the fake master-data checks }
  *   payload  JSON string of exactly what would be sent to SAP: { header, items } with sorted keys. The same shape s4.submit() takes.
  *   issues   [{ field, severity: 'error' | 'warning', code, message, source }]
  *            source: 'Mapping' = format and consistency rules, 'Demo rules' = the fake SAP master data below.
@@ -189,7 +189,8 @@ function validate (documentType, fields, options = {}) {
   }
 
   // --- DEMO "SAP" checks against the fake master data above
-  const demo = (field, code, message) => add(field, code, message, 'error', 'Demo rules')
+  // options.skipDemo: real SAP master data is checked elsewhere (srv/lib/validation.js), so the fake data is not used
+  const demo = (field, code, message) => { if (!options.skipDemo) add(field, code, message, 'error', 'Demo rules') }
   const vendor = header.senderName || ''
   const vendorKnown = !!vendor && sap.vendors.some(v => sameName(v, vendor))
   if (vendor && !vendorKnown) {
