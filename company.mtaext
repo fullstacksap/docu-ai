@@ -1,20 +1,21 @@
 _schema-version: 3.3.0
 ID: doc-extractor-company
 extends: doc-extractor
-# Company BTP: AWS Singapore (Cloud Foundry region ap21, API https://api.cf.ap21.hana.ondemand.com), PostgreSQL.
+# Company BTP: AWS Singapore (Cloud Foundry region ap11, API https://api.cf.ap11.hana.ondemand.com), PostgreSQL.
 # Same code as the trial. Only names and settings differ. Deploy with:  cf deploy <file>.mtar -e company.mtaext -f
 modules:
   - name: doc-extractor
     parameters:
       routes:
-        # Route hostnames are unique per region and the trial in ap21 may already own "docu-ai": pick a company-specific one.
-        - route: route: docu-ai-company.${default-domain}
+        # Route hostnames are unique per region and the trial in ap11 may already own "docu-ai": pick a company-specific one.
+        - route: docu-ai-company.${default-domain}
 resources:
   - name: doc-extractor-postgres
     parameters:
-      # a DEDICATED instance for this app. Do not use doc-extractor-db: it is shared by the team's other apps and CAP keeps its
-      # model history (table cds_model) per database, so a different app deploying into it can clash with theirs.
-      service-name: docu-ai-db
+      # Shared instance: no free Postgres entitlement is left for a dedicated one, so this app uses the team's doc-extractor-db
+      # with the owner's agreement. CAP keeps its model history (table cds_model) per database, so check with the
+      # owner before changing the model or using any auto-undeploy option.
+      service-name: doc-extractor-db
   - name: doc-extractor-auth
     parameters:
       # full config repeated on purpose, so nothing from mta.yaml is lost when merging

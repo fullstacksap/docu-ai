@@ -25,5 +25,21 @@
         "$XSAPPNAME.admin"
       ]
     }
+  ],
+  "role-collections": [
+    {
+      "name": "doc-extractor-user",
+      "description": "Upload and review own documents",
+      "role-template-references": [
+        "$XSAPPNAME.user"
+      ]
+    },
+    {
+      "name": "doc-extractor-admin",
+      "description": "Manage all documents and settings",
+      "role-template-references": [
+        "$XSAPPNAME.admin"
+      ]
+    }
   ]
 }

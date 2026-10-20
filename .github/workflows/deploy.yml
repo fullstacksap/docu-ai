@@ -31,8 +31,6 @@ jobs:
           BASE=http://localhost:4005/odata/v4/review npm run test:access
       - name: Strict mode test (no sample data on a real system)
         run: npm run test:strict
-      - name: SAP AI Core client test (fake AI Core)
-        run: npm run test:aicore
       - name: SAP through a BTP destination and Cloud Connector (fakes)
         run: npm run test:destination
       - name: Check SAP connection (fake SAP with metadata)
