@@ -104,6 +104,24 @@ const isFlagged = f => !f.reviewed && (f.confidence == null || Number(f.confiden
   const counted = await api('GET', `/Documents?$filter=stage eq 'extracted'&$count=true&$top=0`)
   check('$count on a stage works', counted.status === 200 && counted.json['@odata.count'] >= 1, `status ${counted.status} count=${counted.json['@odata.count']}`)
 
+  // 7b. a duplicate upload is its own stage, not "extracted" (same file, same user -> the second one is a Duplicate)
+  const dupA = await upload('stage-dup.pdf')
+  await waitFor(dupA, ['Extracted', 'Failed', 'Duplicate'])
+  const sameFile = pdf('stage-dup-same')
+  const mk = async name => {
+    const c = await api('POST', '/Documents', { fileName: name, mimeType: 'application/pdf', folder: 'Stage' })
+    await api('PUT', `/Documents(${c.json.ID})/content`, sameFile, { 'Content-Type': 'application/pdf' })
+    return c.json.ID
+  }
+  const first = await mk('stage-same-1.pdf')
+  await waitFor(first, ['Extracted', 'Failed', 'Duplicate'])
+  const second = await mk('stage-same-2.pdf')
+  const dupDoc = await waitFor(second, ['Duplicate', 'Failed', 'Extracted'])
+  check('same file twice -> second is status Duplicate', dupDoc.status === 'Duplicate', String(dupDoc.status))
+  check('a Duplicate document has stage "duplicate", not "extracted"', dupDoc.stage === 'duplicate', String(dupDoc.stage))
+  const byDup = await api('GET', `/Documents?$filter=stage eq 'duplicate'&$count=true&$top=0`)
+  check('$filter on the duplicate stage works', byDup.status === 200 && byDup.json['@odata.count'] >= 1, `count=${byDup.json['@odata.count']}`)
+
   // 8. stage cannot be set through the service
   const hack = await api('PATCH', `/Documents(${empty.ID})`, { stage: 'ready' })
   check('stage cannot be changed through the service', (await get(empty.ID)).stage === 'extracted', `status ${hack.status}`)
