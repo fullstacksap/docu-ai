@@ -32,6 +32,8 @@ modules:
       - name: doc-extractor-auth
       - name: doc-extractor-postgres
       - name: doc-extractor-config   # DOX and AI settings (srv/lib/bind-env.js)
+      - name: doc-extractor-destination    # SAP Grow/RISE through a BTP destination (srv/lib/destination.js)
+      - name: doc-extractor-connectivity   # ... and through the Cloud Connector
 
   - name: doc-extractor-postgres-deployer
     type: nodejs
@@ -78,6 +80,19 @@ resources:
     type: org.cloudfoundry.existing-service
     parameters:
       service-name: doc-extractor-config
+
+  # Only used when S4_GROW_DESTINATION / S4_RISE_DESTINATION is set. Both are free "lite" plans.
+  - name: doc-extractor-destination
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: destination
+      service-plan: lite
+
+  - name: doc-extractor-connectivity
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: connectivity
+      service-plan: lite
 
   - name: doc-extractor-auth
     type: org.cloudfoundry.managed-service

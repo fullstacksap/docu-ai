@@ -54,11 +54,32 @@ in the BTP cockpit that contains the role `admin` of this app and assign it to t
 
 A lost extraction (restart while it ran) is found again within a minute and re-run, at most `EXTRACT_MAX_ATTEMPTS` (3) times.
 
+## Connecting SAP Grow or RISE
+
+Without settings the app runs in demo mode (fake vendors/POs, fake `MOCK-...` submit). To go real, add the `S4_GROW_*`
+or `S4_RISE_*` settings from `.env.example` (locally in `.env`, in Cloud Foundry into the `doc-extractor-config` service).
+They are read by `srv/lib/s4-config.js`, which also explains each one.
+
+What changes once a system is connected:
+- **Validation** asks SAP: vendor exists and is not blocked, purchase order exists and is open, belongs to that vendor, same
+  currency and company code, lines can be matched; and the posting setup (company code, tax code, G/L account) is complete.
+- **Submit** creates the supplier invoice through `API_SUPPLIERINVOICE_PROCESS_SRV`. Default is **park**: SAP keeps a draft
+  and the AP clerk posts it (the reference shows `(parked)`). `S4_SUBMIT_MODE=post` books it at once.
+  A retry never creates a second invoice (it recognises its own by the header text), and the same vendor invoice number from
+  another document is refused as a duplicate.
+- Invoices WITH a PO go to PO items (one open item: the whole net amount; as many lines as items: line n to item n; otherwise
+  the validation says it cannot be matched). Invoices WITHOUT a PO are booked to the G/L account you set.
+- Not supported yet: credit notes, tax per line, attaching the PDF, single sign-on per user (invoices are posted by the technical user).
+
+Before the first real run: `npm run check:s4` reads the system's `$metadata` and confirms every field name the app sends
+exists. All SAP field names are in `srv/lib/s4-map.js` (`NAMES`). Parking needs a release that supports it; if the API refuses
+status `A`, use `S4_SUBMIT_MODE=post` or ask your SAP team.
+`npm run test:s4` tests all of this against a fake SAP (`test/fake-s4.js`); only a real tenant can prove SAP accepts the data.
+
 ## Not done yet
 
-- Real submit to Grow/RISE (BTP Destination + communication arrangement); `srv/lib/s4.js` is a mock
-- Real validation against master data (vendor, PO); `srv/lib/validate.js` uses fake demo data, so in production real vendors are reported as unknown
 - Automatic retry of DOX failures (a failed extraction waits for the Extract button)
+- The items above under "Not supported yet"
 
 ## Security
 
@@ -76,3 +97,49 @@ Open http://localhost:4004/review/index.html
 - Save changes (draft edit + activate), Extract again, Submit to SAP (mock)
 
 The Fiori Elements app in `app/documents/` is still there as an admin view.
+## Roles (who may log in to the app)
+
+Being able to sign in to the subaccount is not enough: the app needs the role `user` (or `admin`). In the BTP cockpit:
+Security > Role Collections > create e.g. `DocExtractor User` containing the role `user` of this app, and `DocExtractor Admin`
+containing `admin`; then assign the collection to people (or to an IdP group). Changing the roles of an already
+deployed app needs the new xs-security.json deployed first (a normal `cf deploy` does that).
+
+## Company deployment (AWS Singapore, ap21, PostgreSQL)
+
+Same code as the trial; only `company.mtaext` and the settings service differ.
+
+```bash
+cf login -a https://api.cf.ap21.hana.ondemand.com --sso      # company login, no password in Git
+cf target -o <company org> -s <space>
+cf services                                                   # is there a PostgreSQL instance? name it in company.mtaext (default: db)
+cf create-service postgresql-db <plan> db                     # only if none exists and your entitlements allow it
+cf cups doc-extractor-config -p '{"STRICT_MODE":"true","DOX_URL":"...","DOX_TOKEN_URL":"...","DOX_CLIENT_ID":"...","DOX_CLIENT_SECRET":"..."}'
+mbt build -t mta_archives
+cf deploy mta_archives/doc-extractor_0.1.0.mtar -e company.mtaext -f
+```
+
+- Edit the route in `company.mtaext` first (`docu-ai-CHANGE-ME`, in two places).
+- `STRICT_MODE=true`: nothing is faked. No DOX settings = extraction refuses; no SAP settings = submit refuses; no `LLM_API_KEY` =
+  Ask AI is off. Leave `LLM_API_KEY` out until the company has approved an AI provider for its documents.
+- Add the `S4_GROW_*` / `S4_RISE_*` settings only after `npm run check:s4` passes against that system. Start with `park`.
+
+## SAP behind the firewall: BTP Destination and Cloud Connector
+
+Use this when the SAP system is not open to the internet (typical for RISE), or when you do not want the SAP password in
+`doc-extractor-config`. The address and login live in a destination; the app only knows its name.
+
+1. In the BTP cockpit of the subaccount: Connectivity > Destinations > New. Type HTTP, URL = the SAP base URL (for a system
+   behind the Cloud Connector: the VIRTUAL host from the Cloud Connector mapping, e.g. `http://s4virtual:443`), Proxy Type
+   `Internet` (reachable from the internet) or `OnPremise` (Cloud Connector), Authentication `BasicAuthentication` (the
+   communication user) or `OAuth2ClientCredentials`. Additional property: `sap-client` = `100` (your client). Optional:
+   `CloudConnectorLocationId` if the Cloud Connector uses a location id.
+2. For `OnPremise`, the Cloud Connector admin must expose the virtual host and the path `/sap/opu/odata/sap/`
+   (invoice, business partner and purchase order APIs).
+3. Set `S4_RISE_DESTINATION=<destination name>` (or `S4_GROW_DESTINATION`) in `doc-extractor-config`, plus
+   `S4_RISE_COMPANY_CODE`, `S4_RISE_TAX_CODE`, `S4_RISE_GL_ACCOUNT`. No URL or password needed.
+4. The services `doc-extractor-destination` and `doc-extractor-connectivity` (plan lite) are created and bound by the MTA.
+   If your subaccount has no entitlement for one of them, remove it from `mta.yaml` (resource and `requires`).
+5. Restart, log in as an admin, open **Settings > Check SAP connection**. It runs from the deployed app, so it tests the destination and the Cloud Connector path the way submit will use them, and lists every field name SAP does not know. (`npm run check:s4` does the same locally for a system with a plain URL.)
+
+Not supported: principal propagation (the destination must use a technical user). `npm run test:destination` tests this
+against fake destination, connectivity and SAP services; only a real Cloud Connector proves the network path.

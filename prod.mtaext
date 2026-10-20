@@ -19,4 +19,4 @@ resources:
             - "x509"
           redirect-uris:
             - https://*~{app-api/app-uri}/**
-            - https://docu-ai.cfapps.us10-001.hana.ondemand.com/**
+            - https://docu-ai.${default-domain}/**
