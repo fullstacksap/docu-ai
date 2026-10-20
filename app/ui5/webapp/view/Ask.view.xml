@@ -28,9 +28,21 @@
               <customData>
                 <core:CustomData key="role" value="{ask>role}" writeToDom="true"/>
               </customData>
-              <core:Icon src="sap-icon://da" class="docaiAvatar" visible="{= ${ask>role} !== 'user' }"/>
               <VBox class="docaiMsgBody" renderType="Bare">
                 <core:HTML content="{ask>html}" visible="{= ${ask>role} !== 'thinking' }"/>
+                <!-- documents the answer lists: one card each (built by the backend from tool results) -->
+                <VBox items="{ask>cards}" class="docaiCards" renderType="Bare" visible="{= ${ask>cards}.length > 0 }">
+                  <HBox class="docaiCard" alignItems="Center" renderType="Bare">
+                    <core:Icon src="sap-icon://document-text" class="docaiCardIcon"/>
+                    <VBox class="docaiCardMain" renderType="Bare">
+                      <Text text="{ask>fileName}" maxLines="1" class="docaiCardTitle"/>
+                      <Text text="{ask>subtitle}" maxLines="1" class="docaiCardSub" visible="{= !!${ask>subtitle} }"/>
+                    </VBox>
+                    <ObjectStatus text="{ask>status}" inverted="true" class="docaiCardStatus" visible="{= !!${ask>status} }"
+                                  state="{= ${ask>status} === 'Failed' ? 'Error' : ${ask>status} === 'Duplicate' ? 'Warning' : ${ask>status} === 'Submitted' ? 'Success' : 'None' }"/>
+                    <Button text="Open" press=".onOpenCard" class="docaiCardOpen"/>
+                  </HBox>
+                </VBox>
                 <HBox alignItems="Center" renderType="Bare" class="docaiThinking" visible="{= ${ask>role} === 'thinking' }">
                   <core:HTML content="&lt;span class='docaiDots'&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;/span&gt;"/>
                   <Text text="{ask>status}" class="docaiAskHint"/>

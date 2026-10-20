@@ -25,6 +25,19 @@
         </HBox>
 
         <Button text="Reset to defaults" press=".onReset" class="sapUiMediumMarginTop"/>
+
+        <Title text="SAP connection" level="H4" class="sapUiLargeMarginTop"/>
+        <Text text="Checks from the server that SAP (Grow or RISE) can be reached and knows every field name this app sends. Nothing is changed in SAP. Administrators only."/>
+        <Button text="Check SAP connection" press=".onCheckSap" busy="{check>/busy}" class="sapUiSmallMarginTop" icon="sap-icon://connected"/>
+        <MessageStrip text="{check>/error}" type="Error" visible="{= !!${check>/error} }" showIcon="true" class="sapUiSmallMarginTop"/>
+        <List items="{check>/lines}" visible="{= ${check>/lines}.length > 0 }" class="sapUiSmallMarginTop">
+          <StandardListItem
+            title="{check>text}"
+            wrapping="true"
+            icon="{= ${check>ok} ? 'sap-icon://accept' : 'sap-icon://error' }"
+            iconDensityAware="false"
+            iconInset="false"/>
+        </List>
       </VBox>
     </content>
   </Page>
