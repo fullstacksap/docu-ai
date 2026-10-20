@@ -41,9 +41,10 @@ function mockChat ({ messages }) {
   let docs = []
   try { docs = JSON.parse(last.content).documents || [] } catch { /* not a document list */ }
   const refs = docs.slice(0, 3).map(d => `[doc:${d.id}]`).join(' ')
+  const cards = docs.slice(0, 3).map(d => d.id).join(', ')
   return {
     content: docs.length
-      ? `Mock mode (no AI key set): I found ${docs.length} document(s). ${refs}. This is a canned answer, not a real one.`
+      ? `Mock mode (no AI key set): I found ${docs.length} document(s). ${refs}. This is a canned answer, not a real one.\n[cards: ${cards}]`
       : 'Mock mode (no AI key set): no documents were found. This is a canned answer, not a real one.',
     toolCalls: []
   }
