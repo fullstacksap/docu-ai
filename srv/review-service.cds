@@ -4,7 +4,7 @@ using { docx } from '../db/schema';
  * Service for the UI5 app (app/ui5). The path and the names below are what
  * app/ui5/webapp/model/api.js (CONFIG) expects.
  */
-service ReviewService @(path: '/odata/v4/review', requires: 'authenticated-user') {
+service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
 
   entity Documents as select from docx.Documents as d {
     *,
@@ -14,9 +14,12 @@ service ReviewService @(path: '/odata/v4/review', requires: 'authenticated-user'
     (select c.flaggedCount from docx.DocumentCounts as c where c.ID = d.ID) as flaggedCount : Integer,
     case when d.status = 'Submitted' then true else false end as submitted : Boolean,
     // The stage, first match wins. The UI only displays it (it never decides it).
-    //   submitted -> no header fields -> validation failed or any flagged field -> ready
+    //   submitted -> failed / duplicate / extracting (by status) -> no header fields -> validation failed or any flagged field -> ready
     // A document whose last validation failed is never "ready": submit would refuse it (srv/review-service.js).
     case when d.status = 'Submitted' then 'submitted'
+         when d.status = 'Failed'     then 'failed'
+         when d.status = 'Duplicate'  then 'duplicate'
+         when d.status = 'Extracting' then 'extracting'
          when (select c.fieldCount   from docx.DocumentCounts as c where c.ID = d.ID) = 0 then 'extracted'
          when d.validationStatus = 'Invalid' then 'review'
          when (select c.flaggedCount from docx.DocumentCounts as c where c.ID = d.ID) > 0 then 'review'
@@ -96,18 +99,18 @@ annotate ReviewService.ExtractedFields with {
 // Background work (extraction) runs as a privileged user inside the service, so it is not affected.
 // New documents: any logged-in user may create one; createdBy is filled in by the framework.
 annotate ReviewService.Documents with @restrict: [
-  { grant: 'CREATE', to: 'authenticated-user' },
-  { grant: ['READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate'], to: 'authenticated-user', where: 'createdBy = $user' },
+  { grant: 'CREATE', to: 'user' },
+  { grant: ['READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate'], to: 'user', where: 'createdBy = $user' },
   { grant: '*', to: 'admin' }
 ];
 
 // Fields follow their document. They can be read and corrected, never created or deleted by the UI.
 annotate ReviewService.ExtractedFields with @restrict: [
-  { grant: ['READ', 'UPDATE'], to: 'authenticated-user', where: 'document.createdBy = $user' },
+  { grant: ['READ', 'UPDATE'], to: 'user', where: 'document.createdBy = $user' },
   { grant: '*', to: 'admin' }
 ];
 
 // Notifications are private: everyone, admins included, sees only their own.
 annotate ReviewService.Notifications with @readonly @restrict: [
-  { grant: ['READ', 'markRead'], to: 'authenticated-user', where: 'recipient = $user' }
+  { grant: ['READ', 'markRead'], to: ['user', 'admin'], where: 'recipient = $user' }
 ];

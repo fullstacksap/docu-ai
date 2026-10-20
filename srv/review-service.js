@@ -184,6 +184,30 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // (A handler, because @restrict is not enforced with the dummy auth used in development.)
     this.before(['CREATE', 'DELETE'], ExtractedFields, req => req.reject(405, 'Fields can only be edited, not created or deleted'))
 
+    // ---- deleting a document -------------------------------------------------------------------
+    // The fields go with it (composition: the database removes them, so the handler above is not involved).
+    // Who may delete is in the @restrict of review-service.cds (owner, or admin). What may be deleted is decided here,
+    // for everyone including admins:
+    //  - Submitted: it is the trace of what was sent to SAP, so it stays.
+    //  - Extracting: the result would arrive for a document that no longer exists. A lost job is turned into
+    //    Failed by recoverStuck() above, and a Failed document can be deleted.
+    // Everything else (Uploaded, Extracted, Reviewed, Duplicate, Failed) can go. There is no recycle bin.
+    this.before('DELETE', Documents, async req => {
+      const ID = idOf(req)
+      const doc = await db.run(SELECT.one.from(Docs).columns('status', 'submittedRef').where({ ID }))
+      if (!doc) return // not there: the framework answers 404
+      if (doc.status === 'Submitted' || doc.submittedRef) return req.reject(409, 'A submitted document cannot be deleted: it was already sent to SAP.')
+      if (doc.status === 'Extracting') return req.reject(409, 'Extraction is still running. Delete the document when it has finished.')
+    })
+
+    // Notifications only keep the document id (no association), so they are removed here; otherwise the bell
+    // would point at a document that is gone.
+    this.after('DELETE', Documents, async (_, req) => {
+      const ID = idOf(req)
+      await db.run(DELETE.from(Notif).where({ documentID: ID }))
+      log.info(`document ${ID}: deleted by ${req.user.id}`)
+    })
+
     // ---- events ------------------------------------------------------------------------------
     // The UI uploads in two calls: POST Documents (metadata), then PUT Documents(ID)/content (the file).
     // Extraction starts after the file is stored, never after the first call (there is no file yet).
