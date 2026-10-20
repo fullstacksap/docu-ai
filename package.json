@@ -22,14 +22,20 @@
     "test:list": "node test/list-query.js",
     "test:docquery": "node test/doc-query.js",
     "test:validation": "node test/validation-flow.js",
-    "test:submit-failure": "node test/submit-failure.js"
+    "test:submit-failure": "node test/submit-failure.js",
+    "test:askrules": "node test/ask-rules.js",
+    "test:strict": "node test/strict.js",
+    "test:destination": "node test/destination.js",
+    "test:sapcheck": "node test/sap-check.js",
+    "test:s4": "node test/s4.js"
   },
   "dependencies": {
     "@cap-js/postgres": "^3",
     "@sap/cds": "^10.1.1",
     "@sap/cds-fiori": "^2.3.0",
     "@sap/xssec": "^4",
-    "express": "^4.21.0"
+    "express": "^4.21.0",
+    "undici": "^7.0.0"
   },
   "devDependencies": {
     "@cap-js/sqlite": "^3.1.1",
