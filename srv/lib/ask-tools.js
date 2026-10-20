@@ -17,7 +17,7 @@ const definitions = [
     type: 'function',
     function: {
       name: 'searchDocuments',
-      description: 'Find documents. Returns a short list (id, file name, status, key header fields). Use this to count or list documents.',
+      description: 'Find documents. Returns the total, a count per status (byStatus) and a short list (id, file name, status, key header fields). Use this to count or list documents. With no arguments it covers all documents.',
       parameters: {
         type: 'object',
         properties: {
@@ -123,7 +123,9 @@ const impl = {
     const fields = await headerFields(srv, docs.map(d => d.ID), ['documentNumber', 'senderName', 'grossAmount', 'currencyCode', 'documentDate'])
     let out = docs.map(d => ({ id: d.ID, fileName: d.fileName, status: d.status, uploaded: d.createdAt, ...(fields[d.ID] || {}) }))
     if (a.supplierOrCustomer) out = out.filter(d => contains(d.senderName, a.supplierOrCustomer))
-    return { total: out.length, shown: Math.min(out.length, limit), scanned: docs.length, documents: out.slice(0, limit) }
+    const byStatus = {}
+    for (const d of out) byStatus[d.status] = (byStatus[d.status] || 0) + 1
+    return { total: out.length, byStatus, shown: Math.min(out.length, limit), scanned: docs.length, documents: out.slice(0, limit) }
   },
 
   async getDocument (srv, a) {
