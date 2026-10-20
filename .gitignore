@@ -29,4 +29,5 @@ app/documents/webapp/webviewer/
 # @cap-js/cds-typer
 @cds-models
 
-Makefile_*.mta
+Makefile_*.mta\
+config.json
