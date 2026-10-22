@@ -4,6 +4,7 @@ using { cuid, managed } from '@sap/cds/common';
 
 type DocStatus : String enum {
   Uploaded;
+  NeedsType = 'Needs type';   // classifier unsure (< 0.8) or no text layer: waits for setType, outside the normal stages
   Extracting;
   Extracted;
   Reviewed;
@@ -26,7 +27,11 @@ entity Documents : cuid, managed {
   errorText     : String(500);
   extractAttempts : Integer default 0;   // automatic restarts of a lost extraction (srv/lib/recovery.js)
   source        : String(20) default 'Manual';   // Manual | Inbox
-  docType       : String(30) default 'invoice';
+  docType       : String(30) default 'invoice';   // the type actually used for extraction
+  // classifier result (srv/lib/classify-step.js); null while CLASSIFY_ENABLED is off. Read-only in the service.
+  suggestedType      : String(30);
+  classifyConfidence : Decimal(5,4);   // 0..1; the UI shows it as a percentage
+  classifyMethod     : String(10);     // rules | llm | none
   folder        : String(100) default 'Unfiled';   // grouping shown in the UI
   // filled from the DOX job
   doxJobId      : String(60);
@@ -64,6 +69,24 @@ entity ExtractedFields : cuid {
   y              : Decimal(9,6);
   w              : Decimal(9,6);
   h              : Decimal(9,6);
+}
+
+// ---- DOX schemas (local copy) --------------------------------------------------------------------
+// One row per schema and version. The three SAP schemas are seeded at start from srv/lib/schemas/*.json
+// (srv/lib/schemas.js); other schemas (a customer's own, or another user's on a shared instance) come from the
+// read-only DOX sync later and are flagged isSAP = false, i.e. custom.
+// Nothing in the extraction reads this table yet: the schema used is chosen by resolveSchema(docType).
+entity Schemas {
+  key name     : String(100);
+  key version  : String(10);
+  schemaId     : String(60);      // id DOX gave the schema
+  documentType : String(30);      // invoice | purchaseOrder | paymentAdvice | custom ...
+  isSAP        : Boolean default false;   // false = custom schema
+  active       : Boolean default true;
+  fieldCount   : Integer;         // header fields
+  lineFieldCount : Integer;
+  fieldsJson   : LargeString;     // JSON: { headerFields: [{name, formattingType}], lineItemFields: [...] }
+  syncedAt     : Timestamp;
 }
 
 // ---- field counts per document ------------------------------------------------------------------
