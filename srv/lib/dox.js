@@ -59,21 +59,16 @@ async function doxFetch (urlPath, init = {}) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
-// Which schema a document is extracted with, in this order:
-//   1. what the user picked on the document   2. the deployment default (DOX_SCHEMA_INVOICE, DOX_SCHEMA_PURCHASEORDER, ...)
-//   3. the SAP schema for that document type
-const SAP_DEFAULT = {
-  invoice: 'SAP_invoice_schema',
-  purchaseOrder: 'SAP_purchaseOrder_schema',
-  paymentAdvice: 'SAP_paymentAdvice_schema',
-  custom: 'SAP_OCROnly_schema'
-}
+// Which schema a document is extracted with: an explicit meta.schemaName, else resolveSchema(docType)
+// (deployment override DOX_SCHEMA_<TYPE>, else the SAP schema for the type; see resolve-schema.js).
+const { resolveSchema } = require('./resolve-schema')
 function pickSchema (meta) {
   const documentType = meta.docType || 'invoice'
+  const resolved = resolveSchema(documentType)
   return {
     documentType,
-    schemaName: meta.schemaName || env['DOX_SCHEMA_' + documentType.toUpperCase()] || SAP_DEFAULT[documentType] || SAP_DEFAULT.invoice,
-    schemaVersion: meta.schemaVersion || undefined // left out when empty, DOX then uses the active version
+    schemaName: meta.schemaName || resolved.schemaName,
+    schemaVersion: meta.schemaVersion || resolved.schemaVersion // left out when empty, DOX then uses the active version
   }
 }
 
