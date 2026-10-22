@@ -12,7 +12,7 @@ const { parseAmount, parseDate } = require('./validate')
 const { S4Error } = require('./s4-client')
 
 const NAMES = {
-  header: ['CompanyCode', 'DocumentDate', 'PostingDate', 'SupplierInvoiceIDByInvcgParty', 'InvoicingParty', 'DocumentCurrency',
+  header: ['CompanyCode', 'DocumentDate', 'PostingDate', 'TaxDeterminationDate', 'SupplierInvoiceIDByInvcgParty', 'InvoicingParty', 'DocumentCurrency',
     'InvoiceGrossAmount', 'DocumentHeaderText', 'TaxIsCalculatedAutomatically', 'SupplierInvoiceStatus'],
   navPurchaseOrder: 'to_SuplrInvcItemPurOrdRef',
   purchaseOrderItem: ['SupplierInvoiceItem', 'PurchaseOrder', 'PurchaseOrderItem', 'DocumentCurrency', 'SupplierInvoiceItemAmount',
@@ -38,10 +38,44 @@ function netTotal (header) {
   return gross !== null && tax !== null ? gross - tax : null
 }
 
+const sameNumber = (a, b) => a !== null && b !== null && Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) < TOLERANCE
+const lineText = l => [l.description, l.materialNumber, l.material, l.itemCode, l.articleNumber].filter(Boolean).join(' ').toLowerCase()
+const lineAmount = l => {
+  const a = l.netAmount ? parseAmount(l.netAmount) : null
+  if (a !== null) return a
+  const q = parseAmount(l.quantity), p = parseAmount(l.unitPrice)
+  return q !== null && p !== null ? q * p : null
+}
+
+/** How well an invoice line fits a PO item: material code in the line text = 2, same quantity = 1, same unit price = 1. */
+function scoreItem (line, poItem) {
+  const material = poItem.material && lineText(line).includes(String(poItem.material).toLowerCase()) ? 2 : 0
+  const qty = sameNumber(parseAmount(line.quantity), poItem.quantity) ? 1 : 0
+  const price = sameNumber(parseAmount(line.unitPrice), poItem.netPrice) ? 1 : 0
+  return material + qty + price
+}
+
+/** Every line to exactly one distinct PO item by content, or null when that is not clear. */
+function matchByContent (lines, poItems) {
+  const used = new Set()
+  const pairs = []
+  for (const line of lines) {
+    const scored = poItems.map(poItem => ({ poItem, score: scoreItem(line, poItem) })).filter(s => s.score >= 2)
+    const best = Math.max(0, ...scored.map(s => s.score))
+    const top = scored.filter(s => s.score === best)
+    const amount = lineAmount(line)
+    if (top.length !== 1 || used.has(top[0].poItem.item) || amount === null) return null
+    used.add(top[0].poItem.item)
+    pairs.push({ poItem: top[0].poItem, amount, quantity: parseAmount(line.quantity) })
+  }
+  return pairs
+}
+
 /**
  * Which purchase-order item each invoice line goes to.
  *  - the order has ONE open item: the whole net amount goes there
- *  - as many invoice lines as open order items, all with an amount: line n goes to item n
+ *  - every line fits exactly one open item by material code, or by quantity and unit price (an invoice may bill only some items)
+ *  - as many invoice lines as open items, all with an amount: line n goes to item n
  *  - anything else cannot be matched by a program: { ok: false, reason }
  */
 function planPurchaseOrder (header, lines, poItems) {
@@ -50,11 +84,15 @@ function planPurchaseOrder (header, lines, poItems) {
   if (poItems.length === 1) {
     return { ok: true, pairs: [{ poItem: poItems[0], amount: net, quantity: lines.length === 1 ? parseAmount(lines[0].quantity) : null }] }
   }
+  if (lines.length) {
+    const pairs = matchByContent(lines, poItems)
+    if (pairs) return { ok: true, pairs }
+  }
   const amounts = lines.map(l => (l.netAmount ? parseAmount(l.netAmount) : null))
   if (lines.length === poItems.length && amounts.every(a => a !== null)) {
     return { ok: true, pairs: poItems.map((poItem, i) => ({ poItem, amount: amounts[i], quantity: parseAmount(lines[i].quantity) })) }
   }
-  return { ok: false, reason: `The purchase order has ${poItems.length} open items and the invoice has ${lines.length} line(s), so they cannot be matched automatically.` }
+  return { ok: false, reason: `The purchase order has ${poItems.length} open items and the invoice has ${lines.length} line(s), so they cannot be matched automatically (no line fits one item by material code, or by quantity and unit price).` }
 }
 
 /**
@@ -70,12 +108,14 @@ function mapInvoice (payload, { cfg, supplier, po, key, today = new Date() }) {
   const net = netTotal(header)
   if (net === null) throw new S4Error('The net amount is needed to create the invoice lines.')
   const currency = header.currencyCode
-  const posting = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()))
-
+  // S4_POSTING_DATE=YYYY-MM-DD overrides the posting date (e.g. when today's period is closed in the tenant)
+const override = /^\d{4}-\d{2}-\d{2}$/.test(process.env.S4_POSTING_DATE || '') ? new Date(process.env.S4_POSTING_DATE + 'T00:00:00Z') : null
+const posting = override || new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()))
   const body = {
     CompanyCode: cfg.companyCode,
     DocumentDate: odataDate(docDate),
     PostingDate: odataDate(posting),
+    TaxDeterminationDate: odataDate(docDate),
     SupplierInvoiceIDByInvcgParty: header.documentNumber,
     InvoicingParty: supplier,
     DocumentCurrency: currency,

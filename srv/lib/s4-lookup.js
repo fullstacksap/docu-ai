@@ -10,13 +10,28 @@ const vendorCache = new Map() // target|name -> { at, rows }
 
 /** Vendors whose name matches (ignoring upper/lower case). [{ supplier, name, blocked }] */
 async function findVendors (cfg, name) {
-  const key = `${cfg.target}|${String(name).toLowerCase()}`
+  const wanted = String(name).trim()
+  const key = `${cfg.target}|${wanted.toLowerCase()}`
   const hit = vendorCache.get(key)
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.rows
-  const filter = `tolower(SupplierName) eq '${client.esc(String(name).trim().toLowerCase())}'`
-  const rows = await client.get(cfg, 'partner',
-    `/A_Supplier?$filter=${encodeURIComponent(filter)}&$select=Supplier,SupplierName,PostingIsBlocked&$top=5`)
-  const out = (Array.isArray(rows) ? rows : []).map(r => ({ supplier: r.Supplier, name: r.SupplierName, blocked: !!r.PostingIsBlocked }))
+
+  const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+  const query = async filter => {
+    const rows = await client.get(cfg, 'partner',
+      `/A_Supplier?$filter=${encodeURIComponent(filter)}&$select=Supplier,SupplierName,PostingIsBlocked&$top=20`)
+    return Array.isArray(rows) ? rows : []
+  }
+
+  // Grow's OData V2 has no tolower(): ask with the name as written, then with its longest word,
+  // and do the case-insensitive comparison here
+  let rows = await query(`SupplierName eq '${client.esc(wanted)}'`)
+  if (!rows.length) {
+    const word = wanted.split(/\s+/).sort((a, b) => b.length - a.length)[0]
+    if (word) rows = await query(`substringof('${client.esc(word)}',SupplierName)`)
+  }
+  const out = rows
+    .filter(r => norm(r.SupplierName) === norm(wanted))
+    .map(r => ({ supplier: r.Supplier, name: r.SupplierName, blocked: !!r.PostingIsBlocked }))
   vendorCache.set(key, { at: Date.now(), rows: out })
   return out
 }
@@ -35,7 +50,14 @@ async function getPurchaseOrder (cfg, number) {
     // items that can still be invoiced
     items: items
       .filter(i => !i.PurchasingDocumentDeletionCode && !i.IsFinallyInvoiced)
-      .map(i => ({ item: i.PurchaseOrderItem, quantity: Number(i.OrderQuantity), unit: i.PurchaseOrderQuantityUnit }))
+      .map(i => ({
+        item: i.PurchaseOrderItem,
+        quantity: Number(i.OrderQuantity),
+        unit: i.PurchaseOrderQuantityUnit,
+        material: i.Material,
+        // price per single unit (the API gives the price for NetPriceQuantity units)
+        netPrice: Number(i.NetPriceAmount) / (Number(i.NetPriceQuantity) || 1)
+      }))
   }
 }
 
