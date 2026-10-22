@@ -26,10 +26,11 @@ async function classifyDocument (buffer, deps = {}) {
   r = r || {}
   const n = Number(r.confidence)
   const classifyConfidence = Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0
-  const suggestedType = TYPES.includes(r.docType) ? r.docType : null
+  const acceptedType = TYPES.includes(r.docType) ? r.docType : null
+  const suggestedType = acceptedType || (TYPES.includes(r.suggestion) ? r.suggestion : null)
   const classifyMethod = ['rules', 'llm', 'none'].includes(r.method) ? r.method : 'none'
-  const accepted = !!suggestedType && classifyConfidence >= THRESHOLD
-  return { ran: true, needsType: !accepted, docType: accepted ? suggestedType : null, suggestedType, classifyConfidence, classifyMethod, reason: r.reason }
+  const accepted = !!acceptedType && classifyConfidence >= THRESHOLD
+  return { ran: true, needsType: !accepted, docType: accepted ? acceptedType : null, suggestedType, classifyConfidence, classifyMethod, reason: r.reason }
 }
 
 module.exports = { classifyDocument, THRESHOLD, TYPES, enabled }
