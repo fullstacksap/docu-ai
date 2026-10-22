@@ -28,7 +28,12 @@
     "test:destination": "node test/destination.js",
     "test:sapcheck": "node test/sap-check.js",
     "test:s4": "node test/s4.js",
-    "test:classify": "node test/classify.js"
+    "test:classify": "node test/classify.js",
+    "test:duplicate": "node test/duplicate.js",
+    "test:schema": "node test/schema.js",
+    "test:headermap": "node test/header-map.js",
+    "test:doxlabels": "node test/dox-label.js",
+    "test:classifystep": "node test/classify-step.js"
   },
   "dependencies": {
     "@cap-js/postgres": "^3",

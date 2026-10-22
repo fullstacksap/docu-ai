@@ -11,6 +11,8 @@ const path = require('path')
 
 const sample = JSON.parse(fs.readFileSync(path.join(__dirname, '../test-data/sample-dox-job.json'), 'utf8'))
 const jobs = {}
+// the multipart body contains the options JSON; pull out what the client asked for
+const parseOptions = body => { try { return JSON.parse((body.toString().match(/\{"schemaName":[^}]*\}/) || ['{}'])[0]) } catch { return {} } }
 let seq = 0
 
 http.createServer((req, res) => {
@@ -31,7 +33,7 @@ http.createServer((req, res) => {
 
     if (url === '/dox/document/jobs' && req.method === 'POST') {
       const id = 'job-' + (++seq)
-      jobs[id] = { polls: 0, hasFile: body.includes('filename='), hasOptions: body.includes('SAP_invoice_schema') }
+      jobs[id] = { polls: 0, hasFile: body.includes('filename='), hasOptions: body.includes('SAP_invoice_schema'), options: parseOptions(body) }
       return send(201, { id, status: 'PENDING' })
     }
     if (url === '/dox/document/jobs' && req.method === 'GET') {
@@ -42,7 +44,9 @@ http.createServer((req, res) => {
       const j = jobs[m[1]]
       if (!j) return send(404, { error: 'not found' })
       if (++j.polls < 3) return send(200, { id: m[1], status: 'PENDING' })
-      return send(200, { ...sample, id: m[1], status: 'DONE', _fake: { hasFile: j.hasFile, hasOptions: j.hasOptions } })
+      const o = j.options || {}
+      // echo the requested schema like real DOX does, so the document records what was used
+      return send(200, { ...sample, id: m[1], status: 'DONE', ...(o.schemaName ? { schemaName: o.schemaName } : {}), ...(o.documentType ? { documentType: o.documentType } : {}), _fake: { hasFile: j.hasFile, hasOptions: j.hasOptions, options: o } })
     }
     send(404, { error: 'unknown route ' + url })
   })
