@@ -31,6 +31,7 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
     action submit(target : String) returns Documents;
     // Checks the SAVED fields against the target and stores the result on the document (srv/lib/validate.js).
     action validate(target : String) returns ValidationResult;
+    action setType(docType : String) returns Documents;
   };
 
   // The answer the UI reads (app/ui5/webapp/model/api.js validate()). status is VALID or INVALID.
@@ -60,6 +61,9 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
 }
 
 annotate ReviewService.Documents with {
+    suggestedType      @readonly;
+  classifyConfidence @readonly;
+  classifyMethod     @readonly;
   stage         @readonly;
   status        @readonly;
   errorText     @readonly;
@@ -104,7 +108,7 @@ annotate ReviewService.ExtractedFields with {
 // New documents: any logged-in user may create one; createdBy is filled in by the framework.
 annotate ReviewService.Documents with @restrict: [
   { grant: 'CREATE', to: 'user' },
-  { grant: ['READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate'], to: 'user', where: 'createdBy = $user' },
+   { grant: ['READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate', 'setType'], to: 'user', where: 'createdBy = $user' },
   { grant: '*', to: 'admin' }
 ];
 
