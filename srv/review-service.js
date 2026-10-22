@@ -4,12 +4,13 @@ const crypto = require('crypto')
 const dox = require('./lib/dox')
 const s4 = require('./lib/s4')
 const { check: checkDocument } = require('./lib/validation')
+const { INVOICE } = require('./lib/validate')
 const s4config = require('./lib/s4-config')
 const { ask } = require('./lib/ask')
 const { purge: purgeNotifications } = require('./lib/notifications')
 const { recoverStuck } = require('./lib/recovery')
 const { CONFIDENCE_THRESHOLD } = require('./lib/config')
-
+   const headerMap = require('./lib/header-map')
 const REQUIRED_FOR_SUBMIT = ['documentNumber', 'documentDate', 'grossAmount', 'currencyCode', 'senderName']
 const TARGETS = ['Grow', 'RISE']
 // Which system a document is checked against when nobody picked one (automatic run after extraction).
@@ -77,13 +78,16 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // on the SAVED fields, store the answer on the document, and tell the owner when it turns invalid.
     // With one real SAP system connected, that system is the target whatever the screen sent (s4-config.js).
     const pickTarget = (asked, fallback) => s4config.forcedTarget() || (TARGETS.includes(asked) ? asked : fallback || DEFAULT_TARGET)
-    const validationRecord = (result, target) => ({
-      validationStatus: result.valid ? 'Valid' : 'Invalid',
-      validationTarget: target,
-      validationIssues: JSON.stringify(result.issues),
-      payloadHash: result.payloadHash,
-      validatedAt: new Date().toISOString()
-    })
+    // postable: false = not an invoice, so there is no result to store: the document stays "not validated"
+    const validationRecord = (result, target) => result.postable === false
+      ? { validationStatus: null, validationTarget: target, validationIssues: null, payloadHash: null, validatedAt: null }
+      : {
+          validationStatus: result.valid ? 'Valid' : 'Invalid',
+          validationTarget: target,
+          validationIssues: JSON.stringify(result.issues),
+          payloadHash: result.payloadHash,
+          validatedAt: new Date().toISOString()
+        }
     const runValidation = async (ID, target) => {
       const doc = await db.run(SELECT.one.from(Docs).columns('docType', 'validationStatus').where({ ID }))
       const fields = await db.run(SELECT.from(Fields).where({ document_ID: ID }))
@@ -107,13 +111,12 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // ---- supplier and PO number on the document ------------------------------------------------
     // Copied from the header fields (never typed by hand) so the Documents search and Ask AI can filter on a
     // real column instead of reading every field row. Called after extraction and after a value is corrected.
-    const COPIED = { senderName: 'supplierName', purchaseOrderNumber: 'purchaseOrderNumber' }
-    const syncHeader = async ID => {
-      const rows = await db.run(SELECT.from(Fields).columns('name', 'value').where({ document_ID: ID, lineNo: 0, name: { in: Object.keys(COPIED) } }))
-      const set = { supplierName: null, purchaseOrderNumber: null }
-      for (const r of rows) set[COPIED[r.name]] = r.value || null
-      await db.run(UPDATE(Docs, ID).with(set))
-    }
+       const syncHeader = async ID => {
+     const doc = await db.run(SELECT.one.from(Docs).columns('docType').where({ ID }))
+     const rows = await db.run(SELECT.from(Fields).columns('name', 'value').where({
+       document_ID: ID, lineNo: 0, name: { in: headerMap.copiedNames() } }))
+     await db.run(UPDATE(Docs, ID).with(headerMap.headerColumns(doc?.docType, rows)))
+   }
     // Documents that existed before these columns: fill them once at start (does nothing when all are filled).
     const backfillHeader = async () => {
       const todo = await db.run(SELECT.from(Docs).columns('ID').where({ supplierName: null, purchaseOrderNumber: null }))
@@ -142,7 +145,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
             .where({ fileHash, createdBy: row.createdBy, ID: { '!=': ID }, status: { 'not in': ['Failed', 'Duplicate'] } })
         )
         if (dup) {
-          return setStatus(ID, 'Duplicate', { errorText: `Same file as "${dup.fileName}" (${dup.ID})` })
+                  return setStatus(ID, 'Duplicate', { errorText: `Same file as "${dup.fileName}" (${dup.ID})`, duplicateOf: dup.ID })
         }
 
         const job = await dox.extract(buffer, row)
@@ -153,6 +156,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
         await syncHeader(ID)
         await setStatus(ID, 'Extracted', {
           errorText: null,
+          duplicateOf: null,
           extractAttempts: 0,
           doxJobId: job.id,
           schemaName: job.schemaName,
@@ -223,7 +227,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
       const ID = req.data.ID || idOf(req)
       const f = await db.run(SELECT.one.from(Fields).columns('document_ID', 'name', 'lineNo').where({ ID }))
       if (!f) return
-      if (!f.lineNo && COPIED[f.name]) await syncHeader(f.document_ID)
+        if (!f.lineNo && headerMap.copiedNames().includes(f.name)) await syncHeader(f.document_ID)
       const cur = await db.run(SELECT.one.from(Docs).columns('status').where({ ID: f.document_ID }))
       if (cur?.status === 'Extracted') await setStatus(f.document_ID, 'Reviewed')
     })
@@ -241,9 +245,10 @@ module.exports = class ReviewService extends cds.ApplicationService {
 
     this.on('validate', Documents, async req => {
       const ID = idOf(req)
-      const doc = await db.run(SELECT.one.from(Docs).columns('status', 'validationTarget').where({ ID }))
+      const doc = await db.run(SELECT.one.from(Docs).columns('status', 'docType', 'validationTarget').where({ ID }))
       if (!doc) return req.error(404, 'Document not found')
       if (doc.status === 'Submitted') return req.error(409, 'Already submitted, it cannot be validated again')
+      if (doc.docType !== INVOICE) return req.error(409, 'Only invoices are validated. This document type is extract and review only.')
       if (['Uploaded', 'Extracting', 'Duplicate', 'Failed'].includes(doc.status)) {
         return req.error(409, `Nothing to validate in status ${doc.status}`)
       }
@@ -263,6 +268,8 @@ module.exports = class ReviewService extends cds.ApplicationService {
       if (!['Extracted', 'Reviewed'].includes(doc.status)) {
         return req.error(409, `Cannot submit a document in status ${doc.status}`)
       }
+
+      if (doc.docType !== INVOICE) return req.error(422, 'Only invoices can be submitted to SAP. This document type is extract and review only.')
 
       const fields = await db.run(SELECT.from(Fields).where({ document_ID: ID }))
       const header = {}

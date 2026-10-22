@@ -27,7 +27,7 @@ sap.ui.define([], function () {
     grossAmount:         { label: "Total", group: "Amounts" },
     paymentTerms:        { label: "Payment terms", group: "Payment" },
     dueDate:             { label: "Due date", group: "Payment" },
-    senderBankName:      { label: "Remit-to bank", group: "Payment" }
+    senderBankAccount:   { label: "Remit-to bank account", group: "Payment" }
   };
 
   function readable(name) {
@@ -40,6 +40,9 @@ sap.ui.define([], function () {
     if (f.rawValue != null && f.rawValue !== "") { return String(f.rawValue); }
     return f.value == null ? "" : String(f.value);
   }
+
+  // DOX can return a trailing comma or space on identifiers (seen on a line PO: "4500000175,")
+  function cleanId(s) { return String(s == null ? "" : s).trim().replace(/[,;\s]+$/, ""); }
 
   function bbox(c) {
     return c && typeof c.x === "number" ? { x: c.x, y: c.y, w: c.w, h: c.h } : null;
@@ -63,7 +66,10 @@ sap.ui.define([], function () {
         };
       });
 
-      const lineItems = (ex.lineItems || []).map((row, i) => {
+      // DOX can return a row with every cell empty (seen on a blank page); skip it.
+      // Whitespace-only counts as empty; a real "0" does not.
+      const hasValue = (row) => row.some((f) => text(f).trim() !== "");
+      const lineItems = (ex.lineItems || []).filter(hasValue).map((row, i) => {
         const cell = {};
         row.forEach((f) => { cell[f.name] = text(f); });
         return {
@@ -71,7 +77,10 @@ sap.ui.define([], function () {
           description: cell.description || "",
           qty: cell.quantity || "",
           unitPrice: cell.unitPrice || "",
-          amount: cell.netAmount || ""
+          amount: cell.netAmount || "",
+          materialNumber: cleanId(cell.materialNumber),
+          unit: cell.unitOfMeasure || "",
+          poNumber: cleanId(cell.purchaseOrderNumber)
         };
       });
 

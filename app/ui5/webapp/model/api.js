@@ -265,7 +265,7 @@ sap.ui.define([
 
   // Which fields a mock document has flagged, in order. Every mock document shows the same
   // sample invoice, so the fields are adjusted to match that document's flaggedCount.
-  const FLAG_ORDER = ["purchaseOrderNumber", "taxAmount", "dueDate", "senderBankName", "paymentTerms",
+  const FLAG_ORDER = ["purchaseOrderNumber", "taxAmount", "dueDate", "senderBankAccount", "paymentTerms",
     "documentDate", "senderName", "netAmount", "grossAmount", "documentNumber", "currencyCode"];
   const TRUE_VALUES = { purchaseOrderNumber: "4500012873", taxAmount: "796.00" };   // what the page really says
 

@@ -9,7 +9,7 @@
  *
  * Same answer shape in both modes: { valid, payload, payloadHash, issues }. Async, because the real one asks SAP.
  */
-const { validate } = require('./validate')
+const { validate, INVOICE } = require('./validate')
 const strict = require('./strict')
 const cfgOf = require('./s4-config')
 const lookup = require('./s4-lookup')
@@ -17,6 +17,9 @@ const { planPurchaseOrder, netTotal } = require('./s4-map')
 const { parseAmount } = require('./validate')
 
 async function check (documentType, fields, options = {}) {
+  // not an invoice: nothing to check and nothing to ask SAP (validate() returns the postable: false answer)
+  if (documentType !== INVOICE) return validate(documentType, fields, options)
+
   // strict mode without a SAP system: format checks only, never the fake vendors and purchase orders
   if (cfgOf.mode() === 'mock') return validate(documentType, fields, strict.on() ? { ...options, skipDemo: true } : options)
 

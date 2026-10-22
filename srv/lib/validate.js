@@ -20,6 +20,7 @@
  */
 const crypto = require('crypto')
 
+const INVOICE = 'invoice' // the only document type that can be posted to SAP today
 const REQUIRED = ['documentNumber', 'documentDate', 'senderName', 'grossAmount', 'currencyCode']
 const MAX_REFERENCE_LENGTH = 16 // SAP's invoice reference (XBLNR) holds 16 characters
 const PO_PATTERN = /^\d{10}$/
@@ -97,6 +98,10 @@ const stable = v => {
 
 // ---- the check -------------------------------------------------------------------------------
 function validate (documentType, fields, options = {}) {
+  // Only invoices can be posted. Purchase orders and payment advices are extract-and-review only, so none of the
+  // invoice rules (required fields, totals, master data) apply. postable: false tells callers this is not a check result.
+  if (documentType !== INVOICE) return { valid: true, postable: false, payload: null, payloadHash: null, issues: [] }
+
   const target = DEMO_SAP[options.target] ? options.target : 'Grow'
   const sap = DEMO_SAP[target]
 
@@ -226,4 +231,4 @@ function validate (documentType, fields, options = {}) {
   return { valid: !issues.some(i => i.severity === 'error'), payload, payloadHash, issues }
 }
 
-module.exports = { validate, DEMO_SAP, parseAmount, parseDate }
+module.exports = { validate, INVOICE, DEMO_SAP, parseAmount, parseDate }

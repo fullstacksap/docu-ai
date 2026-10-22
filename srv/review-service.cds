@@ -65,6 +65,7 @@ annotate ReviewService.Documents with {
   errorText     @readonly;
   extractAttempts @readonly;
   fileHash      @readonly;
+  duplicateOf   @readonly;
   fileSize      @readonly;
   source        @readonly;
   doxJobId      @readonly;

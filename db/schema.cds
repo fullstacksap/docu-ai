@@ -17,6 +17,7 @@ entity Documents : cuid, managed {
   mimeType      : String(100);
   fileSize      : Integer;
   fileHash      : String(64);
+  duplicateOf   : UUID;
   content       : LargeBinary
                   @Core.MediaType                  : mimeType
                   @Core.ContentDisposition.Filename: fileName

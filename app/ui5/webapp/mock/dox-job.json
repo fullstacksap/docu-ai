@@ -159,7 +159,7 @@
         }
       },
       {
-        "name": "senderBankName",
+        "name": "senderBankAccount",
         "category": "simple",
         "value": "Example Bank Berhad",
         "rawValue": "Example Bank Berhad",

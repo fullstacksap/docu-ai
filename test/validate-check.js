@@ -79,7 +79,17 @@ check('amount above the open PO amount is an error', has(r, 'grossAmount', 'po-a
 r = validate('invoice', change(sample(), 'senderName', 'Orion Aviation Supplies Sdn Bhd'), { today: TODAY })
 check('vendor that does not own the PO is an error', has(r, 'senderName', 'po-vendor'), codes(r))
 
-// 6. shape
+// 6. not an invoice: extract and review only, no invoice rules
+for (const type of ['po', 'paymentAdvice']) {
+  const empty = validate(type, [], { today: TODAY })
+  check(`${type}: no invoice errors even with no fields`, empty.valid && empty.issues.length === 0 && empty.postable === false, codes(empty))
+  check(`${type}: no payload to send`, empty.payload === null && empty.payloadHash === null)
+  const broken = validate(type, change(sample(), 'documentNumber', ''), { today: TODAY })
+  check(`${type}: invoice rules do not run on it`, broken.valid && broken.issues.length === 0, codes(broken))
+}
+check('an invoice is still postable', ok.postable === undefined && ok.payload !== null)
+
+// 7. shape
 const bad = validate('invoice', change(sample(), 'documentNumber', ''), { today: TODAY })
 check('issues use the spec 03 shape', bad.issues.every(i => ['error', 'warning'].includes(i.severity) && i.code && i.message && 'field' in i))
 check('errors are listed before warnings', (() => { const s = bad.issues.map(i => i.severity); return s.join() === [...s].sort((a, b) => (a === b ? 0 : a === 'error' ? -1 : 1)).join() })())

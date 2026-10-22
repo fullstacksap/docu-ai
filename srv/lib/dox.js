@@ -116,30 +116,69 @@ async function extract (buffer, meta) {
   }
   throw new Error(`DOX job ${created.id} timed out`)
 }
-
-// Readable names for the invoice fields (the sample data only has technical names like "senderName").
+// Readable names for the extracted fields (the DOX schemas only have technical names like "senderName").
+// The label depends on the document type, because the same field means different things:
+// on a purchase order the sender is the buyer, on an invoice it is the supplier.
 const LABELS = {
   documentNumber: 'Invoice Number', documentDate: 'Invoice Date', dueDate: 'Due Date',
   grossAmount: 'Gross Amount', netAmount: 'Net Amount', taxAmount: 'Tax Amount', taxRate: 'Tax Rate', taxName: 'Tax Name',
   currencyCode: 'Currency', paymentTerms: 'Payment Terms', purchaseOrderNumber: 'Purchase Order',
   senderName: 'Supplier Name', senderAddress: 'Supplier Address', senderStreet: 'Supplier Street',
   senderCity: 'Supplier City', senderPostalCode: 'Supplier Postal Code', senderExtraAddressPart: 'Supplier Address (extra)',
+  senderBankAccount: 'Remit-to Bank Account',
   materialNumber: 'Material Number', unitOfMeasure: 'Unit of Measure'
 }
-// anything not in the list: "unitPrice" -> "Unit Price"
-const humanize = name => LABELS[name] || String(name).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase())
-const labelOf = f => (f.label && f.label !== f.name ? f.label : humanize(f.name))
+// SAP_purchaseOrder_schema: sender* = who issued the PO (the buyer). Assumed from DOX naming and seen on one
+// test PO; the schema file itself has no descriptions. receiverId is left neutral because that is not confirmed.
+const LABELS_PURCHASE_ORDER = {
+  ...LABELS,
+  documentNumber: 'PO Number', documentDate: 'PO Date', deliveryDate: 'Delivery Date', shippingTerms: 'Shipping Terms',
+  taxId: 'Tax ID', taxIdNumber: 'Tax ID Number', receiverId: 'Receiver ID', senderId: 'Buyer ID',
+  senderName: 'Buyer Name', senderAddress: 'Buyer Address', senderStreet: 'Buyer Street', senderHouseNumber: 'Buyer House Number',
+  senderCity: 'Buyer City', senderPostalCode: 'Buyer Postal Code', senderState: 'Buyer State', senderDistrict: 'Buyer District',
+  senderCountryCode: 'Buyer Country', senderPhone: 'Buyer Phone', senderFax: 'Buyer Fax', senderEmail: 'Buyer Email',
+  senderExtraAddressPart: 'Buyer Address (extra)', senderBankAccount: 'Bank Account',
+  shipToName: 'Ship-to Name', shipToAddress: 'Ship-to Address', shipToStreet: 'Ship-to Street', shipToHouseNumber: 'Ship-to House Number',
+  shipToCity: 'Ship-to City', shipToPostalCode: 'Ship-to Postal Code', shipToState: 'Ship-to State', shipToDistrict: 'Ship-to District',
+  shipToCountryCode: 'Ship-to Country', shipToPhone: 'Ship-to Phone', shipToFax: 'Ship-to Fax', shipToEmail: 'Ship-to Email',
+  shipToExtraAddressPart: 'Ship-to Address (extra)',
+  itemNumber: 'Item Number', supplierMaterialNumber: 'Supplier Material Number', customerMaterialNumber: 'Customer Material Number',
+  senderMaterialNumber: 'Sender Material Number (deprecated)', materialNumber: 'Material Number (deprecated)'
+}
+// SAP_paymentAdvice_schema: 7 header and 5 line fields. The sender is assumed to be the payer (who issued the
+// advice); not confirmed, the schema has no descriptions. On a line, documentNumber/documentDate are assumed to
+// refer to the document being paid, so lines get their own labels (see LABELS_LINE_BY_TYPE).
+const LABELS_PAYMENT_ADVICE = {
+  ...LABELS,
+  documentNumber: 'Payment Advice Number', documentDate: 'Advice Date', taxId: 'Tax ID',
+  senderName: 'Payer Name', senderAddress: 'Payer Address',
+  discountAmount: 'Discount Amount', deductionAmount: 'Deduction Amount'
+}
+// Line items can reuse a header field name with a different meaning; these win over the type's map on lines.
+const LABELS_LINE_BY_TYPE = {
+  paymentAdvice: { documentNumber: 'Referenced Document', documentDate: 'Referenced Document Date' }
+}
+const LABELS_BY_TYPE = { invoice: LABELS, purchaseOrder: LABELS_PURCHASE_ORDER, paymentAdvice: LABELS_PAYMENT_ADVICE }
+// anything not in the list: "unitPrice" -> "Unit Price". An unknown or missing document type uses the invoice labels.
+const humanize = (name, docType, lineNo) =>
+  (lineNo && (LABELS_LINE_BY_TYPE[docType] || {})[name]) ||
+  (LABELS_BY_TYPE[docType] || LABELS)[name] || String(name).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase())
+const labelOf = (f, docType, lineNo) => (f.label && f.label !== f.name ? f.label : humanize(f.name, docType, lineNo))
 
 const asText = v => (v === null || v === undefined ? null : String(v))
 
-/** Flatten a DOX job into rows for docx.ExtractedFields. */
-function toFieldRows (job) {
+/**
+ * Flatten a DOX job into rows for docx.ExtractedFields.
+ * docType picks the labels; when it is not passed, the job's own documentType is used (the schema that really ran).
+ */
+function toFieldRows (job, docType) {
+  const type = docType || job.documentType
   const rows = []
   const push = (f, lineNo) => rows.push({
     lineNo,
     category: f.category,
     name: f.name,
-    label: labelOf(f),
+    label: labelOf(f, type, lineNo),
     type: f.type,
     extractedValue: asText(f.value),
     value: asText(f.value),
