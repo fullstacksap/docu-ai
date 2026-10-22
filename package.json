@@ -27,7 +27,8 @@
     "test:strict": "node test/strict.js",
     "test:destination": "node test/destination.js",
     "test:sapcheck": "node test/sap-check.js",
-    "test:s4": "node test/s4.js"
+    "test:s4": "node test/s4.js",
+    "test:classify": "node test/classify.js"
   },
   "dependencies": {
     "@cap-js/postgres": "^3",
@@ -35,6 +36,7 @@
     "@sap/cds-fiori": "^2.3.0",
     "@sap/xssec": "^4",
     "express": "^4.21.0",
+    "pdfjs-dist": "4.10.38",
     "undici": "^7.0.0"
   },
   "devDependencies": {
