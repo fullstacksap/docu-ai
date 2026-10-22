@@ -10,9 +10,13 @@ const { ask } = require('./lib/ask')
 const { purge: purgeNotifications } = require('./lib/notifications')
 const { recoverStuck } = require('./lib/recovery')
 const { CONFIDENCE_THRESHOLD } = require('./lib/config')
-   const headerMap = require('./lib/header-map')
+const headerMap = require('./lib/header-map')
+const { classifyDocument, TYPES: SUPPORTED_TYPES } = require('./lib/classify-step')
+const { resolveSchema } = require('./lib/resolve-schema')
+const { seedSchemas } = require('./lib/schemas')
 const REQUIRED_FOR_SUBMIT = ['documentNumber', 'documentDate', 'grossAmount', 'currencyCode', 'senderName']
 const TARGETS = ['Grow', 'RISE']
+
 // Which system a document is checked against when nobody picked one (automatic run after extraction).
 const DEFAULT_TARGET = TARGETS.includes(process.env.VALIDATION_TARGET) ? process.env.VALIDATION_TARGET : 'Grow'
 
@@ -111,12 +115,12 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // ---- supplier and PO number on the document ------------------------------------------------
     // Copied from the header fields (never typed by hand) so the Documents search and Ask AI can filter on a
     // real column instead of reading every field row. Called after extraction and after a value is corrected.
-       const syncHeader = async ID => {
-     const doc = await db.run(SELECT.one.from(Docs).columns('docType').where({ ID }))
-     const rows = await db.run(SELECT.from(Fields).columns('name', 'value').where({
-       document_ID: ID, lineNo: 0, name: { in: headerMap.copiedNames() } }))
-     await db.run(UPDATE(Docs, ID).with(headerMap.headerColumns(doc?.docType, rows)))
-   }
+    const syncHeader = async ID => {
+      const doc = await db.run(SELECT.one.from(Docs).columns('docType').where({ ID }))
+      const rows = await db.run(SELECT.from(Fields).columns('name', 'value').where({
+        document_ID: ID, lineNo: 0, name: { in: headerMap.copiedNames() } }))
+      await db.run(UPDATE(Docs, ID).with(headerMap.headerColumns(doc?.docType, rows)))
+    }
     // Documents that existed before these columns: fill them once at start (does nothing when all are filled).
     const backfillHeader = async () => {
       const todo = await db.run(SELECT.from(Docs).columns('ID').where({ supplierName: null, purchaseOrderNumber: null }))
@@ -125,18 +129,25 @@ module.exports = class ReviewService extends cds.ApplicationService {
     }
     backfillHeader().catch(e => log.warn('supplier/PO backfill failed: ' + e.message))
 
+    // The local copy of the DOX schemas: the three SAP ones are loaded at every start (rows matched on name + version).
+    seedSchemas(db, cds.entities('docx').Schemas).catch(e => log.warn('schema seed failed: ' + e.message))
+
     /**
-     * The extraction pipeline: read file -> hash -> duplicate check -> DOX -> store fields.
-     * Called after a document is first saved, and by the "Extract" button.
+     * The extraction pipeline: read file -> hash -> duplicate check -> classify -> resolveSchema -> DOX -> store fields.
+     * Called after a document is first saved, by the "Extract" button and by setType.
+     * opts.docType (from setType) is never reclassified; a document that already has a doxJobId keeps its docType.
+     * While CLASSIFY_ENABLED is off the classifier is skipped and the document keeps its docType (invoice by default).
+     * Below 0.8 confidence, or with no text layer, the document becomes "Needs type" and DOX is not called.
      */
-    const runExtraction = async ID => {
+    const runExtraction = async (ID, opts = {}) => {
       try {
         await setStatus(ID, 'Extracting', { errorText: null })
 
-        const row = await db.run(SELECT.one.from(Docs).columns('fileName', 'mimeType', 'docType', 'schemaName', 'schemaVersion', 'content', 'createdBy').where({ ID }))
+        const row = await db.run(SELECT.one.from(Docs).columns('fileName', 'mimeType', 'docType', 'schemaName', 'schemaVersion', 'doxJobId', 'content', 'createdBy').where({ ID }))
         const buffer = await asBuffer(row?.content)
         if (!buffer?.length) throw new Error('No file content found. Upload a PDF first.')
 
+        // 1. hash check (a duplicate never reaches the classifier or DOX)
         const fileHash = crypto.createHash('sha256').update(buffer).digest('hex')
         await db.run(UPDATE(Docs, ID).with({ fileHash, fileSize: buffer.length }))
 
@@ -145,11 +156,33 @@ module.exports = class ReviewService extends cds.ApplicationService {
             .where({ fileHash, createdBy: row.createdBy, ID: { '!=': ID }, status: { 'not in': ['Failed', 'Duplicate'] } })
         )
         if (dup) {
-                  return setStatus(ID, 'Duplicate', { errorText: `Same file as "${dup.fileName}" (${dup.ID})`, duplicateOf: dup.ID })
+          return setStatus(ID, 'Duplicate', { errorText: `Same file as "${dup.fileName}" (${dup.ID})`, duplicateOf: dup.ID })
         }
 
-        const job = await dox.extract(buffer, row)
-        const rows = dox.toFieldRows(job).map(r => ({ ...r, document_ID: ID }))
+        // 2. classify (skipped while CLASSIFY_ENABLED is off)
+        let docType = opts.docType || (row.doxJobId ? row.docType : null)
+        let classification = {}
+        if (!docType) {
+          const c = await classifyDocument(buffer)
+          if (c.ran) {
+            classification = { suggestedType: c.suggestedType, classifyConfidence: c.classifyConfidence, classifyMethod: c.classifyMethod }
+            if (c.needsType) {
+              log.info(`document ${ID}: needs type (${c.suggestedType || 'unknown'}, ${c.classifyConfidence}, ${c.classifyMethod}${c.reason ? ', ' + c.reason : ''})`)
+              return setStatus(ID, 'Needs type', { errorText: null, ...classification }) // bypasses DOX
+            }
+            docType = c.docType
+          } else {
+            docType = row.docType || 'invoice' // classifier off: legacy behaviour
+          }
+        }
+
+        // 3. resolve the schema; saved before DOX so syncHeader and the labels see the right type
+        const schema = resolveSchema(docType)
+        await db.run(UPDATE(Docs, ID).with({ docType, ...classification }))
+
+        // 4. DOX
+        const job = await dox.extract(buffer, { ...row, docType, schemaName: schema.schemaName, schemaVersion: schema.schemaVersion })
+        const rows = dox.toFieldRows(job, docType).map(r => ({ ...r, document_ID: ID }))
 
         await db.run(DELETE.from(Fields).where({ document_ID: ID }))
         if (rows.length) await db.run(INSERT.into(Fields).entries(rows))
@@ -163,7 +196,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
           schemaVersion: job.schemaVersion,
           pageCount: job.pageCount
         })
-        log.info(`document ${ID}: extracted ${rows.length} fields (${dox.mode()} mode)`)
+        log.info(`document ${ID}: extracted ${rows.length} fields as ${docType} (${dox.mode()} mode)`)
         try {
           const v = await runValidation(ID, pickTarget())
           log.info(`document ${ID}: validated against ${pickTarget()}: ${v.valid ? 'valid' : v.issues.filter(i => i.severity === 'error').length + ' error(s)'}`)
@@ -195,7 +228,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
     //  - Submitted: it is the trace of what was sent to SAP, so it stays.
     //  - Extracting: the result would arrive for a document that no longer exists. A lost job is turned into
     //    Failed by recoverStuck() above, and a Failed document can be deleted.
-    // Everything else (Uploaded, Extracted, Reviewed, Duplicate, Failed) can go. There is no recycle bin.
+    // Everything else (Uploaded, Needs type, Extracted, Reviewed, Duplicate, Failed) can go. There is no recycle bin.
     this.before('DELETE', Documents, async req => {
       const ID = idOf(req)
       const doc = await db.run(SELECT.one.from(Docs).columns('status', 'submittedRef').where({ ID }))
@@ -227,7 +260,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
       const ID = req.data.ID || idOf(req)
       const f = await db.run(SELECT.one.from(Fields).columns('document_ID', 'name', 'lineNo').where({ ID }))
       if (!f) return
-        if (!f.lineNo && headerMap.copiedNames().includes(f.name)) await syncHeader(f.document_ID)
+      if (!f.lineNo && headerMap.copiedNames().includes(f.name)) await syncHeader(f.document_ID)
       const cur = await db.run(SELECT.one.from(Docs).columns('status').where({ ID: f.document_ID }))
       if (cur?.status === 'Extracted') await setStatus(f.document_ID, 'Reviewed')
     })
@@ -243,14 +276,37 @@ module.exports = class ReviewService extends cds.ApplicationService {
       return reload(ID)
     })
 
+    // Sets or overrides the document type, throws away the old fields and extracts again.
+    // The UI must ask the user to confirm first: this uses one DOX attempt.
+    this.on('setType', Documents, async req => {
+      const ID = idOf(req)
+      const { docType } = req.data
+      if (!SUPPORTED_TYPES.includes(docType)) return req.error(400, `Unknown document type. Use one of: ${SUPPORTED_TYPES.join(', ')}`)
+      const cur = await db.run(SELECT.one.from(Docs).columns('status', 'submittedRef').where({ ID }))
+      if (!cur) return req.error(404, 'Document not found')
+      if (cur.status === 'Submitted' || cur.submittedRef) return req.error(409, 'Already submitted, the type cannot be changed')
+      if (cur.status === 'Extracting') return req.error(409, 'Extraction is already running')
+      if (cur.status === 'Duplicate') return req.error(409, 'This file was already uploaded. Open the original and set the type there.')
+      await db.run(DELETE.from(Fields).where({ document_ID: ID }))
+      await db.run(UPDATE(Docs, ID).with({
+        supplierName: null, purchaseOrderNumber: null,
+        validationStatus: null, validationIssues: null, payloadHash: null, validatedAt: null
+      }))
+      log.info(`document ${ID}: type set to ${docType} by ${req.user.id}`)
+      await runExtraction(ID, { docType })
+      return reload(ID)
+    })
+
     this.on('validate', Documents, async req => {
       const ID = idOf(req)
       const doc = await db.run(SELECT.one.from(Docs).columns('status', 'docType', 'validationTarget').where({ ID }))
       if (!doc) return req.error(404, 'Document not found')
       if (doc.status === 'Submitted') return req.error(409, 'Already submitted, it cannot be validated again')
       if (doc.docType !== INVOICE) return req.error(409, 'Only invoices are validated. This document type is extract and review only.')
-      if (['Uploaded', 'Extracting', 'Duplicate', 'Failed'].includes(doc.status)) {
-        return req.error(409, `Nothing to validate in status ${doc.status}`)
+      if (['Uploaded', 'Extracting', 'Duplicate', 'Failed', 'Needs type'].includes(doc.status)) {
+        return req.error(409, doc.status === 'Needs type'
+          ? 'Choose the document type first. This document has not been extracted yet.'
+          : `Nothing to validate in status ${doc.status}`)
       }
       const target = pickTarget(req.data.target, doc.validationTarget)
       let result
