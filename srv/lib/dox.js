@@ -13,6 +13,7 @@
  *   DOX_CLIENT_ID
  *   DOX_CLIENT_SECRET
  *   DOX_CLIENT        DOX client id, default "default"
+ *   DOX_SCHEMA_<TYPE> deployment default schema per document type, e.g. DOX_SCHEMA_INVOICE, DOX_SCHEMA_PURCHASEORDER
  *   DOX_MOCK_SAMPLE   mock mode only: path to another sample job json (e.g. test-data/large-sample-dox-job.json)
  *   DOX_POLL_MS       poll interval, default 2000
  *   DOX_TIMEOUT_MS    give up after, default 120000
@@ -58,10 +59,28 @@ async function doxFetch (urlPath, init = {}) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+// Which schema a document is extracted with, in this order:
+//   1. what the user picked on the document   2. the deployment default (DOX_SCHEMA_INVOICE, DOX_SCHEMA_PURCHASEORDER, ...)
+//   3. the SAP schema for that document type
+const SAP_DEFAULT = {
+  invoice: 'SAP_invoice_schema',
+  purchaseOrder: 'SAP_purchaseOrder_schema',
+  paymentAdvice: 'SAP_paymentAdvice_schema',
+  custom: 'SAP_OCROnly_schema'
+}
+function pickSchema (meta) {
+  const documentType = meta.docType || 'invoice'
+  return {
+    documentType,
+    schemaName: meta.schemaName || env['DOX_SCHEMA_' + documentType.toUpperCase()] || SAP_DEFAULT[documentType] || SAP_DEFAULT.invoice,
+    schemaVersion: meta.schemaVersion || undefined // left out when empty, DOX then uses the active version
+  }
+}
+
 /**
  * Extract a document. Returns the DOX job object (status DONE, with .extraction).
  * @param {Buffer} buffer file content
- * @param {{fileName:string, mimeType:string, docType?:string}} meta
+ * @param {{fileName:string, mimeType:string, docType?:string, schemaName?:string, schemaVersion?:string}} meta
  */
 async function extract (buffer, meta) {
   if (mode() === 'mock' && strict.on()) throw strict.refuse('Document extraction (SAP DOX)')
@@ -74,12 +93,14 @@ async function extract (buffer, meta) {
   }
 
   // 1. upload (multipart: file + options). Verify the exact options in your Swagger page.
+  const chosen = pickSchema(meta)
   const form = new FormData()
   form.append('file', new Blob([buffer], { type: meta.mimeType || 'application/pdf' }), meta.fileName)
   form.append('options', JSON.stringify({
-    schemaName: 'SAP_invoice_schema',
+    schemaName: chosen.schemaName,
+    schemaVersion: chosen.schemaVersion,
     clientId: env.DOX_CLIENT || 'default',
-    documentType: meta.docType || 'invoice'
+    documentType: chosen.documentType
   }))
   const created = await (await doxFetch('/document/jobs', { method: 'POST', body: form })).json()
 
@@ -89,7 +110,7 @@ async function extract (buffer, meta) {
   while (Date.now() < deadline) {
     // returnNullValues gives the full schema (empty fields too) so reviewers can fill them in
     const job = await (await doxFetch(`/document/jobs/${created.id}?returnNullValues=true`)).json()
-    if (job.status === 'DONE') return job
+    if (job.status === 'DONE') return { ...job, schemaName: job.schemaName || chosen.schemaName, schemaVersion: job.schemaVersion || chosen.schemaVersion }
     if (job.status === 'FAILED') throw new Error(`DOX job ${created.id} failed`)
     await sleep(interval)
   }
