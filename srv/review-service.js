@@ -130,7 +130,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
       try {
         await setStatus(ID, 'Extracting', { errorText: null })
 
-        const row = await db.run(SELECT.one.from(Docs).columns('fileName', 'mimeType', 'docType', 'content', 'createdBy').where({ ID }))
+        const row = await db.run(SELECT.one.from(Docs).columns('fileName', 'mimeType', 'docType', 'schemaName', 'schemaVersion', 'content', 'createdBy').where({ ID }))
         const buffer = await asBuffer(row?.content)
         if (!buffer?.length) throw new Error('No file content found. Upload a PDF first.')
 

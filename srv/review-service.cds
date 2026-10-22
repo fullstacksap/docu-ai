@@ -68,8 +68,6 @@ annotate ReviewService.Documents with {
   fileSize      @readonly;
   source        @readonly;
   doxJobId      @readonly;
-  schemaName    @readonly;
-  schemaVersion @readonly;
   pageCount     @readonly;
   submittedRef  @readonly;
   submittedAt   @readonly;
@@ -80,6 +78,11 @@ annotate ReviewService.Documents with {
   validationIssues    @readonly;
   payloadHash         @readonly;
   validatedAt         @readonly;
+};
+
+annotate ReviewService.Documents with {
+  schemaName    @Core.Immutable;   // may be set when the document is created, never changed afterwards
+  schemaVersion @Core.Immutable;
 };
 
 annotate ReviewService.ExtractedFields with {
