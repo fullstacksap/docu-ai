@@ -116,6 +116,18 @@
 
             <VBox renderType="Bare" visible="{= !${review>/processing} &amp;&amp; !${review>/failed} }">
 
+              <!-- a duplicate row opened anyway (the dialog was missed or timed out): point to the original -->
+              <MessageStrip
+                visible="{= ${review>/doc/status} === 'Duplicate' }"
+                type="Warning"
+                showIcon="true"
+                text="This file was already uploaded"
+                class="sapUiSmallMarginBottom">
+                <link>
+                  <Link text="Open original" press=".onOpenOriginal" enabled="{= !!${review>/doc/duplicateOf} }"/>
+                </link>
+              </MessageStrip>
+
             <!-- Validation result: shown once validation has run; the list is what to fix before SAP accepts it -->
             <VBox renderType="Bare" visible="{review>/validation/visible}" class="sapUiSmallMarginBottom">
               <MessageStrip

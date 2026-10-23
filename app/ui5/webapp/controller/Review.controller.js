@@ -351,6 +351,11 @@ sap.ui.define([
       }
     },
 
+    onOpenOriginal: function () {
+      const id = this.getView().getModel("review").getProperty("/doc/duplicateOf");
+      if (id) { this._router.navTo("review", { docId: id }); }
+    },
+
     onRetry: async function () {
       const id = this._docId;
       const view = this.getView();

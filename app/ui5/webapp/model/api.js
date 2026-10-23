@@ -90,6 +90,9 @@ sap.ui.define([
       processing: processing,
       failed: run === "failed",
       status: d.status || null,
+      createdBy: d.createdBy || null,
+      duplicateOf: d.duplicateOf || null,
+      hashed: !!d.fileHash,
       // the server decides (srv/review-service.js); this only hides the icon where delete would be refused anyway:
       // a submitted document stays as the trace of what went to SAP, a running extraction must finish first
       canDelete: !(d.submitted || d.status === "Submitted") && !["extracting", "processing"].includes(run),
@@ -411,6 +414,33 @@ sap.ui.define([
       return normDoc(await http("GET", CONFIG.documents + "(" + idLiteral(id) + ")"));
     },
 
+    /**
+     * After an upload: is the new row a duplicate of an earlier file? The backend hashes the file and sets the
+     * status "Duplicate" in the background, so this polls the row. Returns { duplicate: false } or
+     * { duplicate: true, row, original } (original is null when it cannot be read any more).
+     * "hashed" ends the wait early for a normal upload: the hash is stored a few ms before Duplicate is set.
+     */
+    async awaitDuplicate(docId) {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const found = async (row) => {
+        let original = null;
+        try { original = row.duplicateOf ? await this.getDocument(row.duplicateOf) : null; } catch (e) { original = null; }
+        return { duplicate: true, row: row, original: original };
+      };
+      const end = Date.now() + 10000;
+      while (Date.now() < end) {
+        const row = await this.getDocument(docId);
+        if (row.status === "Duplicate") { return found(row); }
+        if (row.hashed || !["Uploaded", "Extracting"].includes(row.status)) {
+          await sleep(500);
+          const again = await this.getDocument(docId);
+          return again.status === "Duplicate" ? found(again) : { duplicate: false };
+        }
+        await sleep(500);
+      }
+      return { duplicate: false };
+    },
+
     async getFields(docId) {
       if (MOCK) {
         await mockLoad();
@@ -621,8 +651,16 @@ sap.ui.define([
           flaggedCount: 0,
           submitted: false,
           source: "Upload",
-          intakeStatus: "Processing"
+          intakeStatus: "Processing",
+          createdBy: "ana"   // the mock user
         };
+        // same file name as an existing mock document = same file: a Duplicate row, as the backend would make
+        const same = mock.docs.find((x) => x.fileName === file.name && x.status !== "Duplicate");
+        if (same) {
+          Object.assign(doc, { status: "Duplicate", stage: "duplicate", duplicateOf: same.ID, fileHash: "mock", intakeStatus: "Done" });
+          mock.docs.unshift(doc);
+          return normDoc(doc);
+        }
         mock.docs.unshift(doc);
         // pretend extraction finishes a few seconds later
         setTimeout(() => { doc.fieldCount = 11; doc.flaggedCount = 2; doc.pages = 2; doc.intakeStatus = "Done"; }, 4000);

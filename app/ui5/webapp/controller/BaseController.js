@@ -30,9 +30,11 @@ sap.ui.define([
     },
 
     onExtract: function () {
-      ExtractDialog.open(this.getView(), (doc) => {
+      // outcome (only after a duplicate upload): { cancelled: true } or { openId } = the original to open
+      ExtractDialog.open(this.getView(), (doc, outcome) => {
         this.onExtracted(doc);
-        this.getRouter().navTo("review", { docId: doc.id });   // watch the extraction on the document page
+        if (outcome && outcome.cancelled) { return; }   // stay where the user is; the lists refresh
+        this.getRouter().navTo("review", { docId: (outcome && outcome.openId) || doc.id });   // watch the extraction on the document page
       });
     },
 

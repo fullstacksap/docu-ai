@@ -143,7 +143,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
       try {
         await setStatus(ID, 'Extracting', { errorText: null })
 
-        const row = await db.run(SELECT.one.from(Docs).columns('fileName', 'mimeType', 'docType', 'schemaName', 'schemaVersion', 'doxJobId', 'content', 'createdBy').where({ ID }))
+        const row = await db.run(SELECT.one.from(Docs).columns('fileName', 'mimeType', 'docType', 'schemaName', 'schemaVersion', 'doxJobId', 'content', 'createdBy', 'createdAt').where({ ID }))
         const buffer = await asBuffer(row?.content)
         if (!buffer?.length) throw new Error('No file content found. Upload a PDF first.')
 
@@ -151,10 +151,12 @@ module.exports = class ReviewService extends cds.ApplicationService {
         const fileHash = crypto.createHash('sha256').update(buffer).digest('hex')
         await db.run(UPDATE(Docs, ID).with({ fileHash, fileSize: buffer.length }))
 
-        const dup = await db.run(
-          SELECT.one.from(Docs).columns('ID', 'fileName')
-            .where({ fileHash, createdBy: row.createdBy, ID: { '!=': ID }, status: { 'not in': ['Failed', 'Duplicate'] } })
-        )
+        // Shared documents: the original may belong to anyone (db.run bypasses @restrict). Only an EARLIER document
+        // can be the original, and the uploader's own copy wins over someone else's. Failed originals count too.
+        // Do not move this below setStatus: the UI relies on fileHash being stored before the Duplicate status.
+        const earlier = { fileHash, ID: { '!=': ID }, status: { 'not in': ['Duplicate'] }, createdAt: { '<': row.createdAt } }
+        const findOriginal = where => db.run(SELECT.one.from(Docs).columns('ID', 'fileName').where(where).orderBy('createdAt'))
+        const dup = (await findOriginal({ ...earlier, createdBy: row.createdBy })) || (await findOriginal(earlier))
         if (dup) {
           return setStatus(ID, 'Duplicate', { errorText: `Same file as "${dup.fileName}" (${dup.ID})`, duplicateOf: dup.ID })
         }
@@ -220,6 +222,21 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // Fields are created by the extraction only. The UI may change a value, never add or remove a field.
     // (A handler, because @restrict is not enforced with the dummy auth used in development.)
     this.before(['CREATE', 'DELETE'], ExtractedFields, req => req.reject(405, 'Fields can only be edited, not created or deleted'))
+
+    // ---- replacing the file of a document ------------------------------------------------------
+    // PUT Documents(ID)/content fires the after-UPDATE hook below, which re-runs extraction. Reads and edits are shared,
+    // so this must stay with the creator (or an admin), and never touch a document that was sent or is being extracted.
+    this.before('UPDATE', Documents, async req => {
+      if (!('content' in req.data)) return
+      const doc = await db.run(SELECT.one.from(Docs).columns('status', 'submittedRef', 'createdBy').where({ ID: idOf(req) }))
+      if (!doc) return // not there: the framework answers 404
+      if (doc.status === 'Submitted' || doc.submittedRef || doc.status === 'Extracting') {
+        return req.reject(409, 'The file of a submitted or extracting document cannot be replaced.')
+      }
+      if (req.user.id !== doc.createdBy && !req.user.is('admin')) {
+        return req.reject(403, 'Only the person who uploaded this document can replace its file.')
+      }
+    })
 
     // ---- deleting a document -------------------------------------------------------------------
     // The fields go with it (composition: the database removes them, so the handler above is not involved).

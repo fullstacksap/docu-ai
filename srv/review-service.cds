@@ -103,18 +103,19 @@ annotate ReviewService.ExtractedFields with {
 };
 
 // ---- who can see what -------------------------------------------------------------------------
-// A user sees and changes only the documents they uploaded (createdBy). The "admin" role sees all.
+// Everyone in the deployment can read and edit every document (decided 23 Oct). Delete stays with the creator
+// or an admin. Submitted documents stay locked by the handlers in review-service.js. The "admin" role sees all.
 // Background work (extraction) runs as a privileged user inside the service, so it is not affected.
 // New documents: any logged-in user may create one; createdBy is filled in by the framework.
 annotate ReviewService.Documents with @restrict: [
-  { grant: 'CREATE', to: 'user' },
-   { grant: ['READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate', 'setType'], to: 'user', where: 'createdBy = $user' },
+  { grant: ['CREATE', 'READ', 'UPDATE', 'extract', 'submit', 'validate', 'setType'], to: 'user' },
+  { grant: 'DELETE', to: 'user', where: 'createdBy = $user' },
   { grant: '*', to: 'admin' }
 ];
 
 // Fields follow their document. They can be read and corrected, never created or deleted by the UI.
 annotate ReviewService.ExtractedFields with @restrict: [
-  { grant: ['READ', 'UPDATE'], to: 'user', where: 'document.createdBy = $user' },
+  { grant: ['READ', 'UPDATE'], to: 'user' },
   { grant: '*', to: 'admin' }
 ];
 
