@@ -15,7 +15,8 @@
 sap.ui.define([], function () {
   "use strict";
 
-  // label + group per DOX field name. Unknown names fall back to a readable label in "Other".
+  // label + group per DOX field name. Unknown names fall back to a readable label and the group of their DOX
+  // category (the same grouping the real backend path uses in api.js), or "Other" when the field has no category.
   const META = {
     documentNumber:      { label: "Invoice number", group: "Header" },
     documentDate:        { label: "Invoice date", group: "Header" },
@@ -33,6 +34,10 @@ sap.ui.define([], function () {
   function readable(name) {
     const s = String(name).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
     return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function groupOf(category) {
+    return category ? String(category).charAt(0).toUpperCase() + String(category).slice(1) : "Other";
   }
 
   function text(f) {
@@ -54,7 +59,7 @@ sap.ui.define([], function () {
       const ex = (job && job.extraction) || {};
 
       const fields = (ex.headerFields || []).map((f) => {
-        const m = META[f.name] || { label: readable(f.name), group: "Other" };
+        const m = META[f.name] || { label: readable(f.name), group: groupOf(f.category) };
         return {
           id: f.name,
           group: m.group,

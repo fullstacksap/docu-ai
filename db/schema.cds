@@ -75,7 +75,7 @@ entity ExtractedFields : cuid {
 // One row per schema and version. The three SAP schemas are seeded at start from srv/lib/schemas/*.json
 // (srv/lib/schemas.js); other schemas (a customer's own, or another user's on a shared instance) come from the
 // read-only DOX sync later and are flagged isSAP = false, i.e. custom.
-// Nothing in the extraction reads this table yet: the schema used is chosen by resolveSchema(docType).
+// resolveSchemaFromTable (srv/lib/resolve-schema.js) reads the active SAP row per type; the sync fills the rest.
 entity Schemas {
   key name     : String(100);
   key version  : String(10);

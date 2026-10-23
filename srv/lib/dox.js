@@ -111,6 +111,29 @@ async function extract (buffer, meta) {
   }
   throw new Error(`DOX job ${created.id} timed out`)
 }
+/**
+ * The schemas DOX knows (read only, uses no extraction attempt). Returns an array of full schema JSON
+ * (name, version, id, documentType, predefined, state, headerFields, lineItemFields), or null in mock mode.
+ * ASSUMED, check in your Swagger page (run node test/dox-schemas.js first):
+ *   GET /schemas                          -> an array, or { schemas: [...] } / { results: [...] }
+ *   GET /schemas/{id}/versions/{version}  -> the full schema (only fetched when the list entry has no headerFields);
+ *                                            change the path with DOX_SCHEMA_DETAIL_PATH, {id} and {version} are replaced.
+ */
+async function listSchemas () {
+  if (mode() === 'mock') return null
+  const client = encodeURIComponent(env.DOX_CLIENT || 'default')
+  const body = await (await doxFetch(`/schemas?clientId=${client}`)).json()
+  const list = Array.isArray(body) ? body : (body.schemas || body.results || [])
+  const detailPath = env.DOX_SCHEMA_DETAIL_PATH || '/schemas/{id}/versions/{version}'
+  const full = []
+  for (const s of list) {
+    if (s.headerFields || !s.id) { full.push(s); continue }
+    const p = detailPath.replace('{id}', encodeURIComponent(s.id)).replace('{version}', encodeURIComponent(s.version))
+    try { full.push(await (await doxFetch(p)).json()) } catch (e) { full.push(s) } // keep the summary: counts will be 0
+  }
+  return full
+}
+
 // Readable names for the extracted fields (the DOX schemas only have technical names like "senderName").
 // The label depends on the document type, because the same field means different things:
 // on a purchase order the sender is the buyer, on an invoice it is the supplier.
@@ -189,4 +212,4 @@ function toFieldRows (job, docType) {
   return rows
 }
 
-module.exports = { extract, toFieldRows, mode }
+module.exports = { extract, toFieldRows, listSchemas, mode }

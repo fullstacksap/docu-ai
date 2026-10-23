@@ -12,8 +12,8 @@ const { recoverStuck } = require('./lib/recovery')
 const { CONFIDENCE_THRESHOLD } = require('./lib/config')
 const headerMap = require('./lib/header-map')
 const { classifyDocument, TYPES: SUPPORTED_TYPES } = require('./lib/classify-step')
-const { resolveSchema } = require('./lib/resolve-schema')
-const { seedSchemas } = require('./lib/schemas')
+const { resolveSchemaFromTable } = require('./lib/resolve-schema')
+const { seedSchemas, syncSchemas } = require('./lib/schemas')
 const REQUIRED_FOR_SUBMIT = ['documentNumber', 'documentDate', 'grossAmount', 'currencyCode', 'senderName']
 const TARGETS = ['Grow', 'RISE']
 
@@ -179,7 +179,9 @@ module.exports = class ReviewService extends cds.ApplicationService {
         }
 
         // 3. resolve the schema; saved before DOX so syncHeader and the labels see the right type
-        const schema = resolveSchema(docType)
+               const SchemaTable = cds.entities('docx').Schemas
+        const schema = await resolveSchemaFromTable(docType, type =>
+          db.run(SELECT.from(SchemaTable).columns('name', 'version', 'documentType').where({ isSAP: true, active: true, documentType: type })))
         await db.run(UPDATE(Docs, ID).with({ docType, ...classification }))
 
         // 4. DOX
@@ -386,8 +388,10 @@ module.exports = class ReviewService extends cds.ApplicationService {
 
     this.on('ask', req => ask(this, req))
 
-    this.on('checkSap', () => require('./lib/sap-check').run())
+       this.on('checkSap', () => require('./lib/sap-check').run())
 
+    // read-only copy of the DOX schema list into docx.Schemas (admin only, see review-service.cds)
+    this.on('syncSchemas', () => syncSchemas(db, cds.entities('docx').Schemas, dox))
     // ---- notifications: mark as read ---------------------------------------------------------
     // The recipient is checked here too (not only in @restrict): defence in depth.
     this.on('markRead', Notifications, async req => {
