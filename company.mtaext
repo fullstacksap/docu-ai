@@ -9,6 +9,11 @@ modules:
       routes:
         # Route hostnames are unique per region and the trial in ap11 may already own "docu-ai": pick a company-specific one.
         - route: docu-ai-company.${default-domain}
+  - name: doc-extractor-srv
+    properties:
+      S4_GROW_DESTINATION: GROW
+      S4_GROW_COMPANY_CODE: "1010"
+      S4_GROW_TAX_CODE: L0
 resources:
   - name: doc-extractor-postgres
     parameters:

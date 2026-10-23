@@ -35,3 +35,4 @@ config.json
 walk-output.txt
 dox-export/
 *.bak
+/CONTRACTS.md
