@@ -53,7 +53,8 @@ module.exports = class ReviewService extends cds.ApplicationService {
       SubmitFailed: (name, why) => `${name}: submit failed${why ? ' - ' + short(why) : ''}`,
       ValidationFailed: (name, why) => `${name}: validation failed${why ? ' - ' + short(why) : ''}`
     }
-    const EVENT_FOR_STATUS = { Extracted: 'ExtractionFinished', Failed: 'ExtractionFailed', Duplicate: 'DuplicateFound', Submitted: 'SubmitSucceeded' }
+    // Duplicate has no notification: the Extract dialog tells the uploader on the spot and the row is removed.
+    const EVENT_FOR_STATUS = { Extracted: 'ExtractionFinished', Failed: 'ExtractionFailed', Submitted: 'SubmitSucceeded' }
 
     // Never breaks the work it reports on: a failed notification is only logged.
     const notify = async (ID, type, reason) => {
@@ -132,6 +133,52 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // The local copy of the DOX schemas: the three SAP ones are loaded at every start (rows matched on name + version).
     seedSchemas(db, cds.entities('docx').Schemas).catch(e => log.warn('schema seed failed: ' + e.message))
 
+    // ---- duplicate files -------------------------------------------------------------------------
+    const sha256 = buffer => crypto.createHash('sha256').update(buffer).digest('hex')
+
+    // Shared documents: the original may belong to anyone (db.run bypasses @restrict). Only an EARLIER document
+    // can be the original, and the uploader's own copy wins over someone else's. Failed originals count too.
+    const findOriginal = async (ID, row, fileHash) => {
+      const earlier = { fileHash, ID: { '!=': ID }, status: { 'not in': ['Duplicate'] }, createdAt: { '<': row.createdAt } }
+      const first = where => db.run(SELECT.one.from(Docs).columns('ID', 'fileName').where(where).orderBy('createdAt'))
+      return (await first({ ...earlier, createdBy: row.createdBy })) || (await first(earlier))
+    }
+
+    // fileHash is stored together with the Duplicate status: the UI relies on fileHash being there when it sees Duplicate.
+    const markDuplicate = async (ID, original, fileHash, fileSize) => {
+      await db.run(UPDATE(Docs, ID).with({ fileHash, fileSize }))
+      await setStatus(ID, 'Duplicate', { errorText: `Same file as "${original.fileName}" (${original.ID})`, duplicateOf: original.ID })
+    }
+
+    // Runs inside the upload request (PUT content), before it answers. The Extract dialog then knows on its first
+    // check that the file is a duplicate, asks "open existing / cancel" and deletes the new row. Returns true when it was one.
+    const checkDuplicateOnUpload = async ID => {
+      const row = await db.run(SELECT.one.from(Docs).columns('content', 'createdBy', 'createdAt').where({ ID }))
+      const buffer = await asBuffer(row?.content)
+      if (!buffer?.length) return false
+      const fileHash = sha256(buffer)
+      const original = await findOriginal(ID, row, fileHash)
+      if (!original) return false
+      await markDuplicate(ID, original, fileHash, buffer.length)
+      log.info(`document ${ID}: same file as ${original.ID}, not extracted`)
+      return true
+    }
+
+    // A duplicate row normally lives a few seconds (the dialog deletes it). One left behind (tab closed while the
+    // dialog was open, delete failed) is removed after 10 minutes so it never shows up in the lists.
+    const purgeDuplicates = async () => {
+      const cutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString()
+      const stale = await db.run(SELECT.from(Docs).columns('ID').where({ status: 'Duplicate', createdAt: { '<': cutoff } }))
+      if (!stale.length) return
+      const ids = stale.map(d => d.ID)
+      await db.run(DELETE.from(Notif).where({ documentID: { in: ids } }))
+      await db.run(DELETE.from(Docs).where({ ID: { in: ids } }))
+      log.info(`removed ${ids.length} leftover duplicate document(s)`)
+    }
+    const cleanDuplicates = () => purgeDuplicates().catch(e => log.warn('duplicate cleanup failed: ' + e.message))
+    cleanDuplicates()
+    setInterval(cleanDuplicates, 10 * 60 * 1000).unref()
+
     /**
      * The extraction pipeline: read file -> hash -> duplicate check -> classify -> resolveSchema -> DOX -> store fields.
      * Called after a document is first saved, by the "Extract" button and by setType.
@@ -147,19 +194,12 @@ module.exports = class ReviewService extends cds.ApplicationService {
         const buffer = await asBuffer(row?.content)
         if (!buffer?.length) throw new Error('No file content found. Upload a PDF first.')
 
-        // 1. hash check (a duplicate never reaches the classifier or DOX)
-        const fileHash = crypto.createHash('sha256').update(buffer).digest('hex')
+        // 1. hash check (a duplicate never reaches the classifier or DOX). Uploads are already checked in the
+        //    PUT request (checkDuplicateOnUpload); this catches the other ways in (Extract button, recovery, inbox).
+        const fileHash = sha256(buffer)
         await db.run(UPDATE(Docs, ID).with({ fileHash, fileSize: buffer.length }))
-
-        // Shared documents: the original may belong to anyone (db.run bypasses @restrict). Only an EARLIER document
-        // can be the original, and the uploader's own copy wins over someone else's. Failed originals count too.
-        // Do not move this below setStatus: the UI relies on fileHash being stored before the Duplicate status.
-        const earlier = { fileHash, ID: { '!=': ID }, status: { 'not in': ['Duplicate'] }, createdAt: { '<': row.createdAt } }
-        const findOriginal = where => db.run(SELECT.one.from(Docs).columns('ID', 'fileName').where(where).orderBy('createdAt'))
-        const dup = (await findOriginal({ ...earlier, createdBy: row.createdBy })) || (await findOriginal(earlier))
-        if (dup) {
-          return setStatus(ID, 'Duplicate', { errorText: `Same file as "${dup.fileName}" (${dup.ID})`, duplicateOf: dup.ID })
-        }
+        const original = await findOriginal(ID, row, fileHash)
+        if (original) return markDuplicate(ID, original, fileHash, buffer.length)
 
         // 2. classify (skipped while CLASSIFY_ENABLED is off)
         let docType = opts.docType || (row.doxJobId ? row.docType : null)
@@ -225,6 +265,18 @@ module.exports = class ReviewService extends cds.ApplicationService {
     recover()
     setInterval(recover, 60 * 1000).unref()
 
+    // ---- lists never show duplicates -----------------------------------------------------------
+    // A Duplicate row only exists for the few seconds the Extract dialog needs (it reads it by key, which still
+    // works), so every LIST read (Home, Documents, folder counts, $count, Ask AI) leaves them out.
+    this.before('READ', Documents, req => {
+      if (req.params?.length) return // one document by key, or its content
+      const sel = req.query?.SELECT
+      if (!sel) return
+      const status = { ref: ['status'] }
+      const notDuplicate = [{ xpr: [status, 'is', 'null', 'or', status, '<>', { val: 'Duplicate' }] }]
+      sel.where = sel.where?.length ? [{ xpr: sel.where }, 'and', ...notDuplicate] : notDuplicate
+    })
+
     // Fields are created by the extraction only. The UI may change a value, never add or remove a field.
     // (A handler, because @restrict is not enforced with the dummy auth used in development.)
     this.before(['CREATE', 'DELETE'], ExtractedFields, req => req.reject(405, 'Fields can only be edited, not created or deleted'))
@@ -272,9 +324,14 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // The UI uploads in two calls: POST Documents (metadata), then PUT Documents(ID)/content (the file).
     // Extraction starts after the file is stored, never after the first call (there is no file yet).
     // If the app restarts before it finishes, recoverStuck() (above) finds the document again and re-runs it.
-    this.after('UPDATE', Documents, (_, req) => {
+    // The duplicate check runs first, in this request, so the upload only answers once it is known; a duplicate
+    // is never extracted. A failed check is not fatal: runExtraction checks again.
+    this.after('UPDATE', Documents, async (_, req) => {
       if (!('content' in req.data)) return
       const ID = req.data.ID || idOf(req)
+      let duplicate = false
+      try { duplicate = await checkDuplicateOnUpload(ID) } catch (e) { log.warn(`document ${ID}: duplicate check on upload failed: ${e.message}`) }
+      if (duplicate) return
       cds.spawn({ user: cds.User.privileged }, () => runExtraction(ID))
     })
 
