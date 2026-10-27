@@ -13,15 +13,15 @@ sap.ui.define([
 
   const FIRST = 10;   // rows shown at first
   const MORE = 25;    // rows after "Show more"; beyond that, go to Documents
-  const USER_NAME = "Mars";   // demo: shown in the greeting
   const ATTENTION = 4;        // documents listed under "Needs your attention"
 
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 
-  function greeting() {
+  /** "Good morning, Siti": the first name of whoever is logged in (api.me), or just "Good morning" */
+  function greeting(name) {
     const h = new Date().getHours();
     const part = h < 12 ? "Good morning" : (h < 18 ? "Good afternoon" : "Good evening");
-    return USER_NAME ? part + ", " + USER_NAME : part;
+    return name ? part + ", " + name : part;
   }
 
   // DocDetails: the details panel next to the table (row click)
@@ -30,6 +30,7 @@ sap.ui.define([
     onInit: function () {
       this._all = [];
       this._limit = FIRST;
+      this._userName = "";
 
       this.getView().setModel(new JSONModel({
         headerText: "",
@@ -52,7 +53,7 @@ sap.ui.define([
         stages: stage.STAGES.map((s) => ({ key: s.key, text: s.text, count: 0 })),
         canShowMore: false,
         showAll: false,
-        greeting: greeting(),
+        greeting: greeting(""),
         briefing: "",
         reviewTotal: 0,
         attention: [],
@@ -63,6 +64,12 @@ sap.ui.define([
 
       this.getRouter().getRoute("home").attachPatternMatched(this._onMatched, this);
       this._subscribeDocs();
+
+      // the greeting uses the logged-in user's first name; without it, it just says "Good morning"
+      api.me().then((u) => {
+        this._userName = u.name || "";
+        this.getView().getModel("home").setProperty("/greeting", greeting(this._userName));
+      }).catch(() => { /* the greeting is not worth an error message */ });
     },
 
     _onMatched: function () {
@@ -93,7 +100,7 @@ sap.ui.define([
         text: s.text,
         count: this._all.filter((d) => d.stageKey === s.key).length
       })));
-      home.setProperty("/greeting", greeting());
+      home.setProperty("/greeting", greeting(this._userName));
       this._syncOverview();
       this._apply();
     },

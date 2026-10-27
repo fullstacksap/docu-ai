@@ -651,9 +651,19 @@ sap.ui.define([
 
     /** Settings decided by the server. Today: { confidenceThreshold } (fields under it are flagged). */
     async config() {
-      if (MOCK) { return { confidenceThreshold: 0.85 }; }
+      if (MOCK) { return { confidenceThreshold: 0.85, target: "Grow" }; }
       const r = await http("GET", "config()");
-      return { confidenceThreshold: typeof r.confidenceThreshold === "number" ? r.confidenceThreshold : null };
+      return {
+        confidenceThreshold: typeof r.confidenceThreshold === "number" ? r.confidenceThreshold : null,
+        target: r.target || null   // "Grow" | "RISE": the one SAP system of this deployment
+      };
+    },
+
+    /** The logged-in user: { id, name, fullName }. name is the first name, "" when unknown. */
+    async me() {
+      if (MOCK) { return { id: "ana", name: "Ana", fullName: "Ana" }; }
+      const r = await http("GET", "me()");
+      return { id: r.id || null, name: r.name || "", fullName: r.fullName || "" };
     },
 
     /**
