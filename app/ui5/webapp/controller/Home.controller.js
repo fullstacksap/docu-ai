@@ -46,6 +46,8 @@ sap.ui.define([
         canDelete: true,      // Delete in the details panel, as on Documents
         selected: null,       // the document shown in the details panel
         selectedId: null,
+        listReport: false,    // Home: plain list; the Documents page is the full list (checkboxes, filters)
+        selectedCount: 0,
         stageChoices: [],
         folderChoices: []
       }), "docs");

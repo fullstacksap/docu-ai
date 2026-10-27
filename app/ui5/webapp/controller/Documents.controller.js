@@ -7,8 +7,9 @@ sap.ui.define([
   "../model/stage",
   "../model/docFilter",
   "../model/docQuery",
-  "./DocDetails"
-], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, docQuery, DocDetails) {
+  "./DocDetails",
+  "sap/ui/Device"
+], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, docQuery, DocDetails, Device) {
   "use strict";
 
   const PAGE = 25;         // rows per request; "Show more" adds another page
@@ -39,6 +40,11 @@ sap.ui.define([
         canDelete: true,      // Delete in the details panel
         selected: null,       // the document shown in the details panel
         selectedId: null,
+        listReport: true,     // checkboxes + Delete, "+", Supplier and PO columns (view/DocTable.fragment.xml)
+        selectedCount: 0,
+        supplier: "",         // filter bar
+        po: "",
+        stageOptions: [{ key: "all", text: this.getText("docsAllStages") }].concat(stage.ALL.map((s) => ({ key: s.key, text: s.text }))),
         stage: "all",
         folder: docFilter.ALL,
         folders: [{ key: docFilter.ALL, text: this.getText("allFolders") }],
@@ -59,6 +65,9 @@ sap.ui.define([
 
       this.getRouter().getRoute("documents").attachPatternMatched(this._onMatched, this);
       this._subscribeDocs();
+
+      // compact rows like SAP's own lists on a desktop; normal size on touch screens (fingers need the room)
+      if (!Device.support.touch) { this.getView().addStyleClass("sapUiSizeCompact"); }
     },
 
     // Query parameters: ?stage=review&folder=Catering&q=inv
@@ -68,6 +77,8 @@ sap.ui.define([
 
       model.setProperty("/stage", STAGE_KEYS.includes(query.stage) ? query.stage : "all");
       model.setProperty("/q", query.q || "");
+      model.setProperty("/supplier", query.supplier || "");
+      model.setProperty("/po", query.po || "");
       model.setProperty("/folder", query.folder || docFilter.ALL);
       model.setProperty("/statuses", []);
       model.setProperty("/from", null);
@@ -111,6 +122,7 @@ sap.ui.define([
       try {
         const res = await api.queryDocuments(model.getData(), PAGE, shown);
         if (seq !== this._seq) { return; }   // a newer request was started meanwhile
+        if (!append) { this._clearSelection(); }   // new rows: old checkboxes would point at nothing
         model.setProperty("/rows", append ? model.getProperty("/rows").concat(res.rows) : res.rows);
         model.setProperty("/count", res.count);
       } catch (err) {
@@ -139,6 +151,12 @@ sap.ui.define([
       }
     },
 
+    /** Supplier / PO number in the filter bar: wait a moment after the last key, like the search */
+    onFilterLive: function () {
+      clearTimeout(this._timer);
+      this._timer = setTimeout(() => this._apply(), SEARCH_DELAY);
+    },
+
     onToggleMore: function () {
       const m = this.getView().getModel("docs");
       m.setProperty("/moreOpen", !m.getProperty("/moreOpen"));
@@ -157,6 +175,8 @@ sap.ui.define([
       const m = this.getView().getModel("docs");
       clearTimeout(this._timer);
       m.setProperty("/q", "");
+      m.setProperty("/supplier", "");
+      m.setProperty("/po", "");
       m.setProperty("/stage", "all");
       m.setProperty("/folder", docFilter.ALL);
       m.setProperty("/statuses", []);

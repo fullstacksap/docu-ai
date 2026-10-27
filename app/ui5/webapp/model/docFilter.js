@@ -29,6 +29,7 @@ sap.ui.define([], function () {
 
     isFiltered: function (s) {
       return (s.stage || "all") !== "all" || (s.folder || ALL) !== ALL || !!(s.q || "").trim() ||
+        !!(s.supplier || "").trim() || !!(s.po || "").trim() ||
         !!(s.statuses && s.statuses.length) || !!s.from || !!s.to;
     },
 

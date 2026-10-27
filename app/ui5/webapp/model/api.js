@@ -37,6 +37,15 @@ sap.ui.define([
 
   // ---------------------------------------------------------------- helpers
 
+  const TYPE_LABELS = { invoice: "Invoice", purchaseOrder: "Purchase order", paymentAdvice: "Payment advice" };
+
+  // what the details panel calls each field, per document type (the same DOX field means different things)
+  const DETAIL_LABELS = {
+    invoice: { party: "Supplier", number: "Invoice number", date: "Invoice date", po: "PO number" },
+    purchaseOrder: { party: "Buyer", number: "PO number", date: "PO date", po: null },
+    paymentAdvice: { party: "Payer", number: "Advice number", date: "Advice date", po: null }
+  };
+
   function idLiteral(id) {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
       ? id
@@ -98,6 +107,12 @@ sap.ui.define([
       canDelete: !(d.submitted || d.status === "Submitted") && !["extracting", "processing"].includes(run),
       errorText: d.errorText || null,
       docType: d.docType || null,
+      // the SAP supplier when one was picked, else the name on the invoice
+      supplier: d.sapSupplierName || d.supplierName || "",
+      poNumber: d.purchaseOrderNumber || "",
+      // under the file name in the lists: the type, plus the inbox sender when there is one
+      subtitle: [TYPE_LABELS[d.docType] || "", d.sender ? source + " · " + d.sender
+        : (["manual", "upload"].includes(String(source).toLowerCase()) ? "" : source)].filter(Boolean).join(" · "),
       // received (e.g. from BPA) and not extracted yet: the only state in which Extract may run
       canExtract: String(d.intakeStatus || "").toLowerCase() === "received" && !(d.fieldCount > 0),
       sourceText: d.sender ? source + " · " + d.sender : source,
@@ -475,14 +490,18 @@ sap.ui.define([
       let raw = {};
       if (!MOCK) { raw = await http("GET", CONFIG.documents + "(" + idLiteral(docId) + ")"); }
 
+      const L = DETAIL_LABELS[raw.docType] || DETAIL_LABELS.invoice;
       const details = [
-        { label: "Supplier", value: raw.supplierName || v.senderName },
-        { label: "Invoice number", value: v.documentNumber },
-        { label: "Invoice date", value: v.documentDate },
+        { label: "Type", value: TYPE_LABELS[raw.docType] || "" },
+        { label: L.party, value: raw.supplierName || v.senderName },
+        { label: "SAP supplier", value: raw.sapSupplier ? raw.sapSupplierName + " (" + raw.sapSupplier + ")" : "" },
+        { label: L.number, value: v.documentNumber },
+        { label: L.date, value: v.documentDate },
         { label: "Amount", value: [v.grossAmount, v.currencyCode].filter(Boolean).join(" ") },
-        { label: "PO number", value: raw.purchaseOrderNumber || v.purchaseOrderNumber },
+        // only an invoice refers to a purchase order; on a PO the number above is the PO itself
+        { label: L.po, value: L.po ? (raw.purchaseOrderNumber || v.purchaseOrderNumber) : "" },
         { label: "Pages", value: raw.pageCount || raw.pages }
-      ].filter((x) => x.value !== undefined && x.value !== null && x.value !== "")
+      ].filter((x) => x.label).filter((x) => x.value !== undefined && x.value !== null && x.value !== "")
         .map((x) => ({ label: x.label, value: String(x.value) }));
 
       // the stored SAP check (srv/review-service.js runs it after extraction and on every validate)

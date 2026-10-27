@@ -5,16 +5,22 @@
   <!--
     The document rows, shared by Home and Documents, with a details panel on the right.
     The view provides a model named "docs":
-      { headerText, growing, rows: [ normalised documents from model/api.js ], selected, selectedId, canDelete }
-    The controller provides the DocDetails handlers (controller/DocDetails.js): clicking a row opens the panel,
-    "Open review" in the panel goes to the review screen. When canDelete = true the panel also offers Delete (.onDelete).
+      { headerText, growing, rows: [ normalised documents from model/api.js ], selected, selectedId, canDelete,
+        listReport, selectedCount }
+    The controller provides the DocDetails handlers (controller/DocDetails.js): clicking a row opens the panel
+    (the open row gets the blue "navigated" bar), "Open review" in the panel goes to the review screen.
+    When canDelete = true the panel also offers Delete (.onDelete).
+    listReport = true (the Documents page, SAP List Report style): checkboxes with Delete for the selected rows and
+    "+" to upload. Its filters live in the filter bar above, so the Filter button hides.
+    Four columns on both pages; the document type (and the inbox sender) shows under the name.
   -->
   <HBox renderType="Bare" wrap="Wrap" alignItems="Start" class="docaiDocSplit">
 
     <Table
       items="{path: 'docs>/rows', templateShareable: false}"
-      mode="SingleSelectMaster"
-      selectionChange=".onRowSelect"
+      mode="{= ${docs>/listReport} ? 'MultiSelect' : 'None' }"
+      itemPress=".onRowSelect"
+      selectionChange=".onSelectionChange"
       growing="{docs>/growing}"
       growingThreshold="25"
       noDataText="{i18n>docsNoData}"
@@ -33,9 +39,23 @@
             visible="{docs>/filtered}"
             press=".onClearFilters"/>
           <Button
+            text="{i18n>docsDeleteSelected}"
+            tooltip="{i18n>docsDeleteSelectedTooltip}"
+            type="Transparent"
+            visible="{= !!${docs>/listReport} }"
+            enabled="{= ${docs>/selectedCount} > 0 }"
+            press=".onDeleteSelected"/>
+          <Button
+            icon="sap-icon://add"
+            tooltip="{i18n>docsUploadTooltip}"
+            type="Transparent"
+            visible="{= !!${docs>/listReport} }"
+            press=".onExtract"/>
+          <Button
             icon="sap-icon://filter"
             tooltip="{i18n>docsFilterTooltip}"
             type="{= ${docs>/dialogFiltered} ? 'Emphasized' : 'Transparent' }"
+            visible="{= !${docs>/listReport} }"
             press=".onOpenFilter"/>
           <Button icon="sap-icon://sort" tooltip="{i18n>docsSortTooltip}" type="Transparent" press=".onOpenSort"/>
           <Button icon="sap-icon://refresh" tooltip="{i18n>docsRefreshTooltip}" type="Transparent" press=".onRefresh"/>
@@ -48,10 +68,10 @@
         <Column hAlign="End" width="6rem"><Text text="{i18n>colFlagged}"/></Column>
       </columns>
       <items>
-        <ColumnListItem selected="{= ${docs>id} === ${docs>/selectedId} }">
+        <ColumnListItem type="Navigation" navigated="{= ${docs>id} === ${docs>/selectedId} }">
           <cells>
-            <!-- the source line only shows when it says something (an inbox sender), not "Manual" on every row -->
-            <ObjectIdentifier title="{docs>fileName}" text="{docs>sourceNote}"/>
+            <!-- under the name: the document type, plus the sender for inbox files ("Invoice · Inbox · ap@supplier.com") -->
+            <ObjectIdentifier title="{docs>fileName}" text="{docs>subtitle}"/>
             <Text text="{docs>uploadedLabel}"/>
             <ObjectStatus text="{docs>stage}" state="{docs>state}" icon="{docs>icon}"/>
             <ObjectStatus

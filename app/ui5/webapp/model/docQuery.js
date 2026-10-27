@@ -2,7 +2,7 @@
  * Builds the OData query for the Documents list (spec 05). The server filters, sorts and pages;
  * the browser only describes what it wants.
  *
- * state = { stage, folder, statuses[], from, to, q, sort } from the "docs" model (from / to are Dates).
+ * state = { stage, folder, statuses[], from, to, q, supplier, po, sort } from the "docs" model (from / to are Dates).
  * The same module is loaded by test/doc-query.js in Node, so keep it free of UI5 classes.
  */
 sap.ui.define([], function () {
@@ -42,6 +42,13 @@ sap.ui.define([], function () {
       next.setDate(next.getDate() + 1);
       parts.push("createdAt lt " + next.toISOString());
     }
+    // filter bar of the Documents page: supplier (name on the invoice or the SAP supplier picked) and PO number
+    const supplier = String(s.supplier || "").trim().toLowerCase();
+    if (supplier) {
+      parts.push("(contains(tolower(supplierName)," + lit(supplier) + ") or contains(tolower(sapSupplierName)," + lit(supplier) + "))");
+    }
+    const po = String(s.po || "").trim().toLowerCase();
+    if (po) { parts.push("contains(tolower(purchaseOrderNumber)," + lit(po) + ")"); }
     const q = String(s.q || "").trim().toLowerCase();
     if (q) {
       parts.push("(" + SEARCH_FIELDS.map((f) => "contains(tolower(" + f + ")," + lit(q) + ")").join(" or ") + ")");
