@@ -197,18 +197,36 @@ sap.ui.define([
     return d + (d === 1 ? " day ago" : " days ago");
   }
 
+  // the bell: the event is the title, coloured by how it went (css/style.css "bell")
+  const NOTE_EVENT = {
+    ExtractionFinished: { event: "Extraction finished", tone: "success", icon: "sap-icon://accept" },
+    ExtractionFailed: { event: "Extraction failed", tone: "error", icon: "sap-icon://error" },
+    DuplicateFound: { event: "Already uploaded", tone: "warning", icon: "sap-icon://duplicate" },
+    ValidationFailed: { event: "Validation failed", tone: "warning", icon: "sap-icon://alert" },
+    SubmitSucceeded: { event: "Submitted to SAP", tone: "success", icon: "sap-icon://paper-plane" },
+    SubmitFailed: { event: "Submit failed", tone: "error", icon: "sap-icon://error" }
+  };
+  // the server message repeats the event ("extraction failed. <reason>"); the reason is what is left
+  const EVENT_WORDS = /^(extraction finished|extraction failed|submit failed|submitted to sap|validation failed|the same file was uploaded before)\s*[.:\-\u2013]?\s*/i;
+
   /** One notification as the bell sees it. The service message is "<file name>: <what happened>". */
   function normNotification(n) {
     const name = n.documentName || "Document";
     const prefix = name + ": ";
     const text = String(n.message || "");
+    const description = text.startsWith(prefix) ? text.slice(prefix.length) : text;
+    const kind = NOTE_EVENT[n.type] || { event: "Notification", tone: "info", icon: "sap-icon://bell" };
+    const reason = description.replace(EVENT_WORDS, "").trim();
     return {
       id: n.ID,
       documentId: n.documentID,
       type: n.type,
       title: name,
-      description: text.startsWith(prefix) ? text.slice(prefix.length) : text,
-      icon: NOTE_ICON[n.type] || "sap-icon://bell",
+      description: description,
+      event: kind.event,
+      tone: kind.tone,
+      reason: reason ? reason.charAt(0).toUpperCase() + reason.slice(1) : "",
+      icon: kind.icon,
       label: NOTE_LABEL[n.type] || "Notification",
       priority: NOTE_PRIORITY[n.type] || "None",
       unread: !n.isRead,

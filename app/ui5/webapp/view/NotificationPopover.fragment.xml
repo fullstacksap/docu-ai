@@ -2,28 +2,88 @@
   xmlns="sap.m"
   xmlns:core="sap.ui.core">
 
-  <!-- The bell: newest 20 background events for this user. Click one to open its document. -->
-  <Popover id="notifPopover" placement="Auto" contentWidth="24rem" showHeader="false" class="docaiNotifPopover">
+  <!-- The bell: newest 20 background events for this user. Click one to open its document.
+       Each item: a coloured tile (what kind of outcome), the event as the title, the file, the reason (2 lines), the time.
+       "New" = not read yet, "Earlier" = read. All / Unread switches between both groups and only the new ones.
+       Model "notif": { newItems, earlierItems, filter, unread } (App.controller.js _loadNotifications). Styles: css/style.css "bell". -->
+  <Popover id="notifPopover" placement="Auto" contentWidth="26rem" showHeader="false" class="docaiNotifPopover">
     <content>
-      <Toolbar>
-        <Title text="{i18n>notifTitle}"/>
-        <ToolbarSpacer/>
-        <Button text="{i18n>notifMarkAllRead}" type="Transparent"
-                enabled="{= ${notif>/unread} > 0 }" press=".onMarkAllRead"/>
-      </Toolbar>
-      <NotificationList
-        items="{path: 'notif>/items', templateShareable: false}"
-        noDataText="{i18n>notifEmpty}">
-        <NotificationListItem
-          title="{notif>title}"
-          description="{notif>description}"
-          datetime="{notif>ago}"
-          unread="{notif>unread}"
-          priority="{notif>priority}"
-          authorName="{notif>label}"
-          showCloseButton="false"
-          press=".onNotifPress"/>
-      </NotificationList>
+      <VBox renderType="Bare" class="docaiNotifWrap">
+        <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" class="docaiNotifHead">
+          <Title text="{i18n>notifTitle}" level="H4"/>
+          <Button text="{i18n>notifMarkAllRead}" type="Transparent"
+                  enabled="{= ${notif>/unread} > 0 }" press=".onMarkAllRead"/>
+        </HBox>
+
+        <SegmentedButton selectedKey="{notif>/filter}" selectionChange=".onNotifFilter" class="docaiNotifTabs">
+          <items>
+            <SegmentedButtonItem key="all" text="{i18n>notifAll}"/>
+            <SegmentedButtonItem key="unread" text="{= ${i18n>notifUnread} + (${notif>/unread} > 0 ? ' (' + ${notif>/unread} + ')' : '') }"/>
+          </items>
+        </SegmentedButton>
+
+        <!-- New (unread) -->
+        <Text text="{i18n>notifNew}" visible="{= ${notif>/newItems}.length > 0 }" class="docaiNotifGroup"/>
+        <List
+          items="{path: 'notif>/newItems', templateShareable: false}"
+          visible="{= ${notif>/newItems}.length > 0 }"
+          showSeparators="None"
+          class="docaiNotifList">
+          <CustomListItem type="Active" press=".onNotifPress" class="docaiNotifItem">
+            <customData>
+              <core:CustomData key="tone" value="{notif>tone}" writeToDom="true"/>
+              <core:CustomData key="unread" value="{= ${notif>unread} ? 'true' : 'false' }" writeToDom="true"/>
+            </customData>
+            <HBox renderType="Bare" alignItems="Start" class="docaiNotifRow">
+              <HBox renderType="Bare" alignItems="Center" justifyContent="Center" class="docaiNotifTile">
+                <core:Icon src="{notif>icon}"/>
+              </HBox>
+              <VBox renderType="Bare" class="docaiNotifMain">
+                <Text text="{notif>event}" wrapping="false" class="docaiNotifTitle"/>
+                <Text text="{notif>title}" tooltip="{notif>title}" wrapping="false" class="docaiNotifDoc"/>
+                <Text text="{notif>reason}" tooltip="{notif>reason}" maxLines="2" visible="{= !!${notif>reason} }" class="docaiNotifReason"/>
+                <Text text="{notif>ago}" class="docaiNotifTime"/>
+              </VBox>
+              <HBox renderType="Bare" visible="{notif>unread}" class="docaiNotifDot"/>
+            </HBox>
+          </CustomListItem>
+        </List>
+
+        <!-- Earlier (read); hidden on the Unread tab -->
+        <Text
+          text="{i18n>notifEarlier}"
+          visible="{= ${notif>/filter} === 'all' &amp;&amp; ${notif>/earlierItems}.length > 0 }"
+          class="docaiNotifGroup"/>
+        <List
+          items="{path: 'notif>/earlierItems', templateShareable: false}"
+          visible="{= ${notif>/filter} === 'all' &amp;&amp; ${notif>/earlierItems}.length > 0 }"
+          showSeparators="None"
+          class="docaiNotifList">
+          <CustomListItem type="Active" press=".onNotifPress" class="docaiNotifItem">
+            <customData>
+              <core:CustomData key="tone" value="{notif>tone}" writeToDom="true"/>
+              <core:CustomData key="unread" value="false" writeToDom="true"/>
+            </customData>
+            <HBox renderType="Bare" alignItems="Start" class="docaiNotifRow">
+              <HBox renderType="Bare" alignItems="Center" justifyContent="Center" class="docaiNotifTile">
+                <core:Icon src="{notif>icon}"/>
+              </HBox>
+              <VBox renderType="Bare" class="docaiNotifMain">
+                <Text text="{notif>event}" wrapping="false" class="docaiNotifTitle"/>
+                <Text text="{notif>title}" tooltip="{notif>title}" wrapping="false" class="docaiNotifDoc"/>
+                <Text text="{notif>reason}" tooltip="{notif>reason}" maxLines="2" visible="{= !!${notif>reason} }" class="docaiNotifReason"/>
+                <Text text="{notif>ago}" class="docaiNotifTime"/>
+              </VBox>
+            </HBox>
+          </CustomListItem>
+        </List>
+
+        <!-- nothing to show -->
+        <Text
+          text="{= ${notif>/filter} === 'unread' ? ${i18n>notifEmptyUnread} : ${i18n>notifEmpty} }"
+          visible="{= ${notif>/newItems}.length === 0 &amp;&amp; (${notif>/filter} === 'unread' || ${notif>/earlierItems}.length === 0) }"
+          class="docaiNotifEmpty"/>
+      </VBox>
     </content>
   </Popover>
 </core:FragmentDefinition>

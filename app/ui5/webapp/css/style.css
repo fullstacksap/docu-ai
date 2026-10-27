@@ -583,3 +583,67 @@
 /* Documents page: the "More filters" row */
 .docaiMoreFilters { gap: 1rem; margin-bottom: 1rem; }
 .docaiMoreItem { gap: 0.25rem; }
+
+/* ================= the bell: notification panel (view/NotificationPopover.fragment.xml) ================= */
+.docaiNotifPopover .sapMPopoverCont { background: var(--sapGroup_ContentBackground, #fff); }
+.docaiNotifWrap { padding: 0.75rem 0.5rem 0.75rem; }
+.docaiNotifHead { padding: 0 0.5rem 0.5rem; }
+.docaiNotifTabs { margin: 0 0.5rem 0.75rem; }
+.docaiNotifGroup.sapMText {
+  display: block;
+  margin: 0.5rem 0.5rem 0.25rem;
+  font-family: var(--sapFontBoldFamily);
+  font-size: var(--sapFontSmallSize);
+  color: var(--sapContent_LabelColor);
+}
+.docaiNotifList.sapMList, .docaiNotifList .sapMListUl { background: transparent; }
+
+/* one notification: a rounded card, tinted while unread */
+.docaiNotifItem.sapMLIB {
+  margin: 0.25rem 0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+}
+.docaiNotifItem.sapMLIB[data-unread="true"] {
+  background: color-mix(in srgb, var(--sapBrandColor, #0070f2) 6%, transparent);
+}
+.docaiNotifItem.sapMLIB:hover { background: var(--sapList_Hover_Background, #eaecee); }
+.docaiNotifRow { width: 100%; padding: 0.75rem; box-sizing: border-box; gap: 0.75rem; }
+
+/* the coloured tile: what kind of outcome it was */
+.docaiNotifTile {
+  flex: 0 0 2.5rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.6rem;
+  background: var(--sapNeutralBackground, #eff1f2);
+}
+.docaiNotifTile .sapUiIcon { font-size: 1.1rem; color: var(--sapNeutralColor, #788fa6); }
+[data-tone="success"] .docaiNotifTile { background: var(--sapSuccessBackground, #f5fae5); }
+[data-tone="success"] .docaiNotifTile .sapUiIcon { color: var(--sapPositiveColor, #188918); }
+[data-tone="error"] .docaiNotifTile { background: var(--sapErrorBackground, #fff4f2); }
+[data-tone="error"] .docaiNotifTile .sapUiIcon { color: var(--sapNegativeColor, #d20a0a); }
+[data-tone="warning"] .docaiNotifTile { background: var(--sapWarningBackground, #fff8d6); }
+[data-tone="warning"] .docaiNotifTile .sapUiIcon { color: var(--sapCriticalColor, #e76500); }
+[data-tone="info"] .docaiNotifTile { background: var(--sapInformationBackground, #e1f4ff); }
+[data-tone="info"] .docaiNotifTile .sapUiIcon { color: var(--sapInformativeColor, #0070f2); }
+
+.docaiNotifMain { flex: 1 1 auto; min-width: 0; }
+.docaiNotifTitle.sapMText { display: block; font-family: var(--sapFontBoldFamily); color: var(--sapTextColor); }
+.docaiNotifDoc.sapMText { display: block; margin-top: 0.1rem; font-size: var(--sapFontSmallSize); color: var(--sapTextColor); }
+.docaiNotifReason.sapMText { display: block; margin-top: 0.15rem; font-size: var(--sapFontSmallSize); color: var(--sapContent_LabelColor); }
+.docaiNotifTime.sapMText { display: block; margin-top: 0.3rem; font-size: 0.75rem; color: var(--sapContent_LabelColor); }
+
+/* unread dot on the right */
+.docaiNotifDot {
+  flex: 0 0 0.5rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: 0.4rem;
+  border-radius: 50%;
+  background: var(--sapBrandColor, #0070f2);
+}
+
+.docaiNotifEmpty.sapMText { display: block; padding: 2rem 1rem; text-align: center; color: var(--sapContent_LabelColor); }

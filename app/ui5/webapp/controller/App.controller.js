@@ -57,7 +57,10 @@ sap.ui.define([
       }), "bar");
 
       // the bell: newest notifications + unread count, refreshed by polling (spec 04)
-      this.getView().setModel(new JSONModel({ items: [], unread: 0, badge: "", label: this._bellLabel(0) }), "notif");
+      // newItems = unread, earlierItems = read; filter = the All / Unread tab
+      this.getView().setModel(new JSONModel({
+        items: [], newItems: [], earlierItems: [], filter: "all", unread: 0, badge: "", label: this._bellLabel(0)
+      }), "notif");
       this._seenNotes = null;       // ids seen so far; null until the first load (so old ones do not count as new)
 
       this._docs = [];              // every document, as the lists see them
@@ -370,6 +373,8 @@ sap.ui.define([
       try { r = await api.notifications(); } catch (err) { return; }   // the bell must never break the page
       const model = this.getView().getModel("notif");
       model.setProperty("/items", r.items);
+      model.setProperty("/newItems", r.items.filter((n) => n.unread));
+      model.setProperty("/earlierItems", r.items.filter((n) => !n.unread));
       model.setProperty("/unread", r.unread);
       model.setProperty("/badge", r.unread > 99 ? "99+" : String(r.unread));
       model.setProperty("/label", this._bellLabel(r.unread));
@@ -394,6 +399,11 @@ sap.ui.define([
       if (this._notifPopover.isOpen()) { this._notifPopover.close(); return; }
       this._notifPopover.openBy(e.getSource());
       this._loadNotifications();
+    },
+
+    /** All / Unread tab: the view hides "Earlier" on Unread, nothing else to do */
+    onNotifFilter: function (e) {
+      this.getView().getModel("notif").setProperty("/filter", e.getParameter("item").getKey());
     },
 
     onNotifPress: async function (e) {
