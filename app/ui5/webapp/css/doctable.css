@@ -1,0 +1,26 @@
+/*
+ * Document table (view/DocTable.fragment.xml): the column header row stands apart from the documents.
+ * Theme variables, so it follows light / dark / high-contrast themes. Loaded by controller/DocDetails.js.
+ */
+.docaiDocTable .sapMListTblHeader,
+.docaiDocTable .sapMListTblHeader > .sapMListTblCell,
+.docaiDocTable .sapMListTblHeader > .sapMListTblSelCol,
+.docaiDocTable .sapMListTblHeader > .sapMListTblNavCol,
+.docaiDocTable .sapMListTblHeader > .sapMListTblHighlightCell,
+.docaiDocTable .sapMListTblHeader > .sapMListTblNavigatedCell {
+  background: var(--sapList_HeaderBackground, #f5f6f7);
+}
+.docaiDocTable .sapMListTblHeader > th {
+  border-bottom: 2px solid var(--sapList_BorderColor, #d9d9d9);
+}
+.docaiDocTable .sapMListTblHeader .sapMText,
+.docaiDocTable .sapMListTblHeader .sapMLabel {
+  color: var(--sapContent_LabelColor, #556b82);
+  font-family: var(--sapFontSemiboldDuplexFamily, var(--sapFontFamily));
+  font-size: var(--sapFontSmallSize, 0.875rem);
+}
+/* a little more air in the rows */
+.docaiDocTable .sapMListTblRow > .sapMListTblCell {
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+}
