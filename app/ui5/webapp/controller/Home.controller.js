@@ -2,11 +2,12 @@ sap.ui.define([
   "./BaseController",
   "sap/ui/model/json/JSONModel",
   "sap/m/MessageBox",
+  "sap/m/MessageToast",
   "../model/api",
   "../model/stage",
   "../model/docFilter",
   "../model/chatbot"
-], function (BaseController, JSONModel, MessageBox, api, stage, docFilter, chatbot) {
+], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, chatbot) {
   "use strict";
 
   const FIRST = 10;   // rows shown at first
@@ -39,6 +40,7 @@ sap.ui.define([
         q: "",
         filtered: false,
         dialogFiltered: false,
+        canDelete: true,      // shows the delete column of the shared table, as on Documents
         stageChoices: [],
         folderChoices: []
       }), "docs");
@@ -184,6 +186,36 @@ sap.ui.define([
     onShowMore: function () {
       this._limit = MORE;
       this._apply();
+    },
+
+    // ----- delete (same as the Documents page) -----
+
+    /** trash icon on a row: ask first, the server has the final say (srv/review-service.js) */
+    onDelete: function (e) {
+      const row = e.getSource().getBindingContext("docs").getObject();
+      const deleteText = this.getText("docsDeleteAction");
+      MessageBox.confirm(this.getText("docsDeleteConfirm", [row.fileName]), {
+        title: this.getText("docsDeleteTitle"),
+        actions: [deleteText, MessageBox.Action.CANCEL],
+        emphasizedAction: deleteText,
+        onClose: (action) => {
+          if (action === deleteText) { this._delete(row); }
+        }
+      });
+    },
+
+    _delete: async function (row) {
+      const view = this.getView();
+      view.setBusy(true);
+      try {
+        await api.deleteDocument(row.id);
+        MessageToast.show(this.getText("docsDeleted", [row.fileName]));
+      } catch (err) {
+        MessageBox.error(this.getText("docsDeleteFailed", [err.message]));
+      } finally {
+        view.setBusy(false);
+      }
+      await this._reload();   // stage counts, attention list and the table all change
     },
 
     onViewAll: function () {

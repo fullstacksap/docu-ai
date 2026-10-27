@@ -6,8 +6,8 @@
     The document rows, shared by Home and Documents.
     The view's controller provides .onOpen; the view provides a model named "docs":
       { headerText, growing, rows: [ normalised documents from model/api.js ] }
-    Optional: when the model has canDelete = true (the Documents page), a delete column is shown and the
-    controller provides .onDelete. Without the flag (Home) the column stays hidden.
+    Optional: when the model has canDelete = true (Home and Documents), a delete column is shown and the
+    controller provides .onDelete. Without the flag the column stays hidden.
   -->
   <Table
     items="{path: 'docs>/rows', templateShareable: false}"
