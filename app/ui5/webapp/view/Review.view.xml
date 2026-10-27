@@ -158,15 +158,28 @@
               displayValue="{review>/progressText}"
               state="{= ${review>/counts/needs} > 0 ? 'Warning' : 'Success' }"
               class="sapUiTinyMarginBottom"/>
-            <Text text="N / P: next / previous flagged field (when not typing) · Enter: confirm and move on · editing a value confirms it" class="docaiHint sapUiSmallMarginBottom"/>
+            <Text text="✓ or Enter: the value is correct · editing a value also confirms it · N / P: next / previous flagged field" class="docaiHint sapUiSmallMarginBottom"/>
 
             <!-- Needs-attention queue -->
             <List
               id="attentionList"
-              headerText="Needs attention ({review>/counts/needs})"
               noDataText="Nothing left to check"
               items="{path: 'review>/attention', templateShareable: false}"
               class="docaiQueue sapUiSmallMarginBottom">
+              <headerToolbar>
+                <OverflowToolbar>
+                  <Title text="Needs attention ({review>/counts/needs})" level="H6"/>
+                  <ToolbarSpacer/>
+                  <!-- after checking everything against the PDF: confirm what is left in one go (asks first) -->
+                  <Button
+                    text="Confirm all"
+                    icon="sap-icon://accept"
+                    type="Transparent"
+                    tooltip="Mark every flagged field as correct"
+                    visible="{= ${review>/counts/needs} > 0 &amp;&amp; ${review>/doc/stageKey} !== 'submitted' }"
+                    press=".onConfirmAll"/>
+                </OverflowToolbar>
+              </headerToolbar>
               <StandardListItem
                 title="{review>label}"
                 description="{review>value}"
@@ -190,15 +203,36 @@
                       <core:CustomData key="fid" value="{review>id}" writeToDom="true"/>
                     </customData>
                     <Label text="{review>label}"/>
-                    <Input
-                      value="{review>value}"
-                      valueState="{review>inputState}"
-                      valueStateText="{review>stateText}"
-                      editable="{= ${review>/doc/stageKey} !== 'submitted' }"
-                      width="100%"
-                      change=".onFieldChange"
-                      submit=".onFieldSubmit"/>
-                    <ObjectStatus text="{review>meta}" state="{review>state}" icon="{review>icon}" class="docaiMeta"/>
+                    <HBox renderType="Bare" alignItems="Center">
+                      <Input
+                        value="{review>value}"
+                        valueState="{review>inputState}"
+                        valueStateText="{review>stateText}"
+                        editable="{= ${review>/doc/stageKey} !== 'submitted' }"
+                        width="100%"
+                        change=".onFieldChange"
+                        submit=".onFieldSubmit">
+                        <layoutData>
+                          <FlexItemData growFactor="1" minWidth="0"/>
+                        </layoutData>
+                      </Input>
+                      <!-- flagged fields only: the value is right as it is -->
+                      <Button
+                        icon="sap-icon://accept"
+                        type="Accept"
+                        tooltip="The value is correct"
+                        visible="{= !!${review>canConfirm} &amp;&amp; ${review>/doc/stageKey} !== 'submitted' }"
+                        press=".onConfirmField"
+                        class="sapUiTinyMarginBegin"/>
+                    </HBox>
+                    <HBox renderType="Bare" alignItems="Center">
+                      <ObjectStatus text="{review>meta}" state="{review>state}" icon="{review>icon}" class="docaiMeta"/>
+                      <Link
+                        text="Undo"
+                        visible="{= !!${review>canUndo} &amp;&amp; ${review>/doc/stageKey} !== 'submitted' }"
+                        press=".onUndoConfirm"
+                        class="sapUiTinyMarginBegin"/>
+                    </HBox>
                   </VBox>
                 </VBox>
               </Panel>

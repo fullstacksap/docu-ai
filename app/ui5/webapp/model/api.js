@@ -288,7 +288,7 @@ sap.ui.define([
         f.confidence = 0.93;
         if (TRUE_VALUES[f.id]) { f.value = TRUE_VALUES[f.id]; }
       }
-      if (edits[f.id]) { f.value = edits[f.id].value; f.reviewed = true; }
+      if (edits[f.id]) { f.value = edits[f.id].value; f.reviewed = edits[f.id].reviewed !== false; }
     });
     return mapped;
   }
@@ -554,11 +554,11 @@ sap.ui.define([
 
     async saveField(docId, field) {
       if (MOCK) {
-        (mock.edits[docId] = mock.edits[docId] || {})[field.id] = { value: field.value };
+        (mock.edits[docId] = mock.edits[docId] || {})[field.id] = { value: field.value, reviewed: !!field.reviewed };
         return;
       }
       await http("PATCH", CONFIG.fields + "(" + idLiteral(field.id) + ")", {
-        body: { value: field.value, reviewed: true }
+        body: { value: field.value, reviewed: !!field.reviewed }   // false = "Undo" put the flag back
       });
     },
 

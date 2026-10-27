@@ -198,16 +198,19 @@ sap.ui.define([
       const edited = f.value !== f.original;
 
       f.needs = !f.reviewed && low;
+      f.canConfirm = f.needs;                          // the ✓ button
+      f.canUndo = !!f.reviewed && low && !edited;      // a confirmed (not edited) flag can be put back
       // a validation error (set by _validate, cleared when the value changes) outranks the confidence warning
       f.inputState = f.error ? "Error" : (f.needs ? "Warning" : "None");
       f.stateText = f.error ? f.error : (f.needs ? "Low confidence. Check this value against the document." : "");
       f.confidenceText = pct;
       f.state = f.error ? "Error" : (f.reviewed ? "Success" : (f.needs ? "Warning" : "None"));
       f.icon = f.error ? "sap-icon://error" : (f.reviewed ? "sap-icon://accept" : (f.needs ? "sap-icon://alert" : ""));
+      // the state comes first when there is one ("Confirmed · Confidence 72% · page 1"); a flag is said by ⚠ and the colour
       f.meta = [
+        f.error ? "Fails validation" : (f.reviewed ? (edited ? "Edited" : "Confirmed") : ""),
         pct ? "Confidence " + pct : "",
-        "page " + f.page,
-        f.error ? "Fails validation" : (f.reviewed ? (edited ? "Edited" : "Confirmed") : (f.needs ? "Needs attention" : ""))
+        "page " + f.page
       ].filter(Boolean).join(" · ");
     },
 
@@ -384,7 +387,7 @@ sap.ui.define([
         f._logged = key;
         history.add(this._docId, f.value !== f.original
           ? "Edited " + f.label + ": " + (f.original || "(empty)") + " → " + (f.value || "(empty)")
-          : "Confirmed " + f.label);
+          : (f.reviewed ? "Confirmed " : "Unconfirmed ") + f.label);
         this.getView().getModel("review").setProperty("/history", history.list(this._docId));
       }
 
@@ -421,6 +424,44 @@ sap.ui.define([
       const f = e.getSource().getBindingContext("review").getObject();
       if (e.getParameter("value") !== undefined) { f.value = e.getParameter("value"); }
       this._confirm(f, true);
+    },
+
+    /** ✓ next to a flagged field: the value is right as it is. Moves on to the next flagged field (auto-advance setting). */
+    onConfirmField: function (e) {
+      const f = e.getSource().getBindingContext("review").getObject();
+      this._select(f, { focus: false });
+      this._confirm(f, true);
+    },
+
+    /** Undo under a confirmed field: flag it again. */
+    onUndoConfirm: function (e) {
+      const f = e.getSource().getBindingContext("review").getObject();
+      f.reviewed = false;
+      this._derive(f);
+      this._recompute();
+      this._persist(f);
+    },
+
+    /** "Confirm all" on the Needs attention list: every flagged field as it is, after asking. */
+    onConfirmAll: function () {
+      const open = this._flat.filter((f) => f.needs);
+      if (!open.length) { return; }
+      const empty = open.filter((f) => f.value === "").length;
+      const action = "Confirm all";
+      MessageBox.confirm(
+        "Confirm " + plural(open.length, "flagged field", "flagged fields") + " as correct?" +
+        (empty ? " " + empty + (empty === 1 ? " of them is" : " of them are") + " empty." : "") +
+        " Only do this after checking them against the document.", {
+          title: "Confirm all flagged fields",
+          actions: [action, MessageBox.Action.CANCEL],
+          emphasizedAction: action,
+          onClose: (a) => {
+            if (a !== action) { return; }
+            open.forEach((f) => { f.reviewed = true; this._derive(f); this._persist(f); });
+            this._recompute();
+            MessageToast.show(plural(open.length, "field", "fields") + " confirmed");
+          }
+        });
     },
 
     onAttentionPress: function (e) {
