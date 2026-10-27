@@ -20,8 +20,11 @@ const { mapInvoice, marker } = require('./s4-map')
  * @param {{target?: string}} [options]
  * @returns {Promise<{reference: string}>}
  */
+const NAMES = { Grow: 'SAP Grow', RISE: 'SAP RISE' }
+
 async function submit (payload, idempotencyKey, options = {}) {
-  if (cfgOf.mode() === 'mock' && strict.on() && process.env.S4_MOCK_FAIL !== 'true') throw strict.refuse('The connection to SAP Grow/RISE')
+  const target = options.target || cfgOf.forcedTarget() || 'Grow'
+  if (cfgOf.mode() === 'mock' && strict.on() && process.env.S4_MOCK_FAIL !== 'true') throw strict.refuse('The connection to ' + (NAMES[target] || 'SAP'))
   if (cfgOf.mode() === 'mock') {
     await new Promise(r => setTimeout(r, 500))
     if (process.env.S4_MOCK_FAIL === 'true') throw new Error('SAP rejected the invoice (mock failure, S4_MOCK_FAIL=true)')   // for tests
@@ -29,7 +32,7 @@ async function submit (payload, idempotencyKey, options = {}) {
     return { reference: ref }
   }
 
-  const cfg = cfgOf.settings(options.target || cfgOf.forcedTarget() || 'Grow')
+  const cfg = cfgOf.settings(target)
   const { header } = payload
   const problems = cfgOf.setupProblems(cfg, { hasPurchaseOrder: !!header.purchaseOrderNumber })
   if (problems.length) throw new client.S4Error(problems.join(' '))

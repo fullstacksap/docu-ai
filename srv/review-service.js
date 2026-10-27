@@ -14,6 +14,7 @@ const headerMap = require('./lib/header-map')
 const { classifyDocument, TYPES: SUPPORTED_TYPES } = require('./lib/classify-step')
 const { resolveSchemaFromTable } = require('./lib/resolve-schema')
 const { seedSchemas, syncSchemas } = require('./lib/schemas')
+const { explain, clip, errorText } = require('./lib/errors')
 const REQUIRED_FOR_SUBMIT = ['documentNumber', 'documentDate', 'grossAmount', 'currencyCode', 'senderName']
 const TARGETS = ['Grow', 'RISE']
 
@@ -44,14 +45,16 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // Written in ONE place: setStatus() below, whenever a document really changes status (same status
     // twice = no second notification). Submit failures do not change the status, so they call notify() directly.
     const { Notification: Notif } = cds.entities('docx')
-    const short = (t, n = 120) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n)
+    // The reason is always the plain message (errors.js explain()), cut at a word boundary. Technical details stay
+    // on the document (errorText) and in the log.
+    const short = t => clip(t, 160)
     const MESSAGES = {
       ExtractionFinished: name => `${name}: extraction finished`,
-      ExtractionFailed: (name, why) => `${name}: extraction failed${why ? ' - ' + short(why) : ''}`,
+      ExtractionFailed: (name, why) => `${name}: extraction failed${why ? '. ' + short(why) : ''}`,
       DuplicateFound: name => `${name}: the same file was uploaded before`,
       SubmitSucceeded: name => `${name}: submitted to SAP`,
-      SubmitFailed: (name, why) => `${name}: submit failed${why ? ' - ' + short(why) : ''}`,
-      ValidationFailed: (name, why) => `${name}: validation failed${why ? ' - ' + short(why) : ''}`
+      SubmitFailed: (name, why) => `${name}: submit failed. ${why ? short(why) : ''}`.trim(),
+      ValidationFailed: (name, why) => `${name}: validation failed. ${why ? short(why) : ''}`.trim()
     }
     // Duplicate has no notification: the Extract dialog tells the uploader on the spot and the row is removed.
     const EVENT_FOR_STATUS = { Extracted: 'ExtractionFinished', Failed: 'ExtractionFailed', Submitted: 'SubmitSucceeded' }
@@ -72,10 +75,11 @@ module.exports = class ReviewService extends cds.ApplicationService {
     }
     this.notify = notify // reused by the validation service later
 
-    const setStatus = async (ID, status, extra = {}) => {
+    // reason: what the notification says (plain words). Without it, the stored errorText is used.
+    const setStatus = async (ID, status, extra = {}, reason) => {
       const before = await db.run(SELECT.one.from(Docs).columns('status').where({ ID }))
       await db.run(UPDATE(Docs, ID).with({ status, ...extra }))
-      if (before && before.status !== status && EVENT_FOR_STATUS[status]) await notify(ID, EVENT_FOR_STATUS[status], extra.errorText)
+      if (before && before.status !== status && EVENT_FOR_STATUS[status]) await notify(ID, EVENT_FOR_STATUS[status], reason ?? extra.errorText)
     }
 
     // ---- validation ---------------------------------------------------------------------------
@@ -255,7 +259,8 @@ module.exports = class ReviewService extends cds.ApplicationService {
         }
       } catch (e) {
         log.error(`document ${ID}: extraction failed`, e)
-        await setStatus(ID, 'Failed', { errorText: String(e.message).slice(0, 500) })
+        const why = explain(e)   // plain message for people, technical detail kept on the document
+        await setStatus(ID, 'Failed', { errorText: errorText(why) }, why.message)
       }
     }
     this.runExtraction = runExtraction // reused later by the inbox entry point
@@ -436,13 +441,14 @@ module.exports = class ReviewService extends cds.ApplicationService {
         await setStatus(ID, 'Submitted', { submittedRef: reference, submittedAt: new Date().toISOString(), errorText: null, ...validationRecord(check, target) })
       } catch (e) {
         log.error(`document ${ID}: submit failed`, e)
+        const why = explain(e)   // SAP's own reason when it gave one (s4-client.js), else a plain sentence
         // req.error below rolls back this request's transaction, so the error text and the notification
         // are written separately (the same way the extraction runs: cds.spawn = its own transaction)
         cds.spawn({ user: cds.User.privileged }, async () => {
-          await db.run(UPDATE(Docs, ID).with({ errorText: String(e.message).slice(0, 500) }))
-          await notify(ID, 'SubmitFailed', e.message)
+          await db.run(UPDATE(Docs, ID).with({ errorText: errorText(why) }))
+          await notify(ID, 'SubmitFailed', why.message)
         })
-        return req.error(502, 'Submit failed: ' + e.message)
+        return req.error(502, 'Submit failed: ' + why.message)
       }
       return reload(ID)
     })

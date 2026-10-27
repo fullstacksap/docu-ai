@@ -21,24 +21,58 @@
 const fs = require('fs')
 const strict = require('./strict')
 const path = require('path')
+const { DoxError } = require('./errors')
 
 const env = process.env
 const mode = () => env.DOX_MODE || (env.DOX_URL && env.DOX_CLIENT_ID ? 'real' : 'mock')
 
 let tokenCache = { value: null, expires: 0 }
 
+// Network trouble (DNS, connection refused, timeout) before any answer came back
+const unreachable = (what, e) => new DoxError('Could not reach Document AI. Try again in a few minutes.',
+  { detail: `DOX ${what}: ${e.cause?.code || e.message}` })
+
+/**
+ * DOX answered with an error: a plain sentence for people, the status, code and raw answer for admins.
+ * DOX error bodies look like { "code": "E102", "message": "Request exceeds consumption quotas.", "details": [] }.
+ */
+function doxFailure (status, text, what) {
+  let code = ''
+  let said = ''
+  try {
+    const j = JSON.parse(text)
+    code = j.code || j.error?.code || ''
+    said = j.message || j.error?.message || ''
+  } catch { /* not JSON */ }
+  const detail = `DOX ${what} ${status}${code ? ' ' + code : ''}: ${String(said || text).slice(0, 200)}`
+  let message
+  if (status === 429) message = 'Document AI usage limit reached. Try again later, or ask your admin to raise the Document AI quota.'
+  else if (status === 401 || status === 403) message = 'Document AI rejected the login. Ask your admin to check the Document AI key.'
+  else if (status === 413) message = 'The file is too large for Document AI.'
+  else if (status === 400 || status === 415 || status === 422) message = 'Document AI could not process this file' + (said ? ': ' + String(said).replace(/\.$/, '') + '.' : '.')
+  else if (status >= 500) message = 'Document AI did not answer properly. Try again in a few minutes.'
+  else message = `Document AI returned an error (${status}).`
+  return new DoxError(message, { status, code, detail })
+}
+
 async function getToken () {
   if (tokenCache.value && Date.now() < tokenCache.expires - 30000) return tokenCache.value
-  const res = await fetch(env.DOX_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'client_credentials',
-      client_id: env.DOX_CLIENT_ID,
-      client_secret: env.DOX_CLIENT_SECRET
+  let res
+  try {
+    res = await fetch(env.DOX_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'client_credentials',
+        client_id: env.DOX_CLIENT_ID,
+        client_secret: env.DOX_CLIENT_SECRET
+      })
     })
-  })
-  if (!res.ok) throw new Error(`DOX token request failed: ${res.status}`)
+  } catch (e) { throw unreachable('token request', e) }
+  if (!res.ok) {
+    throw new DoxError('Document AI rejected the login. Ask your admin to check the Document AI key.',
+      { status: res.status, detail: `DOX token request failed: ${res.status}` })
+  }
   const json = await res.json()
   tokenCache = { value: json.access_token, expires: Date.now() + json.expires_in * 1000 }
   return tokenCache.value
@@ -46,13 +80,17 @@ async function getToken () {
 
 async function doxFetch (urlPath, init = {}) {
   const token = await getToken()
-  const res = await fetch(env.DOX_URL + urlPath, {
-    ...init,
-    headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` }
-  })
+  const what = `${init.method || 'GET'} ${urlPath.split('?')[0]}`
+  let res
+  try {
+    res = await fetch(env.DOX_URL + urlPath, {
+      ...init,
+      headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` }
+    })
+  } catch (e) { throw unreachable(what, e) }
   if (!res.ok) {
     const text = await res.text().catch(() => '')
-    throw new Error(`DOX ${init.method || 'GET'} ${urlPath} failed: ${res.status} ${text.slice(0, 200)}`)
+    throw doxFailure(res.status, text, what)
   }
   return res
 }
@@ -106,10 +144,13 @@ async function extract (buffer, meta) {
     // returnNullValues gives the full schema (empty fields too) so reviewers can fill them in
     const job = await (await doxFetch(`/document/jobs/${created.id}?returnNullValues=true`)).json()
     if (job.status === 'DONE') return { ...job, schemaName: job.schemaName || chosen.schemaName, schemaVersion: job.schemaVersion || chosen.schemaVersion }
-    if (job.status === 'FAILED') throw new Error(`DOX job ${created.id} failed`)
+    if (job.status === 'FAILED') {
+      throw new DoxError('Document AI could not read this document. Check that it is a clear, text-based PDF.',
+        { detail: `DOX job ${created.id} failed${job.error ? ': ' + JSON.stringify(job.error).slice(0, 200) : ''}` })
+    }
     await sleep(interval)
   }
-  throw new Error(`DOX job ${created.id} timed out`)
+  throw new DoxError('Document AI took too long to answer. Try again in a few minutes.', { detail: `DOX job ${created.id} timed out` })
 }
 /**
  * The schemas DOX knows (read only, uses no extraction attempt). Returns an array of full schema JSON
@@ -212,4 +253,4 @@ function toFieldRows (job, docType) {
   return rows
 }
 
-module.exports = { extract, toFieldRows, listSchemas, mode }
+module.exports = { extract, toFieldRows, listSchemas, mode, doxFailure }
