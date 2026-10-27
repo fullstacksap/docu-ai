@@ -3,70 +3,130 @@
   xmlns:core="sap.ui.core">
 
   <!--
-    The document rows, shared by Home and Documents.
-    The view's controller provides .onOpen; the view provides a model named "docs":
-      { headerText, growing, rows: [ normalised documents from model/api.js ] }
-    Optional: when the model has canDelete = true (Home and Documents), a delete column is shown and the
-    controller provides .onDelete. Without the flag the column stays hidden.
+    The document rows, shared by Home and Documents, with a details panel on the right.
+    The view provides a model named "docs":
+      { headerText, growing, rows: [ normalised documents from model/api.js ], selected, selectedId, canDelete }
+    The controller provides the DocDetails handlers (controller/DocDetails.js): clicking a row opens the panel,
+    "Open review" in the panel goes to the review screen. When canDelete = true the panel also offers Delete (.onDelete).
   -->
-  <Table
-    items="{path: 'docs>/rows', templateShareable: false}"
-    growing="{docs>/growing}"
-    growingThreshold="25"
-    noDataText="{i18n>docsNoData}"
-    class="docaiDocTable">
-    <headerToolbar>
-      <OverflowToolbar class="docaiListBar">
-        <Title text="{docs>/headerText}" level="H5"/>
-        <ToolbarSpacer/>
-        <Button
-          icon="sap-icon://clear-filter"
-          tooltip="{i18n>docsClearTooltip}"
-          type="Transparent"
-          visible="{docs>/filtered}"
-          press=".onClearFilters"/>
-        <Button
-          icon="sap-icon://filter"
-          tooltip="{i18n>docsFilterTooltip}"
-          type="{= ${docs>/dialogFiltered} ? 'Emphasized' : 'Transparent' }"
-          press=".onOpenFilter"/>
-        <Button icon="sap-icon://sort" tooltip="{i18n>docsSortTooltip}" type="Transparent" press=".onOpenSort"/>
-        <Button icon="sap-icon://refresh" tooltip="{i18n>docsRefreshTooltip}" type="Transparent" press=".onRefresh"/>
-      </OverflowToolbar>
-    </headerToolbar>
-    <columns>
-      <Column><Text text="{i18n>colDocument}"/></Column>
-      <Column minScreenWidth="Tablet" demandPopin="true"><Text text="{i18n>colFolder}"/></Column>
-      <Column minScreenWidth="Tablet" demandPopin="true" width="7rem"><Text text="{i18n>colDate}"/></Column>
-      <Column width="9rem"><Text text="{i18n>colStage}"/></Column>
-      <Column minScreenWidth="Desktop" demandPopin="true" width="10rem"><Text text="{i18n>colResolved}"/></Column>
-      <Column minScreenWidth="Tablet" demandPopin="true" hAlign="End" width="5.5rem"><Text text="{i18n>colFlagged}"/></Column>
-      <Column visible="{= !!${docs>/canDelete} }" hAlign="End" width="3.5rem"/>
-    </columns>
-    <items>
-      <ColumnListItem type="Navigation" press=".onOpen">
-        <cells>
-          <ObjectIdentifier title="{docs>fileName}" text="{docs>sourceText}"/>
-          <Text text="{docs>folder}"/>
-          <Text text="{docs>uploadedLabel}"/>
-          <ObjectStatus text="{docs>stage}" state="{docs>state}" icon="{docs>icon}"/>
-          <ProgressIndicator
-            visible="{= ${docs>resolvedPct} !== null }"
-            percentValue="{= ${docs>resolvedPct} || 0 }"
-            displayValue="{= ${docs>resolvedPct} + '%' }"
-            state="{docs>barState}"
-            width="8rem"/>
-          <ObjectNumber
-            number="{= ${docs>flaggedCount} === null ? '–' : ${docs>flaggedCount} }"
-            state="{= ${docs>flaggedCount} > 0 ? 'Warning' : 'None' }"/>
+  <HBox renderType="Bare" wrap="Wrap" alignItems="Start" class="docaiDocSplit">
+
+    <Table
+      items="{path: 'docs>/rows', templateShareable: false}"
+      mode="SingleSelectMaster"
+      selectionChange=".onRowSelect"
+      growing="{docs>/growing}"
+      growingThreshold="25"
+      noDataText="{i18n>docsNoData}"
+      class="docaiDocTable">
+      <layoutData>
+        <FlexItemData growFactor="1" baseSize="0" minWidth="20rem"/>
+      </layoutData>
+      <headerToolbar>
+        <OverflowToolbar class="docaiListBar">
+          <Title text="{docs>/headerText}" level="H5"/>
+          <ToolbarSpacer/>
           <Button
-            icon="sap-icon://delete"
+            icon="sap-icon://clear-filter"
+            tooltip="{i18n>docsClearTooltip}"
             type="Transparent"
-            tooltip="{i18n>docsDeleteTooltip}"
-            visible="{= !!${docs>/canDelete} &amp;&amp; !!${docs>canDelete} }"
-            press=".onDelete"/>
-        </cells>
-      </ColumnListItem>
-    </items>
-  </Table>
+            visible="{docs>/filtered}"
+            press=".onClearFilters"/>
+          <Button
+            icon="sap-icon://filter"
+            tooltip="{i18n>docsFilterTooltip}"
+            type="{= ${docs>/dialogFiltered} ? 'Emphasized' : 'Transparent' }"
+            press=".onOpenFilter"/>
+          <Button icon="sap-icon://sort" tooltip="{i18n>docsSortTooltip}" type="Transparent" press=".onOpenSort"/>
+          <Button icon="sap-icon://refresh" tooltip="{i18n>docsRefreshTooltip}" type="Transparent" press=".onRefresh"/>
+        </OverflowToolbar>
+      </headerToolbar>
+      <columns>
+        <Column><Text text="{i18n>colDocument}"/></Column>
+        <Column minScreenWidth="Tablet" demandPopin="true" width="8rem"><Text text="{i18n>colDate}"/></Column>
+        <Column width="10rem"><Text text="{i18n>colStage}"/></Column>
+        <Column hAlign="End" width="6rem"><Text text="{i18n>colFlagged}"/></Column>
+      </columns>
+      <items>
+        <ColumnListItem selected="{= ${docs>id} === ${docs>/selectedId} }">
+          <cells>
+            <!-- the source line only shows when it says something (an inbox sender), not "Manual" on every row -->
+            <ObjectIdentifier title="{docs>fileName}" text="{docs>sourceNote}"/>
+            <Text text="{docs>uploadedLabel}"/>
+            <ObjectStatus text="{docs>stage}" state="{docs>state}" icon="{docs>icon}"/>
+            <ObjectStatus
+              text="{= ${docs>flaggedCount} > 0 ? String(${docs>flaggedCount}) : '–' }"
+              icon="{= ${docs>flaggedCount} > 0 ? 'sap-icon://alert' : '' }"
+              state="{= ${docs>flaggedCount} > 0 ? 'Warning' : 'None' }"
+              tooltip="{= ${docs>flaggedCount} > 0 ? ${docs>flaggedCount} + (${docs>fieldCount} ? ' of ' + ${docs>fieldCount} : '') + ' fields flagged' : 'Nothing flagged' }"/>
+          </cells>
+        </ColumnListItem>
+      </items>
+    </Table>
+
+    <!-- details of the clicked row -->
+    <Panel
+      binding="{docs>/selected}"
+      visible="{= !!${docs>/selected} }"
+      width="22rem"
+      backgroundDesign="Solid"
+      class="sapUiSmallMarginBegin docaiDetail">
+      <layoutData>
+        <FlexItemData shrinkFactor="0"/>
+      </layoutData>
+      <headerToolbar>
+        <OverflowToolbar>
+          <Title text="{docs>fileName}" tooltip="{docs>fileName}" level="H5"/>
+          <ToolbarSpacer/>
+          <Button icon="sap-icon://decline" type="Transparent" tooltip="Close" press=".onCloseDetails"/>
+        </OverflowToolbar>
+      </headerToolbar>
+      <content>
+        <VBox renderType="Bare">
+          <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween">
+            <ObjectStatus text="{docs>stage}" state="{docs>state}" icon="{docs>icon}"/>
+            <Text text="{docs>uploadedLabel}"/>
+          </HBox>
+          <Text text="{docs>sourceNote}" visible="{= !!${docs>sourceNote} }" class="sapUiTinyMarginTop"/>
+
+          <BusyIndicator visible="{= !!${docs>detailsLoading} }" size="1.5rem" class="sapUiSmallMarginTop"/>
+          <MessageStrip
+            text="{docs>detailsError}"
+            type="Warning"
+            visible="{= !!${docs>detailsError} }"
+            class="sapUiSmallMarginTop"/>
+
+          <!-- supplier, invoice no., date, amount, PO -->
+          <VBox renderType="Bare" items="{path: 'docs>details', templateShareable: false}" class="sapUiSmallMarginTop">
+            <VBox renderType="Bare" class="sapUiTinyMarginBottom">
+              <Label text="{docs>label}"/>
+              <Text text="{docs>value}"/>
+            </VBox>
+          </VBox>
+
+          <!-- SAP check result and the first problems -->
+          <ObjectStatus
+            text="{docs>validationText}"
+            state="{docs>validationState}"
+            icon="{docs>validationIcon}"
+            visible="{= !!${docs>validationText} }"
+            class="sapUiSmallMarginTop"/>
+          <VBox renderType="Bare" items="{path: 'docs>issues', templateShareable: false}">
+            <Text text="• {docs>text}" class="sapUiTinyMarginTop"/>
+          </VBox>
+
+          <HBox renderType="Bare" alignItems="Center" class="sapUiMediumMarginTop">
+            <Button text="Open review" icon="sap-icon://display" type="Emphasized" press=".onOpenSelected"/>
+            <Button
+              text="Delete"
+              icon="sap-icon://delete"
+              type="Transparent"
+              visible="{= !!${docs>/canDelete} &amp;&amp; !!${docs>canDelete} }"
+              press=".onDelete"
+              class="sapUiTinyMarginBegin"/>
+          </HBox>
+        </VBox>
+      </content>
+    </Panel>
+  </HBox>
 </core:FragmentDefinition>

@@ -6,8 +6,9 @@ sap.ui.define([
   "../model/api",
   "../model/stage",
   "../model/docFilter",
-  "../model/chatbot"
-], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, chatbot) {
+  "../model/chatbot",
+  "./DocDetails"
+], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, chatbot, DocDetails) {
   "use strict";
 
   const FIRST = 10;   // rows shown at first
@@ -23,7 +24,8 @@ sap.ui.define([
     return USER_NAME ? part + ", " + USER_NAME : part;
   }
 
-  return BaseController.extend("doccap.ui5.controller.Home", {
+  // DocDetails: the details panel next to the table (row click)
+  return BaseController.extend("doccap.ui5.controller.Home", Object.assign({}, DocDetails, {
 
     onInit: function () {
       this._all = [];
@@ -40,7 +42,9 @@ sap.ui.define([
         q: "",
         filtered: false,
         dialogFiltered: false,
-        canDelete: true,      // shows the delete column of the shared table, as on Documents
+        canDelete: true,      // Delete in the details panel, as on Documents
+        selected: null,       // the document shown in the details panel
+        selectedId: null,
         stageChoices: [],
         folderChoices: []
       }), "docs");
@@ -107,7 +111,7 @@ sap.ui.define([
       home.setProperty("/attention", inReview.slice(0, ATTENTION).map((d) => ({
         id: d.id,
         fileName: d.fileName,
-        meta: [d.folder, d.uploadedLabel].filter(Boolean).join(" · "),
+        meta: d.uploadedLabel,
         flaggedText: plural(d.flaggedCount || 0, "flagged field", "flagged fields")
       })));
 
@@ -209,6 +213,7 @@ sap.ui.define([
       view.setBusy(true);
       try {
         await api.deleteDocument(row.id);
+        this.onCloseDetails();
         MessageToast.show(this.getText("docsDeleted", [row.fileName]));
       } catch (err) {
         MessageBox.error(this.getText("docsDeleteFailed", [err.message]));
@@ -226,5 +231,5 @@ sap.ui.define([
       if ((m.getProperty("/q") || "").trim()) { q.q = m.getProperty("/q").trim(); }
       this.getRouter().navTo("documents", { "?query": q });
     }
-  });
+  }));
 });

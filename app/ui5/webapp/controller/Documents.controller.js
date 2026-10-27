@@ -6,8 +6,9 @@ sap.ui.define([
   "../model/api",
   "../model/stage",
   "../model/docFilter",
-  "../model/docQuery"
-], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, docQuery) {
+  "../model/docQuery",
+  "./DocDetails"
+], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, docQuery, DocDetails) {
   "use strict";
 
   const PAGE = 25;         // rows per request; "Show more" adds another page
@@ -19,7 +20,8 @@ sap.ui.define([
    * The Documents list. The server filters, sorts and pages (see model/docQuery.js); this controller keeps the
    * choices in the "docs" model and asks for a page whenever one of them changes.
    */
-  return BaseController.extend("doccap.ui5.controller.Documents", {
+  // DocDetails: the details panel next to the table (row click)
+  return BaseController.extend("doccap.ui5.controller.Documents", Object.assign({}, DocDetails, {
 
     onInit: function () {
       this._seq = 0;          // numbers the requests, so a slow old answer never overwrites a newer one
@@ -34,7 +36,9 @@ sap.ui.define([
         canShowMore: false,
         showMoreText: "",
         loading: false,
-        canDelete: true,      // shows the delete column of the shared table (Home uses the same table but has no such flag)
+        canDelete: true,      // Delete in the details panel
+        selected: null,       // the document shown in the details panel
+        selectedId: null,
         stage: "all",
         folder: docFilter.ALL,
         folders: [{ key: docFilter.ALL, text: this.getText("allFolders") }],
@@ -184,6 +188,7 @@ sap.ui.define([
       view.setBusy(true);
       try {
         await api.deleteDocument(row.id);
+        this.onCloseDetails();
         // take the row out of the pages already loaded (the server dropped it too, so "Show more" still lines up)
         model.setProperty("/rows", model.getProperty("/rows").filter((r) => r.id !== row.id));
         model.setProperty("/count", Math.max(0, model.getProperty("/count") - 1));
@@ -233,5 +238,5 @@ sap.ui.define([
       m.setProperty("/filtered", docFilter.isFiltered(s));
       m.setProperty("/dialogFiltered", docFilter.isDialogFiltered(s));
     }
-  });
+  }));
 });

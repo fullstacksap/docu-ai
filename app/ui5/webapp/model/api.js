@@ -100,6 +100,9 @@ sap.ui.define([
       // received (e.g. from BPA) and not extracted yet: the only state in which Extract may run
       canExtract: String(d.intakeStatus || "").toLowerCase() === "received" && !(d.fieldCount > 0),
       sourceText: d.sender ? source + " · " + d.sender : source,
+      // the lists only show the source when it tells something: an inbox sender, not "Manual"/"Upload" on every row
+      sourceNote: d.sender ? source + " · " + d.sender
+        : (["manual", "upload"].includes(String(source).toLowerCase()) ? "" : source),
       uploadedAt: d.createdAt || null,
       uploadedLabel: dateLabel(d.createdAt)
     };
@@ -458,6 +461,53 @@ sap.ui.define([
         await sleep(500);
       }
       return { duplicate: false };
+    },
+
+    /**
+     * What the details panel shows for one document: { details: [{ label, value }], validationText,
+     * validationState, validationIcon, issues: [{ text }] }. Empty values are left out.
+     */
+    async getDetails(docId) {
+      const fields = await this.getFields(docId);
+      const v = {};
+      fields.forEach((f) => { if (f.value !== "") { v[f.key] = f.value; } });
+      let raw = {};
+      if (!MOCK) { raw = await http("GET", CONFIG.documents + "(" + idLiteral(docId) + ")"); }
+
+      const details = [
+        { label: "Supplier", value: raw.supplierName || v.senderName },
+        { label: "Invoice number", value: v.documentNumber },
+        { label: "Invoice date", value: v.documentDate },
+        { label: "Amount", value: [v.grossAmount, v.currencyCode].filter(Boolean).join(" ") },
+        { label: "PO number", value: raw.purchaseOrderNumber || v.purchaseOrderNumber },
+        { label: "Pages", value: raw.pageCount || raw.pages }
+      ].filter((x) => x.value !== undefined && x.value !== null && x.value !== "")
+        .map((x) => ({ label: x.label, value: String(x.value) }));
+
+      // the stored SAP check (srv/review-service.js runs it after extraction and on every validate)
+      let issues = [];
+      try { issues = JSON.parse(raw.validationIssues || "[]") || []; } catch (e) { issues = []; }
+      const errors = issues.filter((i) => String(i.severity || "").toLowerCase() === "error");
+      const target = raw.validationTarget ? " (" + raw.validationTarget + ")" : "";
+      let result = { validationText: "", validationState: "None", validationIcon: "" };
+      if (raw.status === "Failed") {
+        result = { validationText: "Extraction failed", validationState: "Error", validationIcon: "sap-icon://error" };
+        if (raw.errorText) { errors.unshift({ message: raw.errorText }); }
+      } else if (raw.validationStatus === "Valid") {
+        result = { validationText: "Passes the SAP check" + target, validationState: "Success", validationIcon: "sap-icon://sys-enter-2" };
+      } else if (raw.validationStatus === "Invalid") {
+        result = {
+          validationText: errors.length + (errors.length === 1 ? " problem" : " problems") + " for SAP" + target,
+          validationState: "Error",
+          validationIcon: "sap-icon://error"
+        };
+      } else if (!MOCK && fields.length) {
+        result = { validationText: "Not checked against SAP yet", validationState: "None", validationIcon: "sap-icon://pending" };
+      }
+      return Object.assign({
+        details: details,
+        issues: errors.slice(0, 3).map((i) => ({ text: i.message || String(i) }))
+      }, result);
     },
 
     async getFields(docId) {
