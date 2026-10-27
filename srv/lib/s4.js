@@ -17,7 +17,7 @@ const { mapInvoice, marker } = require('./s4-map')
 /**
  * @param {object} payload  { header: {name: value}, items: [{name: value}] }
  * @param {string} idempotencyKey  stable key per document, so a retry never posts twice
- * @param {{target?: string}} [options]
+ * @param {{target?: string, supplier?: string}} [options]  supplier: SAP supplier number picked on the review screen
  * @returns {Promise<{reference: string}>}
  */
 const NAMES = { Grow: 'SAP Grow', RISE: 'SAP RISE' }
@@ -37,11 +37,17 @@ async function submit (payload, idempotencyKey, options = {}) {
   const problems = cfgOf.setupProblems(cfg, { hasPurchaseOrder: !!header.purchaseOrderNumber })
   if (problems.length) throw new client.S4Error(problems.join(' '))
 
-  const vendors = await lookup.findVendors(cfg, header.senderName)
-  if (vendors.length !== 1) {
-    throw new client.S4Error(vendors.length ? `More than one vendor in SAP is called "${header.senderName}".` : `Vendor "${header.senderName}" was not found in SAP.`)
+  // the SAP supplier picked on the review screen wins; otherwise the name on the invoice (s4-lookup.js findVendors)
+  let supplier = options.supplier
+  if (!supplier) {
+    const vendors = await lookup.findVendors(cfg, header.senderName)
+    if (vendors.length !== 1) {
+      throw new client.S4Error(vendors.length
+        ? `More than one SAP supplier matches "${header.senderName}". Pick the right one under "SAP supplier" on the review screen.`
+        : `No SAP supplier is called "${header.senderName}". Pick the right one under "SAP supplier" on the review screen.`)
+    }
+    supplier = vendors[0].supplier
   }
-  const supplier = vendors[0].supplier
 
   // Does SAP already have this invoice? Ours (a retry after a lost answer): hand back its reference.
   // Somebody else's with the same number: stop, this would be a duplicate.

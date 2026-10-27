@@ -105,7 +105,8 @@ sap.ui.define([
         summaryOpen: true,
         summary: "",
         checks: [],
-        history: []
+        history: [],
+        supplier: { visible: false, text: "", state: "None", note: "", noteState: "None", noteIcon: "", hits: [], options: [] }
       };
     },
 
@@ -139,6 +140,8 @@ sap.ui.define([
         if (this._docId !== docId) { return; }   // user already moved on
         this._buildModel(doc, fields, items);
         if (doc.processing) { this._startPoll(); }
+        this._loadHistory();
+        this._loadSupplier(doc);
       } catch (err) {
         view.setBusy(false);
         MessageBox.error("Could not load this document: " + err.message);
@@ -350,6 +353,8 @@ sap.ui.define([
         this._byKey = {};
         this._selected = null;
         this._buildModel(doc, fields, items);
+        this._loadHistory();
+        this._loadSupplier(doc);
         this.getOwnerComponent().getEventBus().publish("doccap", "docsChanged");   // lists and counts catch up
         if (doc.failed) {
           history.add(id, "Extraction failed" + (doc.errorText ? ": " + doc.errorText : ""));
@@ -402,7 +407,7 @@ sap.ui.define([
       }
 
       if (f._persisted === key) { return; }
-      const saving = api.saveField(this._docId, f).then(() => { f._persisted = key; }).catch((err) => {
+      const saving = api.saveField(this._docId, f).then(() => { f._persisted = key; this._loadHistory(800); }).catch((err) => {
         MessageToast.show("Could not save \"" + f.label + "\": " + err.message);
       }).finally(() => { this._saving.delete(saving); });
       this._saving.add(saving);
@@ -472,6 +477,127 @@ sap.ui.define([
             MessageToast.show(plural(open.length, "field", "fields") + " confirmed");
           }
         });
+    },
+
+    // ================================================================ history (recorded by the server)
+
+    /** Reads the history again (after a short wait when several saves come in a row). */
+    _loadHistory: function (delay) {
+      const id = this._docId;
+      clearTimeout(this._historyTimer);
+      this._historyTimer = setTimeout(async () => {
+        try {
+          await history.load(id);
+          if (this._docId === id) { this.getView().getModel("review").setProperty("/history", history.list(id)); }
+        } catch (err) { /* the history is not worth an error message; the next load tries again */ }
+      }, delay || 0);
+    },
+
+    // ================================================================ SAP supplier
+
+    _supplierInfo: function (m) {
+      const NOTES = {
+        picked: ["Picked on the review screen", "Success", "sap-icon://accept"],
+        alias: ["Matched: picked for this supplier name before", "Success", "sap-icon://accept"],
+        exact: ["Matched automatically by name", "Success", "sap-icon://accept"],
+        "same-name": ["Matched automatically by name", "Success", "sap-icon://accept"],
+        ambiguous: ["More than one SAP supplier fits this name. Pick the right one.", "Warning", "sap-icon://alert"],
+        none: ["No SAP supplier has this exact name. Search, or pick one below.", "Warning", "sap-icon://alert"],
+        unavailable: [m.message || "SAP cannot be asked right now.", "None", "sap-icon://message-information"]
+      };
+      const n = NOTES[m.how] || NOTES.none;
+      const matched = !!m.supplier;
+      return {
+        visible: true,
+        text: matched ? m.name + " (" + m.supplier + ")" : "",
+        state: matched ? "None" : (m.how === "unavailable" ? "None" : "Warning"),
+        note: m.how === "none" && m.message ? m.message : n[0],
+        noteState: n[1],
+        noteIcon: n[2],
+        hits: matched ? [] : (m.hits || []).slice(0, 5),
+        options: []
+      };
+    },
+
+    /** Invoices only: what SAP supplier this document goes to. */
+    _loadSupplier: async function (doc) {
+      const model = this.getView().getModel("review");
+      const isInvoice = !doc.docType || doc.docType === "invoice";
+      if (!isInvoice || doc.processing || doc.failed) {
+        model.setProperty("/supplier", Object.assign({}, this._emptyModel().supplier, { visible: false }));
+        return;
+      }
+      const id = this._docId;
+      model.setProperty("/supplier", Object.assign({}, this._emptyModel().supplier, {
+        visible: true, note: "Looking for this supplier in SAP…", noteIcon: "sap-icon://search"
+      }));
+      let m;
+      try { m = await api.supplierMatch(id); } catch (err) { m = { how: "unavailable", message: "Could not ask SAP for the supplier: " + err.message }; }
+      if (this._docId !== id) { return; }
+      const info = this._supplierInfo(m);
+      this._supplierText = info.text;
+      model.setProperty("/supplier", info);
+    },
+
+    /** typing in the box: ask SAP (a short pause after the last key) */
+    onSupplierSuggest: function (e) {
+      const term = (e.getParameter("suggestValue") || "").trim();
+      clearTimeout(this._supplierTimer);
+      if (term.length < 2) { return; }
+      this._supplierTimer = setTimeout(async () => {
+        try {
+          const hits = await api.searchSuppliers(term);
+          this.getView().getModel("review").setProperty("/supplier/options", hits);
+        } catch (err) {
+          MessageToast.show(err.message);
+        }
+      }, 250);
+    },
+
+    onSupplierSelected: function (e) {
+      const item = e.getParameter("selectedItem");
+      if (item) { this._pickSupplier(item.getKey(), item.getText()); }
+    },
+
+    onSupplierHit: function (e) {
+      const hit = e.getSource().getBindingContext("review").getObject();
+      this._pickSupplier(hit.supplier, hit.name);
+    },
+
+    /** typed but nothing picked: show the current supplier again (only a pick from the list changes it) */
+    onSupplierChange: function () {
+      setTimeout(() => {
+        if (this._pickingSupplier) { return; }
+        this.getView().getModel("review").setProperty("/supplier/text", this._supplierText || "");
+      }, 300);
+    },
+
+    _pickSupplier: async function (supplier, name) {
+      const id = this._docId;
+      const model = this.getView().getModel("review");
+      this._pickingSupplier = true;
+      this.getView().setBusy(true);
+      try {
+        await api.setSupplier(id, supplier, name);
+        history.add(id, "SAP supplier set to " + name + " (" + supplier + ")");
+        MessageToast.show("SAP supplier set to " + name);
+        // the server checked the document again with this supplier: an earlier result is out of date
+        const v = model.getProperty("/validation");
+        if (v && (v.status === "valid" || v.status === "invalid")) {
+          this._setValidation({ status: "stale", target: v.target, errors: v.errors });
+        }
+        const info = this._supplierInfo({ how: "picked", supplier: supplier, name: name });
+        this._supplierText = info.text;
+        model.setProperty("/supplier", info);
+        this._loadHistory(300);
+        this.getOwnerComponent().getEventBus().publish("doccap", "docsChanged");
+      } catch (err) {
+        MessageBox.error("Could not set the supplier: " + err.message);
+        model.setProperty("/supplier/text", this._supplierText || "");
+      } finally {
+        this._pickingSupplier = false;
+        this.getView().setBusy(false);
+      }
     },
 
     onAttentionPress: function (e) {

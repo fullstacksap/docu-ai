@@ -41,6 +41,9 @@ entity Documents : cuid, managed {
   // copied from the extracted header fields (senderName, purchaseOrderNumber) so search and Ask AI can query them directly
   supplierName        : String(500);
   purchaseOrderNumber : String(50);
+  // the SAP supplier this invoice goes to: picked on the review screen, or matched automatically. Submit uses it.
+  sapSupplier         : String(10);
+  sapSupplierName     : String(80);
   // result of the last validation (srv/lib/validate.js). validationStatus null = not validated yet
   validationStatus    : String(10);    // Valid | Invalid
   validationTarget    : String(10);    // Grow | RISE: validation depends on the target system
@@ -103,6 +106,30 @@ entity DocumentCounts as select from Documents as d {
      where f.document.ID = d.ID and f.lineNo = 0
        and (f.reviewed is null or f.reviewed = false)
        and (f.confidence is null or f.confidence < 0.85 or f.value is null or f.value = '')) as flaggedCount : Integer
+}
+
+// ---- SAP supplier for a name on an invoice ---------------------------------------------------------
+// When a person picks the SAP supplier for a document, the name printed on that invoice is remembered here, so the
+// next invoice with the same name is matched without asking (srv/lib/s4-lookup.js findVendors). Per target system,
+// because Grow and RISE have their own supplier numbers.
+entity SupplierAliases {
+  key target       : String(10);    // Grow | RISE
+  key alias        : String(255);   // the name as printed, normalised: lower case, no punctuation, single spaces
+  supplier         : String(10);    // SAP supplier number
+  supplierName     : String(80);    // SAP supplier name, for display
+  createdBy        : String(255);
+  createdAt        : Timestamp @cds.on.insert: $now;
+}
+
+// ---- what happened to a document (History on the review screen) ----------------------------------
+// Written by the server only (srv/review-service.js logHistory), so everyone sees the same list and nobody can
+// change it from the browser. documentID is a plain id, like the notifications: deleting a document removes its rows.
+entity DocumentHistory : cuid {
+  documentID : UUID;
+  changedAt  : Timestamp @cds.on.insert: $now;
+  userId     : String(255);         // login id, or 'system' for background work (extraction)
+  userName   : String(100);         // first name for display, or 'System'
+  text       : String(500);         // e.g. "Changed Gross Amount: 100.00 -> 1000.00"
 }
 
 // ---- notifications (the bell) ------------------------------------------------------------------

@@ -128,6 +128,51 @@
                 </link>
               </MessageStrip>
 
+            <!-- SAP supplier (invoices): which SAP supplier this invoice goes to. Matched by name when SAP has it,
+                 otherwise search and pick; the pick is remembered for the next invoice with the same name. -->
+            <VBox renderType="Bare" visible="{= !!${review>/supplier/visible} }" class="docaiSupplier sapUiSmallMarginBottom">
+              <Label text="SAP supplier" labelFor="supplierInput"/>
+              <Input
+                id="supplierInput"
+                width="100%"
+                value="{review>/supplier/text}"
+                placeholder="Search SAP suppliers by name or number"
+                showSuggestion="true"
+                filterSuggests="false"
+                startSuggestion="2"
+                maxSuggestionWidth="32rem"
+                valueState="{review>/supplier/state}"
+                valueStateText="{review>/supplier/note}"
+                editable="{= ${review>/doc/stageKey} !== 'submitted' }"
+                suggest=".onSupplierSuggest"
+                suggestionItemSelected=".onSupplierSelected"
+                change=".onSupplierChange"
+                suggestionItems="{path: 'review>/supplier/options', templateShareable: false}">
+                <suggestionItems>
+                  <core:ListItem key="{review>supplier}" text="{review>name}" additionalText="{review>supplier}"/>
+                </suggestionItems>
+              </Input>
+              <ObjectStatus
+                text="{review>/supplier/note}"
+                state="{review>/supplier/noteState}"
+                icon="{review>/supplier/noteIcon}"
+                visible="{= !!${review>/supplier/note} }"
+                class="docaiMeta"/>
+              <HBox
+                renderType="Bare"
+                wrap="Wrap"
+                alignItems="Center"
+                visible="{= (${review>/supplier/hits} || []).length > 0 &amp;&amp; ${review>/doc/stageKey} !== 'submitted' }">
+                <Text text="Did you mean:" class="sapUiSmallMarginEnd sapUiTinyMarginTop"/>
+                <HBox renderType="Bare" wrap="Wrap" items="{path: 'review>/supplier/hits', templateShareable: false}">
+                  <Link
+                    text="{= ${review>name} + ' (' + ${review>supplier} + ')' }"
+                    press=".onSupplierHit"
+                    class="sapUiSmallMarginEnd sapUiTinyMarginTop"/>
+                </HBox>
+              </HBox>
+            </VBox>
+
             <!-- Validation result: shown once validation has run; the list is what to fix before SAP accepts it -->
             <VBox renderType="Bare" visible="{review>/validation/visible}" class="sapUiSmallMarginBottom">
               <MessageStrip

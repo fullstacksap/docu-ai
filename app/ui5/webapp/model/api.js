@@ -97,6 +97,7 @@ sap.ui.define([
       // a submitted document stays as the trace of what went to SAP, a running extraction must finish first
       canDelete: !(d.submitted || d.status === "Submitted") && !["extracting", "processing"].includes(run),
       errorText: d.errorText || null,
+      docType: d.docType || null,
       // received (e.g. from BPA) and not extracted yet: the only state in which Extract may run
       canExtract: String(d.intakeStatus || "").toLowerCase() === "received" && !(d.fieldCount > 0),
       sourceText: d.sender ? source + " · " + d.sender : source,
@@ -657,6 +658,48 @@ sap.ui.define([
         confidenceThreshold: typeof r.confidenceThreshold === "number" ? r.confidenceThreshold : null,
         target: r.target || null   // "Grow" | "RISE": the one SAP system of this deployment
       };
+    },
+
+    // ---- SAP supplier of an invoice (review screen) ----
+
+    /**
+     * What is matched now: { supplier, name, how, message, hits: [{ supplier, name, score, blocked }] }.
+     * how: picked | alias | exact | same-name (matched) · ambiguous | none (hits = suggestions) · unavailable (message says why)
+     */
+    async supplierMatch(docId) {
+      if (MOCK) {
+        return { supplier: null, name: null, how: "none", message: null,
+          hits: [{ supplier: "1000001", name: "Orion Aviation Supplies Sdn Bhd", score: 0.67, blocked: false }] };
+      }
+      const r = await http("GET", CONFIG.documents + "(" + idLiteral(docId) + ")/ReviewService.supplierMatch()");
+      return { supplier: r.supplier || null, name: r.name || null, how: r.how || "none", message: r.message || null, hits: r.hits || [] };
+    },
+
+    /** SAP suppliers by name or number, best first: [{ supplier, name, score, blocked }] */
+    async searchSuppliers(query) {
+      if (MOCK) {
+        const all = [{ supplier: "1000001", name: "Orion Aviation Supplies Sdn Bhd" }, { supplier: "1000002", name: "Skyline Ground Handling Sdn Bhd" }];
+        const q = String(query || "").toLowerCase();
+        return all.filter((s) => s.name.toLowerCase().includes(q) || s.supplier.includes(q)).map((s) => Object.assign({ score: 1, blocked: false }, s));
+      }
+      const lit = "'" + String(query || "").replace(/'/g, "''") + "'";
+      const r = await http("GET", "searchSuppliers(query=" + encodeURIComponent(lit) + ")");
+      return (r && r.value) || [];
+    },
+
+    /** A person picks the SAP supplier. The server checks it exists in SAP, remembers it, and validates again. */
+    async setSupplier(docId, supplier, name) {
+      if (MOCK) { return; }
+      await http("POST", CONFIG.documents + "(" + idLiteral(docId) + ")/ReviewService.setSupplier", {
+        body: { supplier: supplier, name: name || "" }
+      });
+    },
+
+    /** The recorded history of a document, newest first: [{ text, userName, at }] */
+    async getHistory(docId) {
+      if (MOCK) { return []; }
+      const r = await http("GET", "History?$filter=documentID eq " + idLiteral(docId) + "&$orderby=changedAt desc&$top=200");
+      return (r.value || []).map((h) => ({ text: h.text, userName: h.userName, at: h.changedAt }));
     },
 
     /** The logged-in user: { id, name, fullName }. name is the first name, "" when unknown. */
