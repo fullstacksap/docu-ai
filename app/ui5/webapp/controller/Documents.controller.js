@@ -13,7 +13,7 @@ sap.ui.define([
   const PAGE = 25;         // rows per request; "Show more" adds another page
   const SEARCH_DELAY = 300; // ms to wait after the last key before asking the server
   const STAGE_KEYS = ["all"].concat(stage.ALL.map((s) => s.key));
-  const STATUSES = ["Uploaded", "Extracting", "Extracted", "Reviewed", "Submitted", "Duplicate", "Failed"];
+  const STATUSES = ["Uploaded", "Extracting", "Extracted", "Reviewed", "Submitted", "Failed"];   // Duplicate rows are never listed
 
   /**
    * The Documents list. The server filters, sorts and pages (see model/docQuery.js); this controller keeps the

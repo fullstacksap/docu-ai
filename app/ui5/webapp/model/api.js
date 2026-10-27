@@ -360,6 +360,24 @@ sap.ui.define([
     return errors;
   }
 
+  // ---------------------------------------------------------------- duplicate check before upload
+
+  /** SHA-256 of the file as hex, the same value the server stores as fileHash. null where the browser cannot (plain http). */
+  async function sha256Hex(file) {
+    if (!(window.crypto && window.crypto.subtle && file.arrayBuffer)) { return null; }
+    const digest = await window.crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+    return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  /** Thrown by upload() when the same file is already there. Nothing was saved. err.original = the existing document. */
+  function duplicateError(fileName, original) {
+    const err = new Error("\"" + fileName + "\" was already uploaded" +
+      (original.uploadedLabel ? " on " + original.uploadedLabel : "") + ". Nothing was saved.");
+    err.duplicate = true;
+    err.original = original;
+    return err;
+  }
+
   // ---------------------------------------------------------------- public API
 
   return {
@@ -368,7 +386,7 @@ sap.ui.define([
     async listDocuments() {
       if (MOCK) {
         await mockLoad();
-        return mock.docs.map(normDoc);
+        return mock.docs.filter((d) => d.status !== "Duplicate").map(normDoc);
       }
       const r = await http("GET", CONFIG.documents + "?$orderby=createdAt desc&$top=500");
       return (r.value || []).map(normDoc);
@@ -382,7 +400,8 @@ sap.ui.define([
     async queryDocuments(state, top, skip) {
       if (MOCK) {
         await mockLoad();
-        const raw = mock.docs.filter((d) => !(state.statuses && state.statuses.length) || state.statuses.includes(d.status));
+        const raw = mock.docs.filter((d) => d.status !== "Duplicate" &&
+          (!(state.statuses && state.statuses.length) || state.statuses.includes(d.status)));
         const rows = docFilter.apply(raw.map(normDoc), state)
           .filter((d) => (!state.from || new Date(d.uploadedAt) >= state.from) &&
             (!state.to || new Date(d.uploadedAt) < new Date(state.to.getTime() + 864e5)));
@@ -638,7 +657,33 @@ sap.ui.define([
       await http("DELETE", CONFIG.documents + "(" + idLiteral(docId) + ")", { headers: { "If-Match": "*" } });
     },
 
+    /**
+     * The document that already holds this exact file (same bytes, any name), or null. Used before an upload so a
+     * duplicate is never saved. The oldest copy is the original, like the server's own check.
+     */
+    async findOriginal(file) {
+      if (MOCK) {
+        await mockLoad();
+        // the mock has no file contents: same file name = same file
+        const same = mock.docs.find((x) => x.fileName === file.name && x.status !== "Duplicate");
+        return same ? normDoc(same) : null;
+      }
+      const hash = await sha256Hex(file);
+      if (!hash) { return null; }   // the server still checks after the upload (Extract dialog fallback)
+      const r = await http("GET", CONFIG.documents + "?$filter=fileHash eq '" + hash + "' and status ne 'Duplicate'&$orderby=createdAt asc&$top=1");
+      const d = (r.value || [])[0];
+      return d ? normDoc(d) : null;
+    },
+
+    /**
+     * Upload a file. When the same file is already there, nothing is saved and this throws an error with
+     * err.duplicate = true and err.original (the existing document): the caller asks "open it or cancel".
+     */
     async upload(file, folder) {
+      let original = null;
+      try { original = await this.findOriginal(file); } catch (e) { original = null; }   // a failed check must not block uploads
+      if (original) { throw duplicateError(file.name, original); }
+
       if (MOCK) {
         await mockLoad();
         const doc = {
@@ -654,13 +699,6 @@ sap.ui.define([
           intakeStatus: "Processing",
           createdBy: "ana"   // the mock user
         };
-        // same file name as an existing mock document = same file: a Duplicate row, as the backend would make
-        const same = mock.docs.find((x) => x.fileName === file.name && x.status !== "Duplicate");
-        if (same) {
-          Object.assign(doc, { status: "Duplicate", stage: "duplicate", duplicateOf: same.ID, fileHash: "mock", intakeStatus: "Done" });
-          mock.docs.unshift(doc);
-          return normDoc(doc);
-        }
         mock.docs.unshift(doc);
         // pretend extraction finishes a few seconds later
         setTimeout(() => { doc.fieldCount = 11; doc.flaggedCount = 2; doc.pages = 2; doc.intakeStatus = "Done"; }, 4000);

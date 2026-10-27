@@ -7,52 +7,25 @@ sap.ui.define([
   "sap/ui/model/json/JSONModel",
   "sap/m/MessageBox",
   "sap/m/MessageToast",
-  "../model/api"
-], function (Fragment, JSONModel, MessageBox, MessageToast, api) {
+  "../model/api",
+  "./DuplicatePrompt"
+], function (Fragment, JSONModel, MessageBox, MessageToast, api, DuplicatePrompt) {
   "use strict";
 
   let opening = false;
 
-  /** The new row is a duplicate: say so, then delete the row whichever button is pressed. */
-  function askDuplicate(view, dup, onDone) {
-    const text = (key, args) => view.getController().getText(key, args);
-    const row = dup.row;
-    const original = dup.original;
-    const finish = function (outcome) { if (onDone) { onDone(row, outcome); } };
-    const removeRow = async function () {
-      try { await api.deleteDocument(row.id); } catch (err) { MessageToast.show(text("dupDeleteFailed", [err.message])); }
-    };
-
-    if (!original) {
-      MessageBox.information(text("dupGone"), {
-        title: text("dupTitle"),
-        onClose: async function () { await removeRow(); finish({ cancelled: true }); }
-      });
-      return;
-    }
-
-    const own = original.createdBy === row.createdBy;
-    const submitted = original.stageKey === "submitted";
-    const args = [original.uploadedLabel, original.createdBy || "", original.stage];
-    const message = text(own ? "dupOwn" : "dupOther", args) + (submitted ? " " + text("dupSubmitted") : "");
-    const proceed = text("dupContinue");
-    MessageBox.show(message, {
-      title: text("dupTitle"),
-      icon: submitted ? MessageBox.Icon.WARNING : MessageBox.Icon.INFORMATION,
-      actions: [proceed, text("dupCancel")],
-      emphasizedAction: proceed,
-      onClose: async function (action) {
-        await removeRow();
-        finish(action === proceed ? { openId: original.id } : { cancelled: true });
-      }
-    });
+  /** "Already uploaded: Open / Cancel". onDone gets the existing document and { openId } or { cancelled: true }. */
+  async function askDuplicate(view, fileName, original, onDone) {
+    const openId = await DuplicatePrompt.open(view, { fileName: fileName, original: original });
+    if (onDone) { onDone(original, openId ? { openId: openId } : { cancelled: true }); }
   }
 
   return {
     /**
      * @param view the view that opens it
-     * @param onDone called with the new document after a successful upload; after a duplicate upload it gets a
-     *   second argument, outcome: { cancelled: true } or { openId } (the original to open). The duplicate row is deleted first.
+     * @param onDone called with the new document after a successful upload. When the file was already there it is
+     *   called with the existing document and a second argument, outcome: { cancelled: true } or { openId }.
+     *   Nothing new is kept in that case.
      */
     open: async function (view, onDone) {
       if (opening) { return; }
@@ -81,17 +54,25 @@ sap.ui.define([
           if (!file) { return; }
           dialog.setBusy(true);
           try {
+            // api.upload checks for the same file first and throws err.duplicate without saving anything
             const doc = await api.upload(file, (model.getProperty("/folder") || "").trim());
-            // keep the dialog busy until the backend has checked the file hash
+            // fallback: the server can still find a duplicate after the upload (two uploads at the same moment,
+            // or a browser that cannot hash). Then the new row is removed before asking.
             const dup = await api.awaitDuplicate(doc.id).catch(function () { return { duplicate: false }; });
             dialog.close();
             if (dup.duplicate) {
-              askDuplicate(view, dup, onDone);
+              try { await api.deleteDocument(dup.row.id); } catch (e) { /* the server removes leftover duplicates itself */ }
+              askDuplicate(view, file.name, dup.original, onDone);
               return;
             }
             MessageToast.show(doc.fileName + " uploaded. Extraction has started.");
             if (onDone) { onDone(doc); }
           } catch (err) {
+            if (err.duplicate) {
+              dialog.close();
+              askDuplicate(view, file.name, err.original, onDone);
+              return;
+            }
             MessageBox.error("Upload failed: " + err.message);
           } finally {
             dialog.setBusy(false);
