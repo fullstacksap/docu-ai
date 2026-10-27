@@ -56,9 +56,15 @@ sap.ui.define([
         }
       }, this);
 
-      // a question typed on Home arrives here: ask straight away
+      // from Home: either a conversation started in the Home card (carry it on here), or a question to ask now
       this.getOwnerComponent().getRouter().getRoute("ask").attachPatternMatched(function () {
         const component = this.getOwnerComponent();
+        const chat = component.pendingChat;
+        component.pendingChat = null;
+        if (chat && chat.length && !this.getView().getModel("ask").getProperty("/busy")) {
+          this.getView().getModel("ask").setProperty("/messages", chat);
+          this._syncLayout();
+        }
         const pending = component.pendingPrompt;
         component.pendingPrompt = null;
         if (pending) {

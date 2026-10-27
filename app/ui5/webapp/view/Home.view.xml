@@ -99,7 +99,8 @@
               </List>
             </VBox>
 
-            <!-- AI prompt: hands the question over to the Ask AI page -->
+            <!-- AI prompt: answers right here (with document cards); "Continue in Ask AI" carries the chat over.
+                 The suggestions are built from the documents themselves (Home.controller.js _chips). -->
             <VBox renderType="Bare" class="docaiAskCard">
               <HBox renderType="Bare" alignItems="Center" class="sapUiTinyMarginBottom">
                 <core:Icon src="sap-icon://ai" class="docaiBriefIcon sapUiTinyMarginEnd"/>
@@ -112,16 +113,48 @@
                   placeholder="e.g. Which invoices need attention?"
                   value="{home>/prompt}"
                   submit=".onAsk"
+                  enabled="{= !${home>/ask/busy} }"
                   class="docaiAiPrompt">
                   <layoutData>
                     <FlexItemData growFactor="1" baseSize="0"/>
                   </layoutData>
                 </Input>
-                <Button icon="sap-icon://paper-plane" tooltip="Ask" type="Emphasized" press=".onAsk" class="sapUiTinyMarginBegin"/>
+                <Button icon="sap-icon://paper-plane" tooltip="Ask" type="Emphasized" press=".onAsk"
+                        enabled="{= !${home>/ask/busy} }" class="sapUiTinyMarginBegin"/>
               </HBox>
-              <HBox wrap="Wrap" renderType="Bare" items="{path: 'home>/chips', templateShareable: false}">
+
+              <!-- suggestions until something is asked -->
+              <HBox wrap="Wrap" renderType="Bare" visible="{= !${home>/ask/question} }"
+                    items="{path: 'home>/chips', templateShareable: false}">
                 <Button text="{home>text}" press=".onChip" class="docaiChip sapUiTinyMarginEnd sapUiTinyMarginTop"/>
               </HBox>
+
+              <!-- the answer, right here -->
+              <VBox id="homeAnswer" renderType="Bare" visible="{= !!${home>/ask/question} }" class="docaiHomeAnswer">
+                <Text text="{home>/ask/question}" class="docaiHomeQ"/>
+                <HBox renderType="Bare" alignItems="Center" visible="{= !!${home>/ask/busy} }" class="sapUiSmallMarginTop">
+                  <BusyIndicator size="1rem" class="sapUiTinyMarginEnd"/>
+                  <Text text="Looking through your documents…" class="docaiAskHint"/>
+                </HBox>
+                <FormattedText htmlText="{home>/ask/html}" visible="{= !${home>/ask/busy} &amp;&amp; !!${home>/ask/html} }" class="docaiMd docaiHomeA"/>
+                <List
+                  items="{path: 'home>/ask/cards', templateShareable: false}"
+                  visible="{= !${home>/ask/busy} &amp;&amp; ${home>/ask/cards}.length > 0 }"
+                  showSeparators="Inner"
+                  class="docaiHomeCards">
+                  <StandardListItem
+                    title="{home>fileName}"
+                    description="{home>subtitle}"
+                    info="{home>status}"
+                    icon="sap-icon://document-text"
+                    type="Navigation"
+                    press=".onAskCard"/>
+                </List>
+                <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" visible="{= !${home>/ask/busy} }" class="sapUiSmallMarginTop">
+                  <Link text="Continue in Ask AI" press=".onContinueAsk"/>
+                  <Link text="Clear" press=".onClearAsk"/>
+                </HBox>
+              </VBox>
             </VBox>
           </HBox>
 

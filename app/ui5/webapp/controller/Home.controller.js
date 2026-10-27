@@ -7,8 +7,9 @@ sap.ui.define([
   "../model/stage",
   "../model/docFilter",
   "../model/chatbot",
-  "./DocDetails"
-], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, chatbot, DocDetails) {
+  "./DocDetails",
+  "../model/markdown"
+], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, chatbot, DocDetails, markdown) {
   "use strict";
 
   const FIRST = 10;   // rows shown at first
@@ -16,6 +17,37 @@ sap.ui.define([
   const ATTENTION = 4;        // documents listed under "Needs your attention"
 
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+
+  // answer cards: the second line, from what the backend sent (same as the Ask AI page)
+  function cardSubtitle(c) {
+    const parts = [];
+    if (c.supplier) { parts.push(c.supplier); }
+    if (c.amount) { parts.push(c.amount); }
+    if (c.uploaded) {
+      const d = new Date(c.uploaded);
+      if (!isNaN(d)) { parts.push("Uploaded " + d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })); }
+    }
+    return parts.join(" · ");
+  }
+
+  const short = (name) => (name.length > 28 ? name.slice(0, 26) + "…" : name);
+
+  /**
+   * Suggestions built from the documents themselves (no AI call): what is waiting, what failed, what is ready.
+   * At most 3; the general ones fill up when there is little to say.
+   */
+  function smartChips(all) {
+    const out = [];
+    const review = all.filter((d) => d.stageKey === "review").sort((a, b) => (b.flaggedCount || 0) - (a.flaggedCount || 0));
+    const failed = all.filter((d) => d.failed);
+    const ready = all.filter((d) => d.stageKey === "ready");
+    if (failed.length) { out.push("Why did " + short(failed[0].fileName) + " fail?"); }
+    if (review.length) { out.push("Which fields are flagged on " + short(review[0].fileName) + "?"); }
+    if (ready.length) { out.push("Is " + short(ready[0].fileName) + " ready to submit to SAP?"); }
+    if (all.length) { out.push("What changed today, and who did it?"); }
+    chatbot.suggestions.forEach((s) => { if (out.length < 3 && !out.includes(s)) { out.push(s); } });
+    return out.slice(0, 3).map((t) => ({ text: t }));
+  }
 
   /** "Good morning, Siti": the first name of whoever is logged in (api.me), or just "Good morning" */
   function greeting(name) {
@@ -61,11 +93,24 @@ sap.ui.define([
         attention: [],
         empty: false,
         prompt: "",
-        chips: chatbot.suggestions.slice(0, 3).map((t) => ({ text: t }))
+        chips: chatbot.suggestions.slice(0, 3).map((t) => ({ text: t })),
+        // the answer shown in the Ask AI card: { question, busy, html, cards }
+        ask: { question: "", busy: false, html: "", cards: [] }
       }), "home");
+      this._chat = [];   // this card's conversation, so a follow-up question has context and can move to Ask AI
 
       this.getRouter().getRoute("home").attachPatternMatched(this._onMatched, this);
       this._subscribeDocs();
+
+      // document links in an answer open the review page inside the app (FormattedText would open a new tab)
+      this.byId("homeAnswer").addEventDelegate({
+        onclick: function (e) {
+          const a = e.target && e.target.closest && e.target.closest('a[href^="#/review/"]');
+          if (!a) { return; }
+          e.preventDefault();
+          this.getRouter().navTo("review", { docId: a.getAttribute("href").replace("#/review/", "") });
+        }
+      }, this);
 
       // the greeting uses the logged-in user's first name; without it, it just says "Good morning"
       api.me().then((u) => {
@@ -138,6 +183,7 @@ sap.ui.define([
         text = "Nothing is waiting for you.";
       }
       home.setProperty("/briefing", text);
+      home.setProperty("/chips", smartChips(this._all));
     },
 
     _apply: function () {
@@ -179,16 +225,54 @@ sap.ui.define([
       this.getRouter().navTo("documents", { "?query": { stage: "review" } });
     },
 
-    // ----- AI prompt: open Ask AI with the question already filled in -----
+    // ----- AI prompt: answered right here; "Continue in Ask AI" carries the conversation over -----
 
     onAsk: function () {
       const home = this.getView().getModel("home");
-      this._goAsk((home.getProperty("/prompt") || "").trim());
+      const q = (home.getProperty("/prompt") || "").trim();
+      if (!q) { this._goAsk(null); return; }   // empty box: open the Ask AI page
       home.setProperty("/prompt", "");
+      this._askHere(q);
     },
 
     onChip: function (e) {
-      this._goAsk(e.getSource().getText());
+      this._askHere(e.getSource().getText());
+    },
+
+    _askHere: async function (question) {
+      const home = this.getView().getModel("home");
+      if (home.getProperty("/ask/busy")) { return; }
+      const history = this._chat.map((m) => ({ role: m.role, content: m.text }));
+      this._chat.push({ role: "user", text: question, html: markdown.plain(question), cards: [] });
+      home.setProperty("/ask", { question: question, busy: true, html: "", cards: [] });
+
+      let reply;
+      try {
+        const r = await api.ask(question, history);
+        const cards = (r.cards || []).map((c) => ({ documentId: c.documentId, fileName: c.fileName, status: c.status || "", subtitle: cardSubtitle(c) }));
+        reply = { role: "assistant", text: r.answer, html: markdown.render(r.answer, r.citations), citations: r.citations || [], cards: cards };
+      } catch (err) {
+        const why = (err && err.message) || "The AI could not answer.";
+        reply = { role: "error", text: why, html: markdown.plain(why), cards: [] };
+      }
+      this._chat.push(reply);
+      home.setProperty("/ask", { question: question, busy: false, html: reply.html, cards: reply.cards.slice(0, 5) });
+    },
+
+    onAskCard: function (e) {
+      const card = e.getSource().getBindingContext("home").getObject();
+      this.getRouter().navTo("review", { docId: card.documentId });
+    },
+
+    /** the conversation so far moves to the Ask AI page, where it can go on */
+    onContinueAsk: function () {
+      this.getOwnerComponent().pendingChat = this._chat.slice();
+      this.getRouter().navTo("ask");
+    },
+
+    onClearAsk: function () {
+      this._chat = [];
+      this.getView().getModel("home").setProperty("/ask", { question: "", busy: false, html: "", cards: [] });
     },
 
     _goAsk: function (question) {

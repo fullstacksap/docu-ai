@@ -7,7 +7,7 @@
 const MAX_ROWS = 25
 const MAX_SCAN = 500   // documents looked at before filtering by field values
 
-const STATUSES = ['Uploaded', 'Extracting', 'Extracted', 'Reviewed', 'Submitted', 'Duplicate', 'Failed']
+const STATUSES = ['Uploaded', 'Needs type', 'Extracting', 'Extracted', 'Reviewed', 'Submitted', 'Duplicate', 'Failed']
 const HEADER_FIELDS = ['documentNumber', 'documentDate', 'grossAmount', 'netAmount', 'taxAmount', 'currencyCode', 'senderName', 'purchaseOrderNumber', 'dueDate', 'paymentTerms']
 const OPERATIONS = ['sum', 'count', 'avg', 'min', 'max']
 
@@ -36,11 +36,29 @@ const definitions = [
     type: 'function',
     function: {
       name: 'getDocument',
-      description: 'Get all extracted header fields and line items of one document.',
+      description: 'Get one document in detail: its extracted header fields (with confidence, and which are still flagged for review), line items, why extraction or submit failed (errorText), the last SAP check (validation problems) and the SAP supplier picked for it.',
       parameters: {
         type: 'object',
         properties: { id: { type: 'string', description: 'document id (UUID)' } },
         required: ['id'],
+        additionalProperties: false
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'getHistory',
+      description: 'What people (and the system) did on documents, newest first: uploaded, extraction finished or failed, fields changed or confirmed, validated, SAP supplier picked, submitted. Use it for "who" and "when" questions: who uploaded / changed / submitted a document, what changed today, what a person did. Optionally for one document, one person, or a period.',
+      parameters: {
+        type: 'object',
+        properties: {
+          documentId: { type: 'string', description: 'document id (UUID), for the history of one document' },
+          person: { type: 'string', description: 'part of a person\'s name or login' },
+          dateFrom: { type: 'string', description: 'YYYY-MM-DD' },
+          dateTo: { type: 'string', description: 'YYYY-MM-DD' },
+          limit: { type: 'integer', minimum: 1, maximum: MAX_ROWS }
+        },
         additionalProperties: false
       }
     }
@@ -131,18 +149,85 @@ const impl = {
   async getDocument (srv, a) {
     if (!isUuid(a.id)) throw new Error('id must be a document UUID')
     const { Documents, ExtractedFields } = srv.entities
-    const doc = await srv.run(SELECT.one.from(Documents).columns('ID', 'fileName', 'status', 'createdAt', 'submittedRef').where({ ID: a.id }))
+    const doc = await srv.run(SELECT.one.from(Documents)
+      .columns('ID', 'fileName', 'status', 'docType', 'createdAt', 'createdBy', 'submittedRef', 'errorText',
+        'validationStatus', 'validationTarget', 'validationIssues', 'sapSupplier', 'sapSupplierName', 'flaggedCount', 'fieldCount')
+      .where({ ID: a.id }))
     if (!doc) return { found: false }
     const rows = await srv.run(
-      SELECT.from(ExtractedFields).columns('lineNo', 'name', 'label', 'value', 'confidence').where({ document_ID: a.id }).orderBy('lineNo', 'name')
+      SELECT.from(ExtractedFields).columns('lineNo', 'name', 'label', 'value', 'confidence', 'reviewed', 'page').where({ document_ID: a.id }).orderBy('lineNo', 'name')
     )
     const header = {}
     const items = {}
+    const fields = []   // header fields with how sure the extraction was, for "why is this flagged / weak"
     for (const r of rows) {
-      if (r.lineNo === 0) header[r.name] = r.value
-      else (items[r.lineNo] ||= {})[r.name] = r.value
+      if (r.lineNo === 0) {
+        header[r.name] = r.value
+        const confidence = r.confidence == null ? null : Math.round(Number(r.confidence) * 100)
+        fields.push({
+          field: r.label || r.name,
+          value: r.value,
+          confidencePercent: confidence,
+          page: r.page,
+          // same rule as DocumentCounts in db/schema.cds: not confirmed, and low confidence or empty
+          flagged: !r.reviewed && (confidence === null || confidence < 85 || !r.value),
+          confirmedByPerson: !!r.reviewed
+        })
+      } else (items[r.lineNo] ||= {})[r.name] = r.value
     }
-    return { found: true, id: doc.ID, fileName: doc.fileName, status: doc.status, submittedRef: doc.submittedRef, header, lineItems: Object.values(items).slice(0, MAX_ROWS) }
+    let problems = []
+    try { problems = (JSON.parse(doc.validationIssues || '[]') || []).filter(i => String(i.severity).toLowerCase() === 'error').map(i => i.message).slice(0, 10) } catch { problems = [] }
+    return {
+      found: true,
+      id: doc.ID,
+      fileName: doc.fileName,
+      status: doc.status,
+      type: doc.docType,
+      uploadedBy: doc.createdBy,
+      submittedRef: doc.submittedRef,
+      // why extraction or the last submit failed; the technical part is in [brackets]
+      errorText: doc.errorText || null,
+      sapCheck: doc.validationStatus ? { result: doc.validationStatus, system: doc.validationTarget, problems } : 'not checked yet',
+      sapSupplier: doc.sapSupplier ? `${doc.sapSupplierName} (${doc.sapSupplier})` : null,
+      flaggedCount: doc.flaggedCount,
+      header,
+      fields,
+      lineItems: Object.values(items).slice(0, MAX_ROWS)
+    }
+  },
+
+  async getHistory (srv, a) {
+    for (const k of ['dateFrom', 'dateTo']) if (a[k] != null && !isDate(a[k])) throw new Error(`${k} must be YYYY-MM-DD`)
+    if (a.documentId != null && !isUuid(a.documentId)) throw new Error('documentId must be a document UUID')
+    if (a.person != null && (typeof a.person !== 'string' || a.person.length > 100)) throw new Error('person must be a short text')
+    if (a.limit != null && !(Number.isInteger(a.limit) && a.limit >= 1 && a.limit <= MAX_ROWS)) throw new Error(`limit must be 1..${MAX_ROWS}`)
+    const { History, Documents } = srv.entities
+    let q = SELECT.from(History).columns('documentID', 'changedAt', 'userId', 'userName', 'text').orderBy('changedAt desc').limit(MAX_SCAN)
+    q = q.where(a.documentId ? { documentID: a.documentId } : {})
+    if (a.dateFrom) q = q.and('changedAt >=', `${a.dateFrom}T00:00:00Z`)
+    if (a.dateTo) q = q.and('changedAt <=', `${a.dateTo}T23:59:59Z`)
+    let rows = await srv.run(q)
+    if (a.person) rows = rows.filter(r => contains(r.userName, a.person) || contains(r.userId, a.person))
+    const limit = a.limit || MAX_ROWS
+    const shown = rows.slice(0, limit)
+    // the file names, so the answer can name (and link) the documents
+    const ids = [...new Set(shown.map(r => r.documentID).filter(Boolean))]
+    const docs = ids.length ? await srv.run(SELECT.from(Documents).columns('ID', 'fileName', 'status').where({ ID: { in: ids } })) : []
+    const byId = Object.fromEntries(docs.map(d => [d.ID, d]))
+    return {
+      total: rows.length,
+      shown: shown.length,
+      entries: shown.map(r => ({
+        when: r.changedAt,
+        who: r.userName || r.userId || 'System',
+        login: r.userId,
+        what: r.text,
+        documentId: r.documentID,
+        fileName: byId[r.documentID]?.fileName || '(deleted document)'
+      })),
+      // documents mentioned, in the shape the answer cards use
+      documents: docs.map(d => ({ id: d.ID, fileName: d.fileName, status: d.status }))
+    }
   },
 
   async aggregateFields (srv, a) {

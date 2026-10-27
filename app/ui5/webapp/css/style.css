@@ -647,3 +647,17 @@
 }
 
 .docaiNotifEmpty.sapMText { display: block; padding: 2rem 1rem; text-align: center; color: var(--sapContent_LabelColor); }
+
+/* ================= Home: Ask AI answers in the card ================= */
+.docaiHomeAnswer {
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.6rem;
+  background: var(--sapBackgroundColor, #f5f6f7);
+  border: 1px solid var(--sapList_BorderColor);
+  max-height: 22rem;
+  overflow-y: auto;
+}
+.docaiHomeQ.sapMText { display: block; font-family: var(--sapFontBoldFamily); }
+.docaiHomeA { display: block; margin-top: 0.5rem; }
+.docaiHomeCards.sapMList { margin-top: 0.5rem; border-radius: 0.5rem; overflow: hidden; border: 1px solid var(--sapList_BorderColor); }
