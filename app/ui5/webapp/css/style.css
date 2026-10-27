@@ -129,11 +129,6 @@ html.docaiDark {
 .docaiAiPromptRow { width: 100%; }
 .docaiAiPromptRow .docaiAiPrompt { flex: 1 1 auto; }
 .docaiChips { margin-top: 0.15rem; }
-.docaiChip.sapMBtn {
-  border-radius: 1rem;
-  background: var(--docai-bg);
-  border: 1px solid var(--docai-border);
-}
 
 /* ---------- home ---------- */
 .docaiHomeWrap { padding: 1rem 1.25rem 1.5rem; }
@@ -562,8 +557,6 @@ html.docaiDark {
 
 /* suggestions on the empty page: cards instead of pills */
 .docaiAskLayoutEmpty .docaiChips { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.9rem; }
-.docaiAskLayoutEmpty .docaiChip.sapMBtn { margin: 0 !important; width: 100%; height: auto; min-height: 3rem; padding: 0.55rem 0.9rem; border-radius: 0.9rem; text-align: left; white-space: normal; background: var(--docai-card); }
-.docaiAskLayoutEmpty .docaiChip.sapMBtn .sapMBtnContent { white-space: normal; text-align: left; }
 @media (max-width: 600px) { .docaiAskLayoutEmpty .docaiChips { grid-template-columns: 1fr; } }
 .docaiAskComposerWrap { flex: 0 0 auto; }
 .docaiAskComposer {
@@ -675,3 +668,61 @@ html.docaiDark {
 .docaiHomeQ.sapMText { display: block; font-family: var(--docai-font-bold); }
 .docaiHomeA { display: block; margin-top: 0.5rem; }
 .docaiHomeCards.sapMList { margin-top: 0.5rem; border-radius: 0.5rem; overflow: hidden; border: 1px solid var(--docai-border); }
+
+/* ================= Ask AI empty page: lighter look ================= */
+/* greeting and hint a step smaller */
+.docaiAskTitle.sapMTitle { font-size: 1.25rem; line-height: 1.6rem; }
+.docaiAskHero .docaiAskHint.sapMText { font-size: var(--docai-font-small); }
+.docaiAskInput.sapMTextArea .sapMTextAreaInner { font-size: var(--docai-font); }
+
+/* send: just the icon in the accent colour, no box; grey while there is nothing to send */
+.docaiAskSend.sapMBtn .sapMBtnInner,
+.docaiAskSend.sapMBtn .sapMBtnInner:hover { background: transparent !important; border: none !important; box-shadow: none !important; }
+.docaiAskSend.sapMBtn .sapMBtnIcon { color: var(--docai-brand); font-size: 1.125rem; }
+.docaiAskSend.sapMBtn:not(.sapMBtnDisabled):hover .sapMBtnInner { background: var(--docai-hover) !important; }
+.docaiAskSend.sapMBtnDisabled .sapMBtnIcon { color: var(--docai-label); }
+
+/* the note sits right under the prompt bar */
+.docaiAskNote.sapMText { margin-top: 0.5rem; font-size: 0.75rem; color: var(--docai-label); }
+
+/* ================= suggestion buttons (Home card + Ask AI page): ONE layer =================
+ * A UI5 button is two boxes: the button itself and its inner box. Only the inner box is styled; the outer one is
+ * flat, so there is no card-inside-a-card. */
+.docaiChip.sapMBtn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  height: auto;
+  min-height: 0;
+}
+.docaiChip.sapMBtn .sapMBtnInner {
+  height: auto;
+  min-height: 2.25rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid transparent;
+  background: var(--docai-card-alt);
+  box-shadow: none;
+  text-align: left;
+  justify-content: flex-start;
+}
+.docaiChip.sapMBtn:hover .sapMBtnInner { background: var(--docai-hover); }
+.docaiChip.sapMBtn .sapMBtnContent {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.35;
+  font-size: var(--docai-font);
+}
+
+/* Ask AI page: white cards with a soft border on the grey page, two per row */
+.docaiAskLayoutEmpty .docaiChips { margin-top: 1rem; gap: 0.5rem; }
+.docaiAskLayoutEmpty .docaiChip.sapMBtn { margin: 0 !important; width: 100%; border-radius: 0.75rem; }
+.docaiAskLayoutEmpty .docaiChip.sapMBtn .sapMBtnInner {
+  min-height: 2.75rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--docai-card);
+  border-color: var(--docai-border);
+}
+.docaiAskLayoutEmpty .docaiChip.sapMBtn:hover .sapMBtnInner { background: var(--docai-hover); }
+.docaiAskLayoutEmpty .docaiChip.sapMBtn .sapMBtnContent { color: var(--docai-text); font-family: var(--docai-font-family); }

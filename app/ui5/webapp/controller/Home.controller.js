@@ -50,11 +50,11 @@ sap.ui.define([
     return out.slice(0, 3).map((t) => ({ text: t }));
   }
 
-  /** "Good morning, Siti": the first name of whoever is logged in (api.me), or just "Good morning" */
+  /** "Good morning, Siti": the first name from the login (api.me); "Guest" when there is no login name */
   function greeting(name) {
     const h = new Date().getHours();
     const part = h < 12 ? "Good morning" : (h < 18 ? "Good afternoon" : "Good evening");
-    return name ? part + ", " + name : part;
+    return part + ", " + (name || "Guest");
   }
 
   // DocDetails: the details panel next to the table (row click)

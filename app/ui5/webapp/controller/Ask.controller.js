@@ -16,6 +16,28 @@ sap.ui.define([
     [15000, "This is taking longer than usual…"]
   ];
 
+  /**
+   * A different greeting each visit, like a person would say it: the time of day, the login name ("Guest" without one),
+   * and sometimes what is waiting. Never the same one twice in a row.
+   */
+  function pickGreeting(name, waiting, last) {
+    const who = name || "Guest";
+    const h = new Date().getHours();
+    const part = h < 5 ? "Working late" : (h < 12 ? "Good morning" : (h < 18 ? "Good afternoon" : "Good evening"));
+    const list = [
+      part + ", " + who,
+      "What would you like to know, " + who + "?",
+      "How can I help with your documents?",
+      "Back at it, " + who + "?",
+      "Hi " + who + ", what are we looking at today?"
+    ];
+    if (h >= 18 || h < 5) { list.push("Evening, " + who + ". What do you need?"); }
+    if (waiting > 0) { list.push(waiting === 1 ? "1 document is waiting for you" : waiting + " documents are waiting for you"); }
+    if (waiting === 0) { list.push("All caught up. Ask me anything"); }
+    const choices = list.filter((g) => g !== last);
+    return choices[Math.floor(Math.random() * choices.length)];
+  }
+
   // "TEMP TEST.pdf" card: second line is built from what the backend sent, skipping what is missing
   function cardSubtitle(c) {
     const parts = [];
@@ -34,6 +56,7 @@ sap.ui.define([
       this.getView().setModel(new JSONModel({
         prompt: "",
         busy: false,
+        greeting: "",
         messages: [],
         chips: chatbot.suggestions.map((t) => ({ text: t }))
       }), "ask");
@@ -70,6 +93,7 @@ sap.ui.define([
 
       // from Home: either a conversation started in the Home card (carry it on here), or a question to ask now
       this.getOwnerComponent().getRouter().getRoute("ask").attachPatternMatched(function () {
+        this._greet();
         const component = this.getOwnerComponent();
         const chat = component.pendingChat;
         component.pendingChat = null;
@@ -130,9 +154,33 @@ sap.ui.define([
       this.getOwnerComponent().getRouter().navTo("review", { docId: card.documentId });
     },
 
+    /**
+     * A fresh greeting. The login name and the number waiting are fetched once and kept; until the name is known
+     * the title stays empty (no "Guest" flashing before the real name).
+     */
+    _greet: function () {
+      const model = this.getView().getModel("ask");
+      const say = () => {
+        const g = pickGreeting(this._userName, this._waiting, this._lastGreeting);
+        this._lastGreeting = g;
+        model.setProperty("/greeting", g);
+      };
+      if (this._userName !== undefined) { say(); }
+      Promise.all([
+        api.me().catch(() => ({ name: "" })),
+        api.listDocuments().catch(() => null)
+      ]).then(([user, docs]) => {
+        const first = this._userName === undefined;
+        this._userName = user.name || "";
+        this._waiting = docs ? docs.filter((d) => d.stageKey === "review").length : undefined;
+        if (first) { say(); }
+      });
+    },
+
     onNewChat: function () {
       const model = this.getView().getModel("ask");
       if (model.getProperty("/busy")) { return; }
+      this._greet();
       model.setProperty("/messages", []);
       model.setProperty("/prompt", "");
       this._syncLayout();

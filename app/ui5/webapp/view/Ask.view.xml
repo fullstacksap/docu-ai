@@ -17,7 +17,8 @@
         <VBox class="docaiAskHero" alignItems="Center" renderType="Bare"
               visible="{= ${ask>/messages}.length === 0 }">
           <core:Icon src="sap-icon://da" size="2.5rem" class="docaiAskLogo"/>
-          <Title text="What would you like to know?" level="H2" class="sapUiTinyMarginTop"/>
+          <!-- a different greeting each visit (Ask.controller.js _greet), with the login name or "Guest" -->
+          <Title text="{ask>/greeting}" level="H2" visible="{= !!${ask>/greeting} }" class="docaiAskTitle sapUiTinyMarginTop"/>
           <Text text="Counts, totals, status and field values from the documents you have extracted." class="docaiAskHint sapUiTinyMarginTop"/>
         </VBox>
 
@@ -64,13 +65,14 @@
             <TextArea id="askInput" value="{ask>/prompt}" liveChange=".onLiveChange"
                       placeholder="Ask about your documents…" rows="1" growing="true" growingMaxLines="6"
                       width="100%" maxLength="2000" class="docaiAskInput"/>
-            <Button icon="sap-icon://paper-plane" tooltip="Send" type="Emphasized" press=".onSend"
+            <Button icon="sap-icon://paper-plane" tooltip="Send" type="Transparent" press=".onSend"
                     enabled="{= !${ask>/busy} &amp;&amp; !!${ask>/prompt} }" class="docaiAskSend"/>
           </VBox>
+          <!-- right under the prompt bar -->
+          <Text text="AI can make mistakes. Check the linked documents. Enter sends, Shift+Enter adds a line." textAlign="Center" width="100%" class="docaiAskHint docaiAskNote"/>
           <HBox visible="{= ${ask>/messages}.length === 0 }" wrap="Wrap" items="{ask>/chips}" justifyContent="Center" class="docaiChips">
             <Button text="{ask>text}" press=".onChip" class="docaiChip sapUiTinyMarginEnd sapUiTinyMarginTop"/>
           </HBox>
-          <Text text="AI can make mistakes. Check the linked documents. Enter sends, Shift+Enter adds a line." textAlign="Center" width="100%" class="docaiAskHint docaiAskNote"/>
         </VBox>
 
       </VBox>
