@@ -31,6 +31,16 @@ sap.ui.define([
       this._saving = new Set();   // field saves still on their way to the service
       this._selected = null;
       this._active = false;
+      // the one SAP system of this deployment (server config); Grow = S/4HANA Public Cloud until the server says otherwise
+      this._target = "Grow";
+      api.config().then((c) => {
+        if (!c.target) { return; }
+        this._target = c.target;
+        const m = this.getView().getModel("review");
+        m.setProperty("/target", c.target);
+        const v = m.getProperty("/validation");
+        m.setProperty("/validation", this._validationState({ status: v.status, target: c.target, errors: v.errors }));
+      }).catch(() => { /* keep the default */ });
 
       // PDF state
       this._pdf = null;
@@ -86,7 +96,7 @@ sap.ui.define([
         progressText: "",
         pageText: "",
         footerText: "",
-        target: "Grow",
+        target: this._target || "Grow",
         validation: this._validationState({ status: "idle" }),
         processing: false,
         failed: false,
@@ -275,7 +285,7 @@ sap.ui.define([
         } else if (s.key === "ready") {
           sub = state === "current" ? "Ready to submit" : (state === "done" ? "Ready" : (total ? pct + "% fields resolved" : "All fields resolved"));
         } else {
-          sub = "Sent to Grow / RISE";
+          sub = "Sent to " + (TARGET_NAMES[this._target] || "SAP");
         }
         if (s.key === "submitted" && doc.stageKey === "submitted") { state = "done"; }
 
@@ -781,8 +791,8 @@ sap.ui.define([
       view.setBusy(true);
       try {
         await api.submit(docId, target);
-        history.add(docId, "Submitted to SAP " + target);
-        MessageToast.show("Validated and submitted to SAP " + target + (api.isMock ? " (mock)" : ""));
+        history.add(docId, "Submitted to " + (TARGET_NAMES[target] || target));
+        MessageToast.show("Validated and submitted to " + (TARGET_NAMES[target] || target) + (api.isMock ? " (mock)" : ""));
         this._router.navTo("documents", { "?query": { stage: "submitted" } });
       } catch (err) {
         MessageBox.error("Submit failed: " + err.message);
@@ -874,7 +884,7 @@ sap.ui.define([
       this._setValidation({ status: ok ? "valid" : "invalid", target: target, errors: errors });
       this._recompute();
 
-      history.add(docId, "Validated for SAP " + target + ": " + (ok
+      history.add(docId, "Validated for " + (TARGET_NAMES[target] || target) + ": " + (ok
         ? (counts.warningCount ? "passed with " + plural(counts.warningCount, "warning", "warnings") : "passed")
         : plural(counts.errorCount, "error", "errors")));
       model.setProperty("/history", history.list(docId));

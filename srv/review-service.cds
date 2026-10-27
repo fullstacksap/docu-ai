@@ -28,6 +28,7 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   } actions {
     action extract() returns Documents;
     // target (Grow | RISE) is sent by the UI; routing by target is still to do (see s4.js)
+    // target is ignored: the deployment decides (pickTarget). Kept so older UIs still work.
     action submit(target : String) returns Documents;
     // Checks the SAVED fields against the target and stores the result on the document (srv/lib/validate.js).
     action validate(target : String) returns ValidationResult;
@@ -48,8 +49,17 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   action markAllRead() returns Integer;   // how many were unread
 
   // Settings the UI shows but cannot change. The threshold is decided on the server (srv/lib/config.js).
-  type Config { confidenceThreshold : Double; }
+  // target: the SAP system this deployment sends to (Grow or RISE), decided on the server (srv/review-service.js pickTarget)
+  type Config { confidenceThreshold : Double; target : String; }
   function config() returns Config;
+
+  // The logged-in user, for the greeting on Home. name = first name ('' when unknown).
+  type Me { id : String; name : String; fullName : String; }
+  function me() returns Me;
+    // Read-only copy of the DOX schema list into docx.Schemas. Admin only. Uses no extraction attempt.
+  type SchemaSyncResult { fetched : Integer; upserted : Integer; custom : Integer; note : String; }
+  @requires: 'admin'
+  function syncSchemas() returns SchemaSyncResult;
 
   // Ask AI: the AI reads documents through read-only tools, as the logged-in user (srv/lib/ask.js).
   // history is a JSON string: [{ "role": "user" | "assistant", "content": "..." }]

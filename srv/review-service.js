@@ -82,7 +82,9 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // The check itself is srv/lib/validate.js (demo rules today, the validation service later). Here we only run it
     // on the SAVED fields, store the answer on the document, and tell the owner when it turns invalid.
     // With one real SAP system connected, that system is the target whatever the screen sent (s4-config.js).
-    const pickTarget = (asked, fallback) => s4config.forcedTarget() || (TARGETS.includes(asked) ? asked : fallback || DEFAULT_TARGET)
+    // A company has Grow OR RISE, never both: the deployment decides (connected system, else VALIDATION_TARGET, else Grow =
+    // S/4HANA Public Cloud). Whatever a screen sends is ignored, so a document can never go to the wrong system.
+    const pickTarget = () => s4config.forcedTarget() || DEFAULT_TARGET
     // postable: false = not an invoice, so there is no result to store: the document stays "not validated"
     const validationRecord = (result, target) => result.postable === false
       ? { validationStatus: null, validationTarget: target, validationIssues: null, payloadHash: null, validatedAt: null }
@@ -445,7 +447,23 @@ module.exports = class ReviewService extends cds.ApplicationService {
       return reload(ID)
     })
 
-    this.on('config', () => ({ confidenceThreshold: CONFIDENCE_THRESHOLD }))
+    this.on('config', () => ({ confidenceThreshold: CONFIDENCE_THRESHOLD, target: pickTarget() }))
+
+    // Who is looking: the Home greeting uses the first name. From the login (XSUAA / IAS given name), else from the
+    // user id ("siti.aminah@company.com" -> "Siti"). Empty when it cannot be told.
+    this.on('me', req => {
+      const u = req.user || {}
+      const a = u.attr || {}
+      const pick = (...keys) => keys.map(k => a[k]).map(v => Array.isArray(v) ? v[0] : v).find(v => v && String(v).trim())
+      const given = pick('givenName', 'given_name', 'firstName', 'first_name')
+      const family = pick('familyName', 'family_name', 'lastName', 'last_name')
+      let name = given ? String(given).trim().split(/\s+/)[0] : ''
+      if (!name && u.id && u.id !== 'anonymous' && u.id !== 'privileged') {
+        const first = String(u.id).split('@')[0].split(/[._\-\s]+/)[0]
+        name = first.charAt(0).toUpperCase() + first.slice(1).toLowerCase()
+      }
+      return { id: u.id || null, name, fullName: [given, family].filter(Boolean).join(' ') || name }
+    })
 
     this.on('ask', req => ask(this, req))
 
