@@ -33,7 +33,20 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
     // Checks the SAVED fields against the target and stores the result on the document (srv/lib/validate.js).
     action validate(target : String) returns ValidationResult;
     action setType(docType : String) returns Documents;
+    // SAP supplier of an invoice: what is matched now, and suggestions when nothing is (see srv/lib/s4-lookup.js)
+    function supplierMatch() returns SupplierMatch;
+    // a person picks the SAP supplier; the name on the invoice is remembered for the next one
+    action setSupplier(supplier : String, name : String) returns Documents;
   };
+
+  // how: picked (on the review screen) | alias (picked before for this name) | exact | same-name | ambiguous | none | unavailable
+  type SupplierHit   { supplier : String; name : String; score : Double; blocked : Boolean; }
+  type SupplierMatch { supplier : String; name : String; how : String; message : String; hits : many SupplierHit; }
+  // the search box on the review screen: by name or SAP supplier number
+  function searchSuppliers(query : String) returns many SupplierHit;
+
+  // History on the review screen. Written by the server only.
+  entity History as projection on docx.DocumentHistory;
 
   // The answer the UI reads (app/ui5/webapp/model/api.js validate()). status is VALID or INVALID.
   type ValidationIssue  { field : String; severity : String; code : String; message : String; source : String; }
@@ -88,6 +101,8 @@ annotate ReviewService.Documents with {
   submittedAt   @readonly;
   supplierName        @readonly;
   purchaseOrderNumber @readonly;
+  sapSupplier         @readonly;   // changed only through setSupplier
+  sapSupplierName     @readonly;
   validationStatus    @readonly;
   validationTarget    @readonly;
   validationIssues    @readonly;
@@ -113,13 +128,12 @@ annotate ReviewService.ExtractedFields with {
 };
 
 // ---- who can see what -------------------------------------------------------------------------
-// Everyone in the deployment can read and edit every document (decided 23 Oct). Delete stays with the creator
-// or an admin. Submitted documents stay locked by the handlers in review-service.js. The "admin" role sees all.
+// Everyone in the deployment can read, edit and delete every document (read/edit decided 23 Oct, delete 27 Oct).
+// Submitted documents (and ones still extracting) stay locked by the handlers in review-service.js.
 // Background work (extraction) runs as a privileged user inside the service, so it is not affected.
 // New documents: any logged-in user may create one; createdBy is filled in by the framework.
 annotate ReviewService.Documents with @restrict: [
-  { grant: ['CREATE', 'READ', 'UPDATE', 'extract', 'submit', 'validate', 'setType'], to: 'user' },
-  { grant: 'DELETE', to: 'user', where: 'createdBy = $user' },
+  { grant: ['CREATE', 'READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate', 'setType', 'supplierMatch', 'setSupplier'], to: 'user' },
   { grant: '*', to: 'admin' }
 ];
 
@@ -127,6 +141,11 @@ annotate ReviewService.Documents with @restrict: [
 annotate ReviewService.ExtractedFields with @restrict: [
   { grant: ['READ', 'UPDATE'], to: 'user' },
   { grant: '*', to: 'admin' }
+];
+
+// History: everyone who can see documents can read it; nobody writes it from the outside.
+annotate ReviewService.History with @readonly @restrict: [
+  { grant: 'READ', to: ['user', 'admin'] }
 ];
 
 // Notifications are private: everyone, admins included, sees only their own.

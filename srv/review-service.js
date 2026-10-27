@@ -6,6 +6,8 @@ const s4 = require('./lib/s4')
 const { check: checkDocument } = require('./lib/validation')
 const { INVOICE } = require('./lib/validate')
 const s4config = require('./lib/s4-config')
+const lookup = require('./lib/s4-lookup')
+const strict = require('./lib/strict')
 const { ask } = require('./lib/ask')
 const { purge: purgeNotifications } = require('./lib/notifications')
 const { recoverStuck } = require('./lib/recovery')
@@ -20,6 +22,22 @@ const TARGETS = ['Grow', 'RISE']
 
 // Which system a document is checked against when nobody picked one (automatic run after extraction).
 const DEFAULT_TARGET = TARGETS.includes(process.env.VALIDATION_TARGET) ? process.env.VALIDATION_TARGET : 'Grow'
+
+const TARGET_NAMES = { Grow: 'SAP Grow', RISE: 'SAP RISE' }
+
+/** A person's first name and full name from the login (XSUAA / IAS), else from the user id ("siti.aminah@x.com" -> "Siti"). */
+function whoIs (u = {}) {
+  const a = u.attr || {}
+  const pick = (...keys) => keys.map(k => a[k]).map(v => Array.isArray(v) ? v[0] : v).find(v => v && String(v).trim())
+  const given = pick('givenName', 'given_name', 'firstName', 'first_name')
+  const family = pick('familyName', 'family_name', 'lastName', 'last_name')
+  let name = given ? String(given).trim().split(/\s+/)[0] : ''
+  if (!name && u.id && u.id !== 'anonymous' && u.id !== 'privileged') {
+    const first = String(u.id).split('@')[0].split(/[._\-\s]+/)[0]
+    name = first.charAt(0).toUpperCase() + first.slice(1).toLowerCase()
+  }
+  return { id: u.id || null, name, fullName: [given, family].filter(Boolean).join(' ') || name }
+}
 
 module.exports = class ReviewService extends cds.ApplicationService {
   async init () {
@@ -75,11 +93,35 @@ module.exports = class ReviewService extends cds.ApplicationService {
     }
     this.notify = notify // reused by the validation service later
 
+    // ---- history (review screen) ------------------------------------------------------------------
+    // Written here only. user = req.user of the person who did it, or nothing for background work ("System").
+    // Never breaks the work it records: a failed write is only logged.
+    const { DocumentHistory: Hist } = cds.entities('docx')
+    const logHistory = async (ID, text, user) => {
+      try {
+        const who = user && user.id && user.id !== 'privileged' ? whoIs(user) : null
+        await db.run(INSERT.into(Hist).entries({
+          documentID: ID,
+          userId: who ? who.id : 'system',
+          userName: who ? (who.name || who.id) : 'System',
+          text: String(text).slice(0, 500)
+        }))
+      } catch (e) {
+        log.warn(`history for ${ID} not written: ${e.message}`)
+      }
+    }
+    this.logHistory = logHistory
+
     // reason: what the notification says (plain words). Without it, the stored errorText is used.
     const setStatus = async (ID, status, extra = {}, reason) => {
       const before = await db.run(SELECT.one.from(Docs).columns('status').where({ ID }))
       await db.run(UPDATE(Docs, ID).with({ status, ...extra }))
       if (before && before.status !== status && EVENT_FOR_STATUS[status]) await notify(ID, EVENT_FOR_STATUS[status], reason ?? extra.errorText)
+      if (before && before.status !== status) {
+        if (status === 'Extracted') await logHistory(ID, 'Extraction finished')
+        else if (status === 'Failed') await logHistory(ID, 'Extraction failed: ' + clip(reason ?? extra.errorText ?? '', 300))
+        else if (status === 'Needs type') await logHistory(ID, 'Waiting for the document type to be chosen')
+      }
     }
 
     // ---- validation ---------------------------------------------------------------------------
@@ -178,6 +220,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
       if (!stale.length) return
       const ids = stale.map(d => d.ID)
       await db.run(DELETE.from(Notif).where({ documentID: { in: ids } }))
+      await db.run(DELETE.from(Hist).where({ documentID: { in: ids } }))
       await db.run(DELETE.from(Docs).where({ ID: { in: ids } }))
       log.info(`removed ${ids.length} leftover duplicate document(s)`)
     }
@@ -305,8 +348,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
 
     // ---- deleting a document -------------------------------------------------------------------
     // The fields go with it (composition: the database removes them, so the handler above is not involved).
-    // Who may delete is in the @restrict of review-service.cds (owner, or admin). What may be deleted is decided here,
-    // for everyone including admins:
+    // Every user may delete (@restrict in review-service.cds). What may be deleted is decided here, for everyone:
     //  - Submitted: it is the trace of what was sent to SAP, so it stays.
     //  - Extracting: the result would arrive for a document that no longer exists. A lost job is turned into
     //    Failed by recoverStuck() above, and a Failed document can be deleted.
@@ -324,6 +366,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
     this.after('DELETE', Documents, async (_, req) => {
       const ID = idOf(req)
       await db.run(DELETE.from(Notif).where({ documentID: ID }))
+      await db.run(DELETE.from(Hist).where({ documentID: ID }))
       log.info(`document ${ID}: deleted by ${req.user.id}`)
     })
 
@@ -339,14 +382,41 @@ module.exports = class ReviewService extends cds.ApplicationService {
       let duplicate = false
       try { duplicate = await checkDuplicateOnUpload(ID) } catch (e) { log.warn(`document ${ID}: duplicate check on upload failed: ${e.message}`) }
       if (duplicate) return
+      await logHistory(ID, 'Uploaded', req.user)
       cds.spawn({ user: cds.User.privileged }, () => runExtraction(ID))
+    })
+
+    // The field as it was before the save, so the history can say what changed.
+    const fieldBefore = new WeakMap()
+    this.before('UPDATE', ExtractedFields, async req => {
+      const ID = req.data.ID || idOf(req)
+      const old = await db.run(SELECT.one.from(Fields).columns('document_ID', 'name', 'label', 'value', 'reviewed', 'lineNo').where({ ID }))
+      if (old) fieldBefore.set(req, old)
     })
 
     // A person saved a corrected value on an extracted document -> count it as reviewed.
     this.after('UPDATE', ExtractedFields, async (_, req) => {
       const ID = req.data.ID || idOf(req)
-      const f = await db.run(SELECT.one.from(Fields).columns('document_ID', 'name', 'lineNo').where({ ID }))
+      const f = await db.run(SELECT.one.from(Fields).columns('document_ID', 'name', 'lineNo', 'value', 'reviewed').where({ ID }))
       if (!f) return
+
+      const old = fieldBefore.get(req)
+      if (old) {
+        const label = old.label || old.name
+        const changed = (f.value ?? '') !== (old.value ?? '')
+        if (changed) await logHistory(f.document_ID, `Changed ${label}: ${old.value || '(empty)'} → ${f.value || '(empty)'}`, req.user)
+        else if (!!f.reviewed !== !!old.reviewed) await logHistory(f.document_ID, `${f.reviewed ? 'Confirmed' : 'Unconfirmed'} ${label}`, req.user)
+
+        // the supplier name was corrected after the SAP supplier was picked: remember the corrected spelling too
+        if (changed && !f.lineNo && f.name === 'senderName' && f.value) {
+          const d = await db.run(SELECT.one.from(Docs).columns('sapSupplier', 'sapSupplierName').where({ ID: f.document_ID }))
+          if (d?.sapSupplier) {
+            await lookup.rememberAlias(pickTarget(), f.value, d.sapSupplier, d.sapSupplierName, req.user.id)
+              .catch(e => log.warn('supplier alias not saved: ' + e.message))
+          }
+        }
+      }
+
       if (!f.lineNo && headerMap.copiedNames().includes(f.name)) await syncHeader(f.document_ID)
       const cur = await db.run(SELECT.one.from(Docs).columns('status').where({ ID: f.document_ID }))
       if (cur?.status === 'Extracted') await setStatus(f.document_ID, 'Reviewed')
@@ -380,6 +450,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
         validationStatus: null, validationIssues: null, payloadHash: null, validatedAt: null
       }))
       log.info(`document ${ID}: type set to ${docType} by ${req.user.id}`)
+      await logHistory(ID, `Document type set to ${docType}`, req.user)
       await runExtraction(ID, { docType })
       return reload(ID)
     })
@@ -400,6 +471,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
       try { result = await runValidation(ID, target) } catch (e) { return req.error(502, 'Could not check this document against SAP: ' + e.message) }
       const errors = result.issues.filter(i => i.severity === 'error').length
       log.info(`document ${ID}: validated by ${req.user.id} against ${target}: ${result.valid ? 'valid' : errors + ' error(s)'}`)
+      await logHistory(ID, `Validated for ${TARGET_NAMES[target] || target}: ` + (result.valid ? 'passed' : `${errors} problem${errors === 1 ? '' : 's'}`), req.user)
       return { status: result.valid ? 'VALID' : 'INVALID', errors: result.issues, payloadHash: result.payloadHash }
     })
 
@@ -437,8 +509,10 @@ module.exports = class ReviewService extends cds.ApplicationService {
       }
 
       try {
-        const { reference } = await s4.submit(JSON.parse(check.payload), ID, { target })
+        // the SAP supplier picked on the review screen (sapSupplier) wins over matching by name
+        const { reference } = await s4.submit(JSON.parse(check.payload), ID, { target, supplier: doc.sapSupplier || undefined })
         await setStatus(ID, 'Submitted', { submittedRef: reference, submittedAt: new Date().toISOString(), errorText: null, ...validationRecord(check, target) })
+        await logHistory(ID, `Submitted to ${TARGET_NAMES[target] || target}: ${reference}`, req.user)
       } catch (e) {
         log.error(`document ${ID}: submit failed`, e)
         const why = explain(e)   // SAP's own reason when it gave one (s4-client.js), else a plain sentence
@@ -447,6 +521,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
         cds.spawn({ user: cds.User.privileged }, async () => {
           await db.run(UPDATE(Docs, ID).with({ errorText: errorText(why) }))
           await notify(ID, 'SubmitFailed', why.message)
+          await logHistory(ID, 'Submit failed: ' + clip(why.message, 300), req.user)
         })
         return req.error(502, 'Submit failed: ' + why.message)
       }
@@ -457,18 +532,94 @@ module.exports = class ReviewService extends cds.ApplicationService {
 
     // Who is looking: the Home greeting uses the first name. From the login (XSUAA / IAS given name), else from the
     // user id ("siti.aminah@company.com" -> "Siti"). Empty when it cannot be told.
-    this.on('me', req => {
-      const u = req.user || {}
-      const a = u.attr || {}
-      const pick = (...keys) => keys.map(k => a[k]).map(v => Array.isArray(v) ? v[0] : v).find(v => v && String(v).trim())
-      const given = pick('givenName', 'given_name', 'firstName', 'first_name')
-      const family = pick('familyName', 'family_name', 'lastName', 'last_name')
-      let name = given ? String(given).trim().split(/\s+/)[0] : ''
-      if (!name && u.id && u.id !== 'anonymous' && u.id !== 'privileged') {
-        const first = String(u.id).split('@')[0].split(/[._\-\s]+/)[0]
-        name = first.charAt(0).toUpperCase() + first.slice(1).toLowerCase()
+    this.on('me', req => whoIs(req.user))
+
+    // ---- SAP supplier of an invoice ----------------------------------------------------------------
+    // null when SAP can be asked; otherwise why not (no connection set up). Local runs without SAP get sample data.
+    const supplierUnavailable = () => {
+      if (s4config.mode() !== 'mock') return null
+      return strict.on() ? `The connection to ${TARGET_NAMES[pickTarget()] || 'SAP'} is not set up on this system yet.` : null
+    }
+    const MOCK_SUPPLIERS = [
+      { supplier: '1000001', name: 'Orion Aviation Supplies Sdn Bhd' },
+      { supplier: '1000002', name: 'Skyline Ground Handling Sdn Bhd' },
+      { supplier: '1000023', name: 'TS Supply Enterprise Sdn Bhd' }
+    ]
+    const mockSearch = q => MOCK_SUPPLIERS
+      .map(s => ({ ...s, blocked: false, score: s.supplier === q ? 1 : lookup.similarity(q, s.name) }))
+      .filter(s => s.score > 0).sort((a, b) => b.score - a.score)
+
+    this.on('searchSuppliers', async req => {
+      const q = String(req.data.query || '').trim()
+      if (q.length < 2) return []
+      const why = supplierUnavailable()
+      if (why) return req.error(503, why)
+      if (s4config.mode() === 'mock') return mockSearch(q)
+      try {
+        return await lookup.searchVendors(s4config.settings(pickTarget()), q, { top: 10 })
+      } catch (e) { return req.error(502, 'Could not search the SAP suppliers: ' + explain(e).message) }
+    })
+
+    // What the review screen shows under "SAP supplier": the match, how it was found, and suggestions when none.
+    this.on('supplierMatch', Documents, async req => {
+      const ID = idOf(req)
+      const doc = await db.run(SELECT.one.from(Docs).columns('supplierName', 'sapSupplier', 'sapSupplierName').where({ ID }))
+      if (!doc) return req.error(404, 'Document not found')
+      const answer = (how, extra = {}) => ({ supplier: null, name: null, how, message: null, hits: [], ...extra })
+      if (doc.sapSupplier) return answer('picked', { supplier: doc.sapSupplier, name: doc.sapSupplierName })
+      if (!doc.supplierName) return answer('none', { message: 'The invoice has no supplier name. Search for the supplier.' })
+      const why = supplierUnavailable()
+      if (why) return answer('unavailable', { message: why })
+      try {
+        if (s4config.mode() === 'mock') {
+          const hits = mockSearch(doc.supplierName)
+          const same = hits.filter(h => lookup.coreName(h.name) === lookup.coreName(doc.supplierName))
+          return same.length === 1 ? answer('same-name', { supplier: same[0].supplier, name: same[0].name }) : answer('none', { hits: hits.slice(0, 5) })
+        }
+        const cfg = s4config.settings(pickTarget())
+        const found = await lookup.findVendors(cfg, doc.supplierName)
+        if (found.length === 1) return answer(found[0].how || 'exact', { supplier: found[0].supplier, name: found[0].name })
+        const hits = found.length > 1 ? found : await lookup.searchVendors(cfg, doc.supplierName, { top: 5 })
+        return answer(found.length > 1 ? 'ambiguous' : 'none', { hits: hits.map(h => ({ supplier: h.supplier, name: h.name, blocked: !!h.blocked, score: h.score ?? 1 })) })
+      } catch (e) {
+        return answer('unavailable', { message: 'Could not ask SAP for the supplier: ' + explain(e).message })
       }
-      return { id: u.id || null, name, fullName: [given, family].filter(Boolean).join(' ') || name }
+    })
+
+    // A person picks the SAP supplier. Stored on the document (submit uses it), remembered for the name on the
+    // invoice (the next invoice with that name matches by itself), and the document is checked again.
+    this.on('setSupplier', Documents, async req => {
+      const ID = idOf(req)
+      const supplier = String(req.data.supplier || '').trim()
+      if (!supplier) return req.error(400, 'Choose a supplier.')
+      const doc = await db.run(SELECT.one.from(Docs).columns('status', 'submittedRef', 'supplierName', 'docType').where({ ID }))
+      if (!doc) return req.error(404, 'Document not found')
+      if (doc.status === 'Submitted' || doc.submittedRef) return req.error(409, 'Already submitted, the supplier cannot be changed.')
+      const why = supplierUnavailable()
+      if (why) return req.error(503, why)
+
+      // the number must exist in SAP; its name comes from SAP, not from the browser
+      let name = String(req.data.name || '').slice(0, 80)
+      if (s4config.mode() !== 'mock') {
+        let vendor
+        try { vendor = await lookup.getVendor(s4config.settings(pickTarget()), supplier) } catch (e) {
+          return req.error(502, 'Could not check the supplier in SAP: ' + explain(e).message)
+        }
+        if (!vendor) return req.error(400, `SAP has no supplier ${supplier}.`)
+        if (vendor.blocked) return req.error(409, `SAP supplier ${supplier} (${vendor.name}) is blocked for posting.`)
+        name = vendor.name
+      }
+
+      await db.run(UPDATE(Docs, ID).with({ sapSupplier: supplier, sapSupplierName: name }))
+      if (doc.supplierName) {
+        await lookup.rememberAlias(pickTarget(), doc.supplierName, supplier, name, req.user.id)
+          .catch(e => log.warn('supplier alias not saved: ' + e.message))
+      }
+      await logHistory(ID, `SAP supplier set to ${name} (${supplier})`, req.user)
+      if (doc.docType === INVOICE) {
+        try { await runValidation(ID, pickTarget()) } catch (e) { log.warn(`document ${ID}: validation after supplier change failed: ${e.message}`) }
+      }
+      return reload(ID)
     })
 
     this.on('ask', req => ask(this, req))
