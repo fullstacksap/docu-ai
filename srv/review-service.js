@@ -179,11 +179,15 @@ module.exports = class ReviewService extends cds.ApplicationService {
         }
 
         // 3. resolve the schema; saved before DOX so syncHeader and the labels see the right type
-               const SchemaTable = cds.entities('docx').Schemas
+              const SchemaTable = cds.entities('docx').Schemas
         const schema = await resolveSchemaFromTable(docType, type =>
           db.run(SELECT.from(SchemaTable).columns('name', 'version', 'documentType').where({ isSAP: true, active: true, documentType: type })))
-        await db.run(UPDATE(Docs, ID).with({ docType, ...classification }))
-
+                await db.run(UPDATE(Docs, ID).with({
+          docType, ...classification,
+          schemaName: schema.schemaName,
+          ...(schema.schemaVersion ? { schemaVersion: schema.schemaVersion } : {})
+        }))
+        
         // 4. DOX
         const job = await dox.extract(buffer, { ...row, docType, schemaName: schema.schemaName, schemaVersion: schema.schemaVersion })
         const rows = dox.toFieldRows(job, docType).map(r => ({ ...r, document_ID: ID }))
@@ -388,7 +392,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
 
     this.on('ask', req => ask(this, req))
 
-       this.on('checkSap', () => require('./lib/sap-check').run())
+    this.on('checkSap', () => require('./lib/sap-check').run())
 
     // read-only copy of the DOX schema list into docx.Schemas (admin only, see review-service.cds)
     this.on('syncSchemas', () => syncSchemas(db, cds.entities('docx').Schemas, dox))
