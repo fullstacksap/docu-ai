@@ -11,6 +11,25 @@ sap.ui.define([
   "use strict";
 
   // route name -> side navigation key (the review screen belongs to Documents)
+  // light / dark: SAP Horizon in both; the choice is kept in this browser
+  const THEMES = { light: "sap_horizon", dark: "sap_horizon_dark" };
+  const THEME_KEY = "docai-theme";
+
+  function savedTheme() {
+    try { return window.localStorage.getItem(THEME_KEY); } catch (e) { return null; }   // private windows may refuse
+  }
+
+  function systemPrefersDark() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  }
+
+  function applyTheme(dark) {
+    const name = dark ? THEMES.dark : THEMES.light;
+    // UI5 1.118+ has sap/ui/core/Theming; older versions use the core
+    sap.ui.require(["sap/ui/core/Theming"], function (Theming) { Theming.setTheme(name); },
+      function () { sap.ui.getCore().applyTheme(name); });
+  }
+
   const ROUTE_TO_KEY = {
     home: "home",
     documents: "documents",
@@ -37,9 +56,24 @@ sap.ui.define([
     },
 
     onInit: function () {
+      // light / dark: the saved choice, else the computer's setting
+      const saved = savedTheme();
+      const dark = saved ? saved === "dark" : systemPrefersDark();
       this.getView().setModel(new JSONModel({
-        expanded: window.innerWidth >= 1000   // start collapsed on narrow windows
+        expanded: window.innerWidth >= 1000,   // start collapsed on narrow windows
+        dark: dark
       }), "shell");
+      applyTheme(dark);
+      // nobody picked yet: follow the computer when it switches (for example at sunset)
+      if (!saved && window.matchMedia) {
+        const mq = window.matchMedia("(prefers-color-scheme: dark)");
+        const follow = (e) => {
+          if (savedTheme()) { return; }
+          this.getView().getModel("shell").setProperty("/dark", e.matches);
+          applyTheme(e.matches);
+        };
+        if (mq.addEventListener) { mq.addEventListener("change", follow); }
+      }
 
       // top bar state: what is in the file box, and what the Extract button should look like
       this.getView().setModel(new JSONModel({
@@ -109,6 +143,14 @@ sap.ui.define([
 
     _selectKey: function (key) {
       this.byId("sideNav").setSelectedKey(key);
+    },
+
+    onToggleTheme: function () {
+      const model = this.getView().getModel("shell");
+      const dark = !model.getProperty("/dark");
+      model.setProperty("/dark", dark);
+      applyTheme(dark);
+      try { window.localStorage.setItem(THEME_KEY, dark ? "dark" : "light"); } catch (e) { /* not kept; works for this visit */ }
     },
 
     onToggleSideNav: function () {

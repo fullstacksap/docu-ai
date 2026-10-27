@@ -95,6 +95,14 @@
           <core:InvisibleText id="bellText" text="{notif>/label}"/>
           <core:InvisibleText id="inboxText" text="{bar>/inboxLabel}"/>
           <core:InvisibleText id="helpText" text="{i18n>helpLabel}"/>
+          <core:InvisibleText id="themeText" text="{= ${shell>/dark} ? ${i18n>themeLight} : ${i18n>themeDark} }"/>
+          <!-- light / dark: moon = switch to dark, sun = switch back. Remembered in this browser (App.controller.js) -->
+          <Button
+            icon="{= ${shell>/dark} ? 'sap-icon://light-mode' : 'sap-icon://dark-mode' }"
+            type="Transparent"
+            tooltip="{= ${shell>/dark} ? ${i18n>themeLight} : ${i18n>themeDark} }"
+            ariaLabelledBy="themeText"
+            press=".onToggleTheme"/>
           <!-- Notifications: extraction finished or failed, validation failed, submitted ... The name carries the unread count. -->
           <Button id="bell"
             icon="sap-icon://bell"

@@ -8,7 +8,7 @@
   background: var(--sapList_Background);
   border-right: 1px solid var(--sapList_BorderColor);
   box-sizing: border-box;
-  background-color: #f5f6f7;
+  background-color: var(--sapBackgroundColor);
   transition: padding 0.2s ease;
 }
 
@@ -29,7 +29,7 @@
 .docaiSide > .docaiNavCard {
   flex: 1 1 auto;
   min-height: 0;
-  background: white;
+  background: var(--sapGroup_ContentBackground, #fff);
   border-radius: 0.5rem;
 }
 .docaiNavCard > .docaiNav {
@@ -84,10 +84,10 @@
   border-radius: 0.75rem;
   box-sizing: border-box;
 }
-.docaiStages > .docaiStage[data-stage="extracted"] { border-top-color: var(--sapInformativeColor);     background: white; border-bottom: 1px solid #0070f2;}
-.docaiStages > .docaiStage[data-stage="review"] { border-top-color: var(--sapCriticalColor);     background: white; border-bottom: 1px solid #e76500;}
-.docaiStages > .docaiStage[data-stage="ready"] { border-top-color: var(--sapPositiveColor);     background: white; border-bottom: 1px solid #188918;}
-.docaiStages > .docaiStage[data-stage="submitted"] { border-top-color: var(--sapNeutralColor);      background: white; border-bottom: 1px solid greenyellow;}
+.docaiStages > .docaiStage[data-stage="extracted"] { border-top-color: var(--sapInformativeColor); background: var(--sapTile_Background); border-bottom: 1px solid var(--sapInformativeColor); }
+.docaiStages > .docaiStage[data-stage="review"] { border-top-color: var(--sapCriticalColor); background: var(--sapTile_Background); border-bottom: 1px solid var(--sapCriticalColor); }
+.docaiStages > .docaiStage[data-stage="ready"] { border-top-color: var(--sapPositiveColor); background: var(--sapTile_Background); border-bottom: 1px solid var(--sapPositiveColor); }
+.docaiStages > .docaiStage[data-stage="submitted"] { border-top-color: var(--sapNeutralColor); background: var(--sapTile_Background); border-bottom: 1px solid var(--sapNeutralColor); }
 .docaiStageCount.sapMTitle { font-size: 1.75rem; line-height: 2.1rem; margin-bottom: 0.1rem; }
 
 .docaiDocTable.sapMList {
@@ -217,7 +217,7 @@
 .docaiShell,
 .docaiMain,
 .docaiPage,
-.docaiPage > section { background: #f5f6f7; }
+.docaiPage > section { background: var(--sapBackgroundColor); }
 
 .docaiNav,
 .docaiNav .sapTntSideNavigation,
@@ -258,23 +258,22 @@
 
 /* collapse/expand button in the side nav only */
 .docaiSideHead .sapMBtnInner.sapMBtnEmphasized {
-    background-color: #fff;
+    background-color: transparent;
     border-color: transparent;
     color: transparent;
 }
 
 .docaiSideHead .sapMBtnInner.sapMBtnEmphasized .sapUiIcon,
 .docaiSideHead .sapMBtnInner.sapMBtnEmphasized .sapMBtnIcon {
-    color: #131e29;
+    color: var(--sapContent_IconColor, #131e29);
 }
 
 .docaiSideHead .sapMBtnInner.sapMBtnEmphasized:hover,
 .docaiSideHead .sapMBtnInner.sapMBtnEmphasized:active {
-    background-color: #f0f1f2;
+    background-color: var(--sapButton_Lite_Hover_Background, #f0f1f2);
     border-color: transparent;
 }
 
-/* APPEND THIS TO THE END OF css/style.css (replaces the earlier home v2 block if you already added it) */
 /* ================= home v2: greeting, pipeline, AI prompt, attention list ================= */
 .docaiGreet { margin-bottom: 1.25rem; gap: 1rem; }
 .docaiBrief { margin-top: 0.35rem; }
@@ -282,7 +281,7 @@
 
 /* one card, four segments; only "Needs review" picks up colour, and only when something is waiting */
 .docaiPipeline {
-  background: #fff;
+  background: var(--sapTile_Background, #fff);
   border: 1px solid var(--sapList_BorderColor);
   border-radius: 0.75rem;
   margin: 0 0 1.25rem;
@@ -297,64 +296,7 @@
   transition: background 0.15s;
 }
 .docaiPipeStage + .docaiPipeStage { border-left: 1px solid var(--sapList_BorderColor); }
-.docaiPipeStage:hover { background: #f5f6f7; }
-.docaiPipeCount.sapMTitle { font-size: 1.75rem; line-height: 2.1rem; margin-bottom: 0.1rem; }
-.docaiPipeStage[data-stage="review"][data-has="true"] .docaiPipeCount.sapMTitle { color: var(--sapCriticalTextColor, #b44f00); }
-.docaiPipeLabel.sapMLnk { position: static; }
-.docaiPipeLabel.sapMLnk::after { content: ""; position: absolute; inset: 0; }
-
-/* AI prompt card */
-.docaiAskCard {
-  flex: 2 1 18rem;
-  min-width: 0;
-  box-sizing: border-box;
-  background: #fff;
-  border: 1px solid var(--sapList_BorderColor);
-  border-radius: 0.75rem;
-  padding: 0.9rem 1.25rem 1rem;
-}
-.docaiAskHint { color: var(--sapContent_LabelColor); }
-
-/* attention list + AI prompt in one row; wraps to two rows on a narrow window */
-.docaiSplit { gap: 1.25rem; margin-bottom: 1.25rem; }
-
-/* attention list */
-.docaiAttention {
-  flex: 3 1 26rem;
-  min-width: 0;
-  background: #fff;
-  border: 1px solid var(--sapList_BorderColor);
-  border-radius: 0.75rem;
-  overflow: hidden;
-}
-.docaiAttnHead { padding: 0.75rem 1rem; border-bottom: 1px solid var(--sapList_BorderColor); }
-.docaiAttnList.sapMList { background: transparent; }
-.docaiAttnRow { width: 100%; padding: 0.6rem 1rem; box-sizing: border-box; }
-
-/* APPEND THIS TO THE END OF css/style.css (replaces the earlier home v2 block if you already added it) */
-/* ================= home v2: greeting, pipeline, AI prompt, attention list ================= */
-.docaiGreet { margin-bottom: 1.25rem; gap: 1rem; }
-.docaiBrief { margin-top: 0.35rem; }
-.docaiBriefIcon.sapUiIcon { color: #7a3fe4; font-size: 1rem; }
-
-/* one card, four segments; only "Needs review" picks up colour, and only when something is waiting */
-.docaiPipeline {
-  background: #fff;
-  border: 1px solid var(--sapList_BorderColor);
-  border-radius: 0.75rem;
-  margin: 0 0 1.25rem;
-  overflow: hidden;
-}
-.docaiPipeStage {
-  position: relative;
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 0.9rem 1.25rem;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.docaiPipeStage + .docaiPipeStage { border-left: 1px solid var(--sapList_BorderColor); }
-.docaiPipeStage:hover { background: #f5f6f7; }
+.docaiPipeStage:hover { background: var(--sapList_Hover_Background, #f5f6f7); }
 .docaiPipeCount.sapMTitle { font-size: 1.75rem; line-height: 2.1rem; margin-bottom: 0.1rem; }
 .docaiPipeStage[data-stage="review"][data-has="true"] .docaiPipeCount.sapMTitle { color: var(--sapCriticalTextColor, #b44f00); }
 .docaiPipeLabel.sapMLnk { position: static; }
@@ -368,7 +310,7 @@
   flex: 2 1 18rem;
   min-width: 0;
   box-sizing: border-box;
-  background: #fff;
+  background: var(--sapTile_Background, #fff);
   border: 1px solid var(--sapList_BorderColor);
   border-radius: 0.75rem;
   padding: 0.9rem 1.25rem 1rem;
@@ -382,7 +324,7 @@
 .docaiAttention {
   flex: 3 1 26rem;
   min-width: 0;
-  background: #fff;
+  background: var(--sapTile_Background, #fff);
   border: 1px solid var(--sapList_BorderColor);
   border-radius: 0.75rem;
   overflow: hidden;
@@ -398,7 +340,7 @@
 
 .docaiDocHead {
   flex: 0 0 auto;
-  background: #fff;
+  background: var(--sapObjectHeader_Background, var(--sapGroup_ContentBackground, #fff));
   border-bottom: 1px solid var(--sapList_BorderColor);
 }
 .docaiDocBody { position: relative; min-height: 0; overflow: hidden; }
@@ -413,9 +355,9 @@
   min-width: 0.75rem;
   height: 2px;
   margin: 0 0.5rem;
-  background: #d9d9d9;
+  background: var(--sapList_BorderColor, #d9d9d9);
 }
-.docaiStep[data-state="done"] + .docaiStep::before { background: #188918; }
+.docaiStep[data-state="done"] + .docaiStep::before { background: var(--sapPositiveColor, #188918); }
 
 .docaiStepDot {
   position: relative;
@@ -424,20 +366,20 @@
   height: 2rem;
   margin-right: 0.75rem;
   box-sizing: border-box;
-  border: 2px solid #d9d9d9;
+  border: 2px solid var(--sapList_BorderColor, #d9d9d9);
   border-radius: 50%;
-  color: #556b82;
+  color: var(--sapContent_LabelColor, #556b82);
   font-size: 0.875rem;
 }
 .docaiStepDot .sapMText { color: inherit; font-weight: 700; }
 .docaiStepDot .sapUiIcon { color: #fff; font-size: 0.875rem; }
 
 .docaiStep[data-state="current"] .docaiStepDot,
-.docaiStep[data-state="busy"] .docaiStepDot { background: #0070f2; border-color: #0070f2; color: #fff; }
-.docaiStep[data-state="current"][data-stage="review"] .docaiStepDot { background: #e76500; border-color: #e76500; }
-.docaiStep[data-state="current"][data-stage="ready"] .docaiStepDot { background: #188918; border-color: #188918; }
-.docaiStep[data-state="done"] .docaiStepDot { background: #188918; border-color: #188918; color: #fff; }
-.docaiStep[data-state="error"] .docaiStepDot { background: #d20a0a; border-color: #d20a0a; color: #fff; }
+.docaiStep[data-state="busy"] .docaiStepDot { background: var(--sapBrandColor, #0070f2); border-color: var(--sapBrandColor, #0070f2); color: #fff; }
+.docaiStep[data-state="current"][data-stage="review"] .docaiStepDot { background: var(--sapCriticalColor, #e76500); border-color: var(--sapCriticalColor, #e76500); }
+.docaiStep[data-state="current"][data-stage="ready"] .docaiStepDot { background: var(--sapPositiveColor, #188918); border-color: var(--sapPositiveColor, #188918); }
+.docaiStep[data-state="done"] .docaiStepDot { background: var(--sapPositiveColor, #188918); border-color: var(--sapPositiveColor, #188918); color: #fff; }
+.docaiStep[data-state="error"] .docaiStepDot { background: var(--sapNegativeColor, #d20a0a); border-color: var(--sapNegativeColor, #d20a0a); color: #fff; }
 
 .docaiStep[data-state="busy"] .docaiStepDot::after {
   content: "";
@@ -456,7 +398,7 @@
 .docaiStepTitle.sapMText { display: block; font-weight: 600; }
 .docaiStepSub.sapMText { display: block; font-size: 0.8125rem; color: var(--sapContent_LabelColor); }
 .docaiStep[data-state="todo"] .docaiStepTitle.sapMText { font-weight: 400; color: var(--sapContent_LabelColor); }
-.docaiStep[data-state="current"][data-stage="review"] .docaiStepSub.sapMText { color: #b44f00; }
+.docaiStep[data-state="current"][data-stage="review"] .docaiStepSub.sapMText { color: var(--sapCriticalTextColor, #b44f00); }
 
 /* summary + checks (collapsible) */
 .docaiSummaryPanel.sapMPanel { background: transparent; border: 0; border-top: 1px solid var(--sapList_BorderColor); }
