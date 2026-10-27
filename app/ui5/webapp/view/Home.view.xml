@@ -70,12 +70,30 @@
                 showSeparators="Inner"
                 class="docaiAttnList">
                 <CustomListItem type="Active" press=".onAttentionPress">
-                  <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" class="docaiAttnRow">
-                    <ObjectIdentifier title="{home>fileName}" text="{home>meta}"/>
-                    <HBox renderType="Bare" alignItems="Center">
-                      <ObjectStatus text="{home>flaggedText}" state="Warning" icon="sap-icon://alert" class="sapUiSmallMarginEnd"/>
-                      <Button text="Review" press=".onAttentionPress"/>
-                    </HBox>
+                  <!-- name + meta on one line each (cut with "..." when long), then a fixed "⚠ 35" and the button -->
+                  <HBox renderType="Bare" alignItems="Center" class="docaiAttnRow">
+                    <VBox renderType="Bare">
+                      <layoutData>
+                        <FlexItemData growFactor="1" minWidth="0"/>
+                      </layoutData>
+                      <Title text="{home>fileName}" tooltip="{home>fileName}" level="H6" wrapping="false"/>
+                      <Text text="{home>meta}" wrapping="false" class="sapUiTinyMarginTop"/>
+                    </VBox>
+                    <ObjectStatus
+                      text="{= parseInt(${home>flaggedText}, 10) }"
+                      tooltip="{home>flaggedText}"
+                      state="Warning"
+                      icon="sap-icon://alert"
+                      class="sapUiSmallMarginBeginEnd">
+                      <layoutData>
+                        <FlexItemData shrinkFactor="0"/>
+                      </layoutData>
+                    </ObjectStatus>
+                    <Button text="Review" press=".onAttentionPress">
+                      <layoutData>
+                        <FlexItemData shrinkFactor="0"/>
+                      </layoutData>
+                    </Button>
                   </HBox>
                 </CustomListItem>
               </List>
