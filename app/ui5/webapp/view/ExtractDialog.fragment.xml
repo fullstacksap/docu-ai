@@ -19,17 +19,6 @@
           placeholder="Choose a PDF…"
           change=".onFileChange"
           typeMissmatch=".onTypeMismatch"/>
-
-        <Label text="Folder" class="sapUiSmallMarginTop"/>
-        <Input
-          value="{extract>/folder}"
-          placeholder="Unfiled"
-          showSuggestion="true"
-          suggestionItems="{path: 'extract>/folders', templateShareable: false}">
-          <suggestionItems>
-            <core:Item text="{extract>name}"/>
-          </suggestionItems>
-        </Input>
       </VBox>
     </content>
     <beginButton>

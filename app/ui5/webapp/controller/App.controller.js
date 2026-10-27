@@ -5,8 +5,9 @@ sap.ui.define([
   "sap/m/MessageBox",
   "sap/m/MessageToast",
   "../model/api",
-  "../model/docFilter"
-], function (Controller, Fragment, JSONModel, MessageBox, MessageToast, api, docFilter) {
+  "../model/docFilter",
+  "./DuplicatePrompt"
+], function (Controller, Fragment, JSONModel, MessageBox, MessageToast, api, docFilter, DuplicatePrompt) {
   "use strict";
 
   // route name -> side navigation key (the review screen belongs to Documents)
@@ -139,7 +140,7 @@ sap.ui.define([
       bar.setProperty("/inbox", waiting.map((d) => ({
         id: d.id,
         fileName: d.fileName,
-        description: [d.folder, d.sender, d.subject].filter(Boolean).join(" · ")
+        description: [d.sender, d.subject].filter(Boolean).join(" · ")
       })));
       bar.setProperty("/inboxCount", waiting.length);
       bar.setProperty("/inboxLabel", this._inboxLabel(waiting.length));
@@ -203,7 +204,7 @@ sap.ui.define([
         .map((d) => ({
           id: d.id,
           fileName: d.fileName,
-          hint: d.folder + " · " + this._t(d.canExtract ? "hintReadyToExtract" : "hintAlreadyExtracted")
+          hint: this._t(d.canExtract ? "hintReadyToExtract" : "hintAlreadyExtracted")
         }));
     },
 
@@ -281,6 +282,15 @@ sap.ui.define([
           this._announceChange();
           this._router.navTo("review", { docId: doc.id });
         } catch (err) {
+          if (err.duplicate) {
+            // the same file is already there: nothing was saved. Open it, or leave it.
+            const fileName = this._localFile ? this._localFile.name : "";
+            view.setBusy(false);
+            const openId = await DuplicatePrompt.open(view, { fileName: fileName, original: err.original });
+            this._clearBox();
+            if (openId) { this._router.navTo("review", { docId: openId }); }
+            return;
+          }
           MessageBox.error(this._t("uploadFailed", [err.message]));
         } finally {
           view.setBusy(false);

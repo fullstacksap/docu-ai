@@ -31,7 +31,7 @@ sap.ui.define([
       if (opening) { return; }
       opening = true;
 
-      const model = new JSONModel({ canUpload: false, folder: "", folders: [] });
+      const model = new JSONModel({ canUpload: false });
       let file = null;
       let dialog = null;
 
@@ -55,7 +55,7 @@ sap.ui.define([
           dialog.setBusy(true);
           try {
             // api.upload checks for the same file first and throws err.duplicate without saving anything
-            const doc = await api.upload(file, (model.getProperty("/folder") || "").trim());
+            const doc = await api.upload(file, "");
             // fallback: the server can still find a duplicate after the upload (two uploads at the same moment,
             // or a browser that cannot hash). Then the new row is removed before asking.
             const dup = await api.awaitDuplicate(doc.id).catch(function () { return { duplicate: false }; });
@@ -93,13 +93,6 @@ sap.ui.define([
       view.addDependent(dialog);
       dialog.setModel(model, "extract");
       dialog.attachAfterClose(function () { dialog.destroy(); });
-
-      // folder suggestions are a convenience; ignore failures
-      api.listDocuments().then(function (docs) {
-        const names = Array.from(new Set(docs.map((d) => d.folder))).sort();
-        model.setProperty("/folders", names.map((n) => ({ name: n })));
-      }).catch(function () { /* optional */ });
-
       dialog.open();
     }
   };
