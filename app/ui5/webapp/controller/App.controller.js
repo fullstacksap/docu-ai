@@ -25,6 +25,8 @@ sap.ui.define([
 
   function applyTheme(dark) {
     const name = dark ? THEMES.dark : THEMES.light;
+    // the app's own colours (css/style.css "colours") switch with this class
+    document.documentElement.classList.toggle("docaiDark", !!dark);
     // UI5 1.118+ has sap/ui/core/Theming; older versions use the core
     sap.ui.require(["sap/ui/core/Theming"], function (Theming) { Theming.setTheme(name); },
       function () { sap.ui.getCore().applyTheme(name); });

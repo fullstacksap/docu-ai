@@ -80,8 +80,8 @@
                       <Text text="{home>meta}" wrapping="false" class="sapUiTinyMarginTop"/>
                     </VBox>
                     <ObjectStatus
-                      text="{= parseInt(${home>flaggedText}, 10) }"
-                      tooltip="{home>flaggedText}"
+                      text="{home>flagText}"
+                      tooltip="{home>flagTip}"
                       state="Warning"
                       icon="sap-icon://alert"
                       class="sapUiSmallMarginBeginEnd">
