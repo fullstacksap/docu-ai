@@ -36,3 +36,4 @@ walk-output.txt
 dox-export/
 *.bak
 /CONTRACTS.md
+db.sqlite*
