@@ -758,7 +758,7 @@ sap.ui.define([
         return { answer: "(Mock mode) " + chatbot.demoAnswer(question, docs), citations: [], cards: chatbot.demoCards(question, docs) };
       }
       const r = await http("POST", "ask", { body: { question: question, history: JSON.stringify(history || []) } });
-      return { answer: (r && r.answer) || "", citations: (r && r.citations) || [], cards: (r && r.cards) || [] };
+      return { answer: (r && r.answer) || "", citations: (r && r.citations) || [], cards: (r && r.cards) || [], actions: (r && r.actions) || [] };
     },
 
     /** Start extraction for a file that is already stored (for example one BPA delivered). */

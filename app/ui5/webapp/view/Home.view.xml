@@ -150,6 +150,22 @@
                     type="Navigation"
                     press=".onAskCard"/>
                 </List>
+                <!-- buttons the AI proposes: nothing happens until clicked (Submit / Delete ask first) -->
+                <HBox
+                  renderType="Bare"
+                  wrap="Wrap"
+                  visible="{= !${home>/ask/busy} &amp;&amp; (${home>/ask/actions} || []).length > 0 }"
+                  items="{path: 'home>/ask/actions', templateShareable: false}"
+                  class="sapUiSmallMarginTop">
+                  <Button
+                    text="{home>text}"
+                    icon="{home>icon}"
+                    type="{home>type}"
+                    tooltip="{= ${home>note} || ${home>text} }"
+                    enabled="{= !${home>done} }"
+                    press=".onAskAction"
+                    class="sapUiTinyMarginEnd sapUiTinyMarginBottom"/>
+                </HBox>
                 <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" visible="{= !${home>/ask/busy} }" class="sapUiSmallMarginTop">
                   <Link text="Continue in Ask AI" press=".onContinueAsk"/>
                   <Link text="Clear" press=".onClearAsk"/>

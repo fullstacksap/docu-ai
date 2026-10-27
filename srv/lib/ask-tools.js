@@ -10,6 +10,8 @@ const MAX_SCAN = 500   // documents looked at before filtering by field values
 const STATUSES = ['Uploaded', 'Needs type', 'Extracting', 'Extracted', 'Reviewed', 'Submitted', 'Duplicate', 'Failed']
 const HEADER_FIELDS = ['documentNumber', 'documentDate', 'grossAmount', 'netAmount', 'taxAmount', 'currencyCode', 'senderName', 'purchaseOrderNumber', 'dueDate', 'paymentTerms']
 const OPERATIONS = ['sum', 'count', 'avg', 'min', 'max']
+const ACTIONS = ['open', 'validate', 'submit', 'delete']
+const ACTIVE = ['Extracted', 'Reviewed']   // the statuses in which a document can be checked or submitted
 
 // ---- tool definitions the LLM sees -----------------------------------------------------------
 const definitions = [
@@ -59,6 +61,22 @@ const definitions = [
           dateTo: { type: 'string', description: 'YYYY-MM-DD' },
           limit: { type: 'integer', minimum: 1, maximum: MAX_ROWS }
         },
+        additionalProperties: false
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'proposeAction',
+      description: 'Offer the user a button for an action on documents: open (the review screen), validate (check against SAP), submit (send to SAP), delete. This does NOT do anything: the user sees a button and must click and confirm it. The result says which documents got a button and which cannot (with the reason). Use it when the user asks to do something, or when one action is the obvious next step (for example a document that passes the SAP check can be submitted).',
+      parameters: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ACTIONS },
+          documentIds: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 10, description: 'document ids (UUIDs) from a tool result' }
+        },
+        required: ['action', 'documentIds'],
         additionalProperties: false
       }
     }
@@ -193,6 +211,60 @@ const impl = {
       header,
       fields,
       lineItems: Object.values(items).slice(0, MAX_ROWS)
+    }
+  },
+
+  /**
+   * Only checks and describes; never changes anything. The button the user clicks calls the normal service action
+   * (submit / validate / DELETE), which checks everything again. Refusals here only spare the user a click that
+   * would fail anyway, and tell the AI why.
+   */
+  async proposeAction (srv, a) {
+    if (!ACTIONS.includes(a.action)) throw new Error('unknown action')
+    const ids = Array.isArray(a.documentIds) ? [...new Set(a.documentIds.map(String))] : []
+    if (!ids.length || ids.length > 10 || !ids.every(isUuid)) throw new Error('documentIds must be 1 to 10 document UUIDs')
+    const { Documents } = srv.entities
+    const docs = await srv.run(SELECT.from(Documents)
+      .columns('ID', 'fileName', 'status', 'docType', 'submittedRef', 'flaggedCount', 'validationStatus')
+      .where({ ID: { in: ids } }))
+    const byId = Object.fromEntries(docs.map(d => [String(d.ID).toLowerCase(), d]))
+
+    const refusal = d => {
+      const submitted = d.status === 'Submitted' || !!d.submittedRef
+      if (a.action === 'delete') {
+        if (submitted) return 'it was submitted to SAP; submitted documents are kept as the record'
+        if (d.status === 'Extracting') return 'extraction is still running'
+      }
+      if (a.action === 'validate' || a.action === 'submit') {
+        if (submitted) return 'it was already submitted'
+        if (d.docType && d.docType !== 'invoice') return 'only invoices are checked and submitted'
+        if (!ACTIVE.includes(d.status)) return `its status is ${d.status}`
+      }
+      if (a.action === 'submit' && d.validationStatus === 'Invalid') return 'the last SAP check found problems; they must be fixed on the review screen first'
+      return null
+    }
+    const noteFor = d => {
+      if (a.action !== 'submit') return null
+      const notes = []
+      if (d.flaggedCount > 0) notes.push(`${d.flaggedCount} field${d.flaggedCount === 1 ? ' is' : 's are'} still flagged`)
+      if (!d.validationStatus) notes.push('not checked against SAP yet (it is checked again when submitting)')
+      return notes.join('; ') || null
+    }
+
+    const proposed = []
+    const refused = []
+    for (const id of ids) {
+      const d = byId[id.toLowerCase()]
+      if (!d) { refused.push({ documentId: id, reason: 'no such document' }); continue }
+      const why = refusal(d)
+      if (why) refused.push({ documentId: d.ID, fileName: d.fileName, reason: why })
+      else proposed.push({ action: a.action, documentId: d.ID, fileName: d.fileName, status: d.status, note: noteFor(d) })
+    }
+    return {
+      proposed,
+      refused,
+      documents: docs.map(d => ({ id: d.ID, fileName: d.fileName, status: d.status })),
+      note: 'The user now sees a button for each proposed document. Nothing has happened yet: the user must click it and confirm.'
     }
   },
 

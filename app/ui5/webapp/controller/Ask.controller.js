@@ -4,8 +4,9 @@ sap.ui.define([
   "sap/m/MessageToast",
   "../model/chatbot",
   "../model/api",
-  "../model/markdown"
-], function (Controller, JSONModel, MessageToast, chatbot, api, markdown) {
+  "../model/markdown",
+  "./AskActions"
+], function (Controller, JSONModel, MessageToast, chatbot, api, markdown, AskActions) {
   "use strict";
 
   // what the "thinking" line says, in turn, while the answer is being worked out
@@ -46,9 +47,20 @@ sap.ui.define([
         }
       }, this);
 
-      // document links in answers open the review page inside the app (FormattedText would open a new tab)
+      // document links in answers open the review page inside the app (FormattedText would open a new tab);
+      // action links (#/action/<action>/<id>) run the button the AI proposed, after the usual confirmation
       this.byId("askScroll").addEventDelegate({
         onclick: function (e) {
+          const act = e.target && e.target.closest && e.target.closest('a[href^="#/action/"]');
+          if (act) {
+            e.preventDefault();
+            const parts = act.getAttribute("href").split("/");   // ["#", "action", <action>, <id>]
+            const found = this.getView().getModel("ask").getProperty("/messages")
+              .reduce((all, m) => all.concat(m.actions || []), [])
+              .filter((x) => x.action === parts[2] && x.documentId === parts[3]).pop();
+            if (found) { AskActions.run(this, found); }
+            return;
+          }
           const a = e.target && e.target.closest && e.target.closest('a[href^="#/review/"]');
           if (!a) { return; }
           e.preventDefault();
@@ -159,7 +171,12 @@ sap.ui.define([
       try {
         const r = await api.ask(question, history);
         const cards = (r.cards || []).map((c) => ({ documentId: c.documentId, fileName: c.fileName, status: c.status || "", subtitle: cardSubtitle(c) }));
-        reply = { role: "assistant", text: r.answer, html: markdown.render(r.answer, r.citations), citations: r.citations || [], cards: cards };
+        const actions = await AskActions.decorate(r.actions);
+        reply = {
+          role: "assistant", text: r.answer,
+          html: markdown.render(r.answer, r.citations) + AskActions.asHtml(actions),
+          citations: r.citations || [], cards: cards, actions: actions
+        };
       } catch (err) {
         const why = (err && err.message) || "The AI could not answer.";
         reply = { role: "error", text: why, html: markdown.plain(why), cards: [] };

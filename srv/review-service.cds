@@ -79,7 +79,10 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   type Citation  { documentId : UUID; label : String; }
   // A document the answer wants to show as a card (id, file name, status, a few facts). Built from tool results, never from model text.
   type AskCard   { documentId : UUID; fileName : String; status : String; uploaded : String; supplier : String; amount : String; }
-  type AskResult { answer : String; citations : many Citation; cards : many AskCard; }
+  // A button the AI proposes (srv/lib/ask-tools.js proposeAction). Nothing happens until the user clicks and confirms;
+  // the click calls the normal action (submit / validate / DELETE), which checks everything again.
+  type AskAction { action : String; documentId : UUID; fileName : String; status : String; note : String; }
+  type AskResult { answer : String; citations : many Citation; cards : many AskCard; actions : many AskAction; }
   action ask(question : String(2000), history : LargeString) returns AskResult;
 }
 

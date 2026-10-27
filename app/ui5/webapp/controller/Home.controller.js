@@ -8,8 +8,9 @@ sap.ui.define([
   "../model/docFilter",
   "../model/chatbot",
   "./DocDetails",
-  "../model/markdown"
-], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, chatbot, DocDetails, markdown) {
+  "../model/markdown",
+  "./AskActions"
+], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, chatbot, DocDetails, markdown, AskActions) {
   "use strict";
 
   const FIRST = 10;   // rows shown at first
@@ -95,7 +96,7 @@ sap.ui.define([
         prompt: "",
         chips: chatbot.suggestions.slice(0, 3).map((t) => ({ text: t })),
         // the answer shown in the Ask AI card: { question, busy, html, cards }
-        ask: { question: "", busy: false, html: "", cards: [] }
+        ask: { question: "", busy: false, html: "", cards: [], actions: [] }
       }), "home");
       this._chat = [];   // this card's conversation, so a follow-up question has context and can move to Ask AI
 
@@ -244,19 +245,29 @@ sap.ui.define([
       if (home.getProperty("/ask/busy")) { return; }
       const history = this._chat.map((m) => ({ role: m.role, content: m.text }));
       this._chat.push({ role: "user", text: question, html: markdown.plain(question), cards: [] });
-      home.setProperty("/ask", { question: question, busy: true, html: "", cards: [] });
+      home.setProperty("/ask", { question: question, busy: true, html: "", cards: [], actions: [] });
 
       let reply;
+      let actions = [];
       try {
         const r = await api.ask(question, history);
         const cards = (r.cards || []).map((c) => ({ documentId: c.documentId, fileName: c.fileName, status: c.status || "", subtitle: cardSubtitle(c) }));
-        reply = { role: "assistant", text: r.answer, html: markdown.render(r.answer, r.citations), citations: r.citations || [], cards: cards };
+        actions = await AskActions.decorate(r.actions);
+        reply = { role: "assistant", text: r.answer, html: markdown.render(r.answer, r.citations), citations: r.citations || [], cards: cards, actions: actions };
       } catch (err) {
         const why = (err && err.message) || "The AI could not answer.";
-        reply = { role: "error", text: why, html: markdown.plain(why), cards: [] };
+        reply = { role: "error", text: why, html: markdown.plain(why), cards: [], actions: [] };
       }
       this._chat.push(reply);
-      home.setProperty("/ask", { question: question, busy: false, html: reply.html, cards: reply.cards.slice(0, 5) });
+      home.setProperty("/ask", { question: question, busy: false, html: reply.html, cards: reply.cards.slice(0, 5), actions: actions });
+    },
+
+    /** a button the AI proposed: run it (Submit / Delete ask first); a done button greys out */
+    onAskAction: async function (e) {
+      const ctx = e.getSource().getBindingContext("home");
+      const a = ctx.getObject();
+      const done = await AskActions.run(this, a);
+      if (done && a.action !== "open") { this.getView().getModel("home").setProperty(ctx.getPath() + "/done", true); }
     },
 
     onAskCard: function (e) {
@@ -266,13 +277,15 @@ sap.ui.define([
 
     /** the conversation so far moves to the Ask AI page, where it can go on */
     onContinueAsk: function () {
-      this.getOwnerComponent().pendingChat = this._chat.slice();
+      // on the Ask AI page the buttons become links under the answer
+      this.getOwnerComponent().pendingChat = this._chat.map((m) =>
+        (m.actions && m.actions.length ? Object.assign({}, m, { html: m.html + AskActions.asHtml(m.actions) }) : m));
       this.getRouter().navTo("ask");
     },
 
     onClearAsk: function () {
       this._chat = [];
-      this.getView().getModel("home").setProperty("/ask", { question: "", busy: false, html: "", cards: [] });
+      this.getView().getModel("home").setProperty("/ask", { question: "", busy: false, html: "", cards: [], actions: [] });
     },
 
     _goAsk: function (question) {
