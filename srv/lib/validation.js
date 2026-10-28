@@ -9,19 +9,26 @@
  *
  * Same answer shape in both modes: { valid, payload, payloadHash, issues }. Async, because the real one asks SAP.
  */
-const { validate, INVOICE } = require('./validate')
+const { validate, INVOICE, PURCHASE_ORDER, PAYMENT_ADVICE } = require('./validate')
+const sales = require('./s4-sales')
+const payment = require('./s4-payment')
 const strict = require('./strict')
 const cfgOf = require('./s4-config')
 const lookup = require('./s4-lookup')
 const { planPurchaseOrder, netTotal } = require('./s4-map')
 const { parseAmount } = require('./validate')
 
+/**
+ * options: { target, party }  party = the SAP supplier / customer picked on the review screen (Documents.sapSupplier)
+ */
 async function check (documentType, fields, options = {}) {
-  // not an invoice: nothing to check and nothing to ask SAP (validate() returns the postable: false answer)
-  if (documentType !== INVOICE) return validate(documentType, fields, options)
+  const type = documentType || INVOICE
+  // not a postable type: nothing to check and nothing to ask SAP (validate() returns the postable: false answer)
+  if (![INVOICE, PURCHASE_ORDER, PAYMENT_ADVICE].includes(type)) return validate(type, fields, options)
 
   // strict mode without a SAP system: format checks only, never the fake vendors and purchase orders
-  if (cfgOf.mode() === 'mock') return validate(documentType, fields, strict.on() ? { ...options, skipDemo: true } : options)
+  if (cfgOf.mode() === 'mock') return validate(type, fields, strict.on() ? { ...options, skipDemo: true } : options)
+  if (type !== INVOICE) return checkCustomerDocument(type, fields, options)
 
   const target = cfgOf.forcedTarget() || options.target || 'Grow'
   const cfg = cfgOf.settings(target)
@@ -62,6 +69,25 @@ async function check (documentType, fields, options = {}) {
       if (!plan.ok) add('purchaseOrderNumber', order.items.length ? 'po-lines' : 'po-closed', plan.reason)
     }
   }
+  return finish(base, issues)
+}
+
+// A customer's purchase order or payment advice: the format rules, then what SAP says (s4-sales.js / s4-payment.js prepare).
+async function checkCustomerDocument (type, fields, options) {
+  const target = cfgOf.forcedTarget() || options.target || 'Grow'
+  const cfg = cfgOf.settings(target)
+  const base = validate(type, fields, { ...options, target, skipDemo: true })
+  const issues = base.issues.slice()
+  const kind = type === PURCHASE_ORDER ? 'salesOrder' : 'payment'
+  const problems = cfgOf.setupProblems(cfg, { kind })
+  problems.forEach(p => issues.push({ field: null, severity: 'error', code: 'setup', message: p, source: 'Setup' }))
+  if (problems.length) return finish(base, issues)
+  // the SAP checks need readable lines; with format errors they would only repeat them
+  if (issues.some(i => i.severity === 'error' && /^line-|^lines$|^required$/.test(i.code))) return finish(base, issues)
+
+  const payload = JSON.parse(base.payload)
+  const ready = await (kind === 'salesOrder' ? sales : payment).prepare(cfg, payload, { customer: options.party })
+  ready.problems.forEach(p => issues.push({ field: p.field || null, severity: p.severity, code: p.code, message: p.message, source: 'SAP' }))
   return finish(base, issues)
 }
 

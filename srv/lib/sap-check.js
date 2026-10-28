@@ -28,6 +28,14 @@ async function run () {
     lines.push({ target, ok: true, text: `${target}: SAP answered for the invoice, business partner and purchase order APIs.` })
     for (const r of verify(xml)) lines.push({ target, ok: r.ok, text: r.text })
     for (const p of cfgOf.setupProblems(cfg, { hasPurchaseOrder: true })) lines.push({ target, ok: false, text: p })
+    // customer purchase orders and payment advices (optional: invoices work without them)
+    for (const [service, what] of [['salesOrder', 'sales order API (customer purchase orders, SAP_COM_0109)'], ['billing', 'billing document API (payment advices)']]) {
+      try {
+        await client.metadata(cfg, service)
+        lines.push({ target, ok: true, text: `${target}: SAP answered for the ${what}.` })
+      } catch (e) { lines.push({ target, ok: false, text: `${target}: ${what}: ${e.message}` }) }
+    }
+    for (const p of cfgOf.setupProblems(cfg, { kind: 'payment' })) lines.push({ target, ok: false, text: `Payment advices: ${p}` })
   }
   return lines
 }

@@ -237,7 +237,7 @@ const impl = {
       }
       if (a.action === 'validate' || a.action === 'submit') {
         if (submitted) return 'it was already submitted'
-        if (d.docType && d.docType !== 'invoice') return 'only invoices are checked and submitted'
+        if (d.docType && !['invoice', 'purchaseOrder', 'paymentAdvice'].includes(d.docType)) return 'only invoices, purchase orders and payment advices are checked and submitted'
         if (!ACTIVE.includes(d.status)) return `its status is ${d.status}`
       }
       if (a.action === 'submit' && d.validationStatus === 'Invalid') return 'the last SAP check found problems; they must be fixed on the review screen first'

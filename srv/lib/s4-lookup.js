@@ -33,11 +33,30 @@ function similarity (a, b) {
   return (2 * shared) / (A.size + B.size)
 }
 
-const rowOf = (r, how) => ({ supplier: r.Supplier, name: r.SupplierName, blocked: !!r.PostingIsBlocked, how })
+// Suppliers (invoices) and customers (purchase orders, payment advices) are matched the same way. Rows always use
+// the key `supplier` for the SAP number, whatever the kind, so the review screen and its service types stay one shape.
+const KINDS = {
+  supplier: {
+    entity: 'A_Supplier', id: 'Supplier', name: 'SupplierName', select: 'Supplier,SupplierName,PostingIsBlocked',
+    blocked: r => !!r.PostingIsBlocked, aliasTarget: t => t
+  },
+  customer: {
+    entity: 'A_Customer', id: 'Customer', name: 'CustomerName',
+    select: 'Customer,CustomerName,PostingIsBlocked,OrderIsBlockedForCustomer,DeletionIndicator',
+    blocked: r => !!r.PostingIsBlocked || !!r.OrderIsBlockedForCustomer || !!r.DeletionIndicator,
+    aliasTarget: t => `${t}-C`   // aliases share one table; customers get their own "target" so names never mix
+  }
+}
+const kindOf = k => KINDS[k] || KINDS.supplier
+const rowOf = (r, how, kind = 'supplier') => {
+  const K = kindOf(kind)
+  return { supplier: r[K.id], name: r[K.name], blocked: K.blocked(r), how }
+}
 
-async function querySuppliers (cfg, filter, top = 20) {
+async function queryParties (cfg, kind, filter, top = 20) {
+  const K = kindOf(kind)
   const rows = await client.get(cfg, 'partner',
-    `/A_Supplier?$filter=${encodeURIComponent(filter)}&$select=Supplier,SupplierName,PostingIsBlocked&$top=${top}`)
+    `/${K.entity}?$filter=${encodeURIComponent(filter)}&$select=${K.select}&$top=${top}`)
   return Array.isArray(rows) ? rows : []
 }
 
@@ -60,42 +79,43 @@ async function aliasFor (target, name) {
   } catch { return null }
 }
 
-/** Remember that invoices showing `name` come from SAP supplier `supplier` (in this target system). */
-async function rememberAlias (target, name, supplier, supplierName, by) {
+/** Remember that documents showing `name` come from SAP supplier (or customer, kind) `supplier` in this target system. */
+async function rememberAlias (target, name, supplier, supplierName, by, kind = 'supplier') {
   const t = aliasTable()
   const alias = norm(name)
   if (!t || !alias || !supplier) return
-  await t.db.run(UPSERT.into(t.SupplierAliases).entries({ target, alias, supplier, supplierName, createdBy: by || null }))
+  await t.db.run(UPSERT.into(t.SupplierAliases).entries({ target: kindOf(kind).aliasTarget(target), alias, supplier, supplierName, createdBy: by || null }))
   clearCache()
 }
 
 // ---- lookups ------------------------------------------------------------------------------------
 
-/** Vendors for the name on an invoice (see the top of this file). [{ supplier, name, blocked, how }] */
-async function findVendors (cfg, name) {
+/** SAP suppliers (or customers) for the name on a document (see the top of this file). [{ supplier, name, blocked, how }] */
+async function findParties (cfg, kind, name) {
+  const K = kindOf(kind)
   const wanted = String(name || '').trim()
   if (!wanted) return []
 
   // 1. a person's pick wins, and is checked before the cache so a new pick counts at once
-  const alias = await aliasFor(cfg.target, wanted)
+  const alias = await aliasFor(K.aliasTarget(cfg.target), wanted)
   if (alias) return [{ supplier: alias.supplier, name: alias.supplierName || alias.supplier, blocked: false, how: 'alias' }]
 
-  const key = `${cfg.target}|${wanted.toLowerCase()}`
+  const key = `${cfg.target}|${kind}|${wanted.toLowerCase()}`
   const hit = vendorCache.get(key)
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.rows
 
   // 2. exact. Grow's OData V2 has no tolower(): ask with the name as written, then with its longest word,
   //    and do the case-insensitive comparison here
-  let rows = await querySuppliers(cfg, `SupplierName eq '${client.esc(wanted)}'`)
+  let rows = await queryParties(cfg, kind, `${K.name} eq '${client.esc(wanted)}'`)
   if (!rows.length) {
     const word = wanted.split(/\s+/).sort((a, b) => b.length - a.length)[0]
-    if (word) rows = await querySuppliers(cfg, `substringof('${client.esc(word)}',SupplierName)`)
+    if (word) rows = await queryParties(cfg, kind, `substringof('${client.esc(word)}',${K.name})`)
   }
-  let out = rows.filter(r => norm(r.SupplierName) === norm(wanted)).map(r => rowOf(r, 'exact'))
+  let out = rows.filter(r => norm(r[K.name]) === norm(wanted)).map(r => rowOf(r, 'exact', kind))
 
   // 3. same name apart from legal suffixes, upper/lower case and punctuation
   if (!out.length && coreName(wanted)) {
-    const hits = await searchVendors(cfg, wanted, { top: 20 })
+    const hits = await searchParties(cfg, kind, wanted, { top: 20 })
     out = hits.filter(h => coreName(h.name) === coreName(wanted)).map(h => ({ ...h, how: 'same-name' }))
   }
 
@@ -104,19 +124,20 @@ async function findVendors (cfg, name) {
 }
 
 /**
- * Suppliers whose name looks like `text` (or whose number is `text`), best first: [{ supplier, name, blocked, score }].
+ * Suppliers (or customers) whose name looks like `text` (or whose number is `text`), best first: [{ supplier, name, blocked, score }].
  * For the search box on the review screen and for "did you mean" suggestions. Never used to pick on its own.
  * SAP's substringof() is case-sensitive, so each search word is asked in its common spellings (as typed, UPPER, Title).
  */
-async function searchVendors (cfg, text, { top = 10 } = {}) {
+async function searchParties (cfg, kind, text, { top = 10 } = {}) {
+  const K = kindOf(kind)
   const q = String(text || '').trim()
   if (q.length < 2) return []
-  const key = `${cfg.target}|search|${norm(q)}`
+  const key = `${cfg.target}|${kind}|search|${norm(q)}`
   const hit = vendorCache.get(key)
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.rows.slice(0, top)
 
   const conds = []
-  if (/^\d{3,}$/.test(q)) conds.push(`Supplier eq '${client.esc(q)}'`)
+  if (/^\d{3,}$/.test(q)) conds.push(`${K.id} eq '${client.esc(q)}'`)
   const words = q.split(/\s+/)
     .map(w => w.replace(/[^\p{L}\p{N}&-]/gu, ''))
     .filter(w => w.length >= 2 && !LEGAL.has(w.toLowerCase()))
@@ -124,24 +145,29 @@ async function searchVendors (cfg, text, { top = 10 } = {}) {
     .slice(0, 2)
   if (!words.length && !conds.length) words.push(q)
   const spellings = w => [...new Set([w, w.toUpperCase(), w.toLowerCase(), w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()])]
-  for (const w of words) for (const s of spellings(w)) conds.push(`substringof('${client.esc(s)}',SupplierName)`)
+  for (const w of words) for (const s of spellings(w)) conds.push(`substringof('${client.esc(s)}',${K.name})`)
 
-  const rows = await querySuppliers(cfg, conds.join(' or '), 50)
+  const rows = await queryParties(cfg, kind, conds.join(' or '), 50)
   const seen = new Set()
   const out = rows
-    .filter(r => !seen.has(r.Supplier) && seen.add(r.Supplier))
-    .map(r => ({ ...rowOf(r), score: r.Supplier === q ? 1 : Math.round(similarity(q, r.SupplierName) * 100) / 100 }))
+    .filter(r => !seen.has(r[K.id]) && seen.add(r[K.id]))
+    .map(r => ({ ...rowOf(r, undefined, kind), score: r[K.id] === q ? 1 : Math.round(similarity(q, r[K.name]) * 100) / 100 }))
     .sort((a, b) => b.score - a.score || String(a.name).localeCompare(String(b.name)))
   vendorCache.set(key, { at: Date.now(), rows: out })
   return out.slice(0, top)
 }
 
-/** One supplier by its SAP number, or null. { supplier, name, blocked } */
-async function getVendor (cfg, supplier) {
+/** One supplier (or customer) by its SAP number, or null. { supplier, name, blocked } */
+async function getParty (cfg, kind, number) {
+  const K = kindOf(kind)
   const r = await client.get(cfg, 'partner',
-    `/A_Supplier('${client.esc(supplier)}')?$select=Supplier,SupplierName,PostingIsBlocked`, { allowNotFound: true })
-  return r && r.Supplier ? rowOf(r) : null
+    `/${K.entity}('${client.esc(number)}')?$select=${K.select}`, { allowNotFound: true })
+  return r && r[K.id] ? rowOf(r, undefined, kind) : null
 }
+
+const findVendors = (cfg, name) => findParties(cfg, 'supplier', name)
+const searchVendors = (cfg, text, opts) => searchParties(cfg, 'supplier', text, opts)
+const getVendor = (cfg, supplier) => getParty(cfg, 'supplier', supplier)
 
 /** The purchase order with its items, or null when SAP does not know it. */
 async function getPurchaseOrder (cfg, number) {
@@ -179,4 +205,88 @@ async function findInvoice (cfg, { companyCode, supplier, reference }) {
 
 function clearCache () { vendorCache.clear() }
 
-module.exports = { findVendors, searchVendors, getVendor, rememberAlias, getPurchaseOrder, findInvoice, clearCache, similarity, coreName }
+// ---- customers: sales areas, what they ordered before, our open sales orders and billing documents ----------
+
+/** The sales areas a customer is set up for: [{ salesOrg, distributionChannel, division, currency }] */
+async function customerSalesAreas (cfg, customer) {
+  const rows = await client.get(cfg, 'partner',
+    `/A_CustomerSalesArea?$filter=${encodeURIComponent(`Customer eq '${client.esc(customer)}'`)}&$select=SalesOrganization,DistributionChannel,Division,Currency&$top=50`)
+  return (Array.isArray(rows) ? rows : []).map(r => ({
+    salesOrg: r.SalesOrganization, distributionChannel: r.DistributionChannel, division: r.Division, currency: r.Currency
+  }))
+}
+
+/**
+ * What this customer ordered before (their last sales orders): the materials, how the order line called them,
+ * the customer's own number for them, the unit and the last price. Used to find the SAP material for a line that
+ * only says "Aluminium sheet". [{ material, text, customerMaterial, unit, price }], newest first, one per material.
+ */
+async function customerMaterials (cfg, customer) {
+  const filter = `SoldToParty eq '${client.esc(customer)}'`
+  const rows = await client.get(cfg, 'salesOrder',
+    `/A_SalesOrder?$filter=${encodeURIComponent(filter)}&$orderby=SalesOrder desc&$top=30&$expand=to_Item`)
+  const out = new Map()
+  for (const so of Array.isArray(rows) ? rows : []) {
+    for (const i of so.to_Item?.results || so.to_Item || []) {
+      if (!i.Material || out.has(i.Material)) continue
+      const qty = Number(i.RequestedQuantity) || 0
+      const amount = Number(i.NetAmount) || 0
+      out.set(i.Material, {
+        material: i.Material,
+        text: i.SalesOrderItemText || '',
+        customerMaterial: i.MaterialByCustomer || '',
+        unit: i.RequestedQuantityUnit || i.OrderQuantityUnit || '',
+        price: qty > 0 && amount > 0 ? amount / qty : null
+      })
+    }
+  }
+  return [...out.values()]
+}
+
+/** A sales order SAP already has for this customer and their order number, or null. */
+async function findSalesOrder (cfg, { customer, reference }) {
+  const filter = `SoldToParty eq '${client.esc(customer)}' and PurchaseOrderByCustomer eq '${client.esc(reference)}'`
+  const rows = await client.get(cfg, 'salesOrder', `/A_SalesOrder?$filter=${encodeURIComponent(filter)}&$select=SalesOrder,TotalCreditCheckStatus&$top=1`)
+  const r = Array.isArray(rows) ? rows[0] : null
+  return r ? { number: r.SalesOrder, creditBlocked: r.TotalCreditCheckStatus === 'B' } : null
+}
+
+const billingRow = r => {
+  const net = Number(r.TotalNetAmount) || 0
+  const tax = Number(r.TaxAmount) || 0
+  const date = r.BillingDocumentDate ? new Date(Number(/\d+/.exec(r.BillingDocumentDate)?.[0]) || r.BillingDocumentDate) : null
+  return {
+    number: r.BillingDocument,
+    customer: r.SoldToParty || r.PayerParty,
+    payer: r.PayerParty || r.SoldToParty,
+    gross: Math.round((net + tax) * 100) / 100,
+    currency: r.TransactionCurrency,
+    companyCode: r.CompanyCode,
+    accountingDocument: r.AccountingDocument || '',
+    posted: r.AccountingPostingStatus === 'C' && !!r.AccountingDocument,
+    cancelled: !!r.BillingDocumentIsCancelled,
+    // the fiscal year of the journal entry; a calendar fiscal year is assumed when SAP does not say
+    fiscalYear: r.FiscalYear || (date && !isNaN(date) ? String(date.getUTCFullYear()) : '')
+  }
+}
+
+/**
+ * One of OUR invoices to a customer, by the number the customer quotes: the billing document number, or the
+ * journal entry number of it. null when SAP knows neither.
+ */
+async function getBillingDocument (cfg, number) {
+  const n = String(number || '').trim()
+  if (!/^[0-9A-Za-z]{1,10}$/.test(n)) return null
+  const one = await client.get(cfg, 'billing', `/A_BillingDocument('${client.esc(n)}')`, { allowNotFound: true })
+  if (one && one.BillingDocument) return billingRow(one)
+  const rows = await client.get(cfg, 'billing',
+    `/A_BillingDocument?$filter=${encodeURIComponent(`AccountingDocument eq '${client.esc(n)}'`)}&$top=1`)
+  const r = Array.isArray(rows) ? rows[0] : null
+  return r ? billingRow(r) : null
+}
+
+module.exports = {
+  findVendors, searchVendors, getVendor, findParties, searchParties, getParty, rememberAlias,
+  getPurchaseOrder, findInvoice, customerSalesAreas, customerMaterials, findSalesOrder, getBillingDocument,
+  clearCache, similarity, coreName, norm
+}

@@ -7,7 +7,9 @@
 const SERVICES = {
   invoice: '/sap/opu/odata/sap/API_SUPPLIERINVOICE_PROCESS_SRV',
   partner: '/sap/opu/odata/sap/API_BUSINESS_PARTNER',
-  order: '/sap/opu/odata/sap/API_PURCHASEORDER_PROCESS_SRV'
+  order: '/sap/opu/odata/sap/API_PURCHASEORDER_PROCESS_SRV',
+  salesOrder: '/sap/opu/odata/sap/API_SALES_ORDER_SRV',
+  billing: '/sap/opu/odata/sap/API_BILLING_DOCUMENT_SRV'
 }
 
 const { S4Error } = require('./errors')
@@ -107,6 +109,25 @@ async function post (cfg, service, path, data) {
   return unwrap(await res.json())
 }
 
+/**
+ * A SOAP call (the Journal Entry APIs have no OData version). Returns { status, text }.
+ * SAP answers a fault with HTTP 500 and <faultstring>; that becomes an S4Error with SAP's text.
+ */
+async function soap (cfg, path, xml) {
+  const res = await send(cfg, 'POST', path, { headers: { 'Content-Type': 'text/xml; charset=utf-8', Accept: 'text/xml' }, body: xml })
+  const text = await res.text().catch(() => '')
+  if (res.status === 401) throw new S4Error('SAP did not accept the login. Check the communication user or client credentials.', { status: 401 })
+  if (res.status === 403) throw new S4Error('SAP refused access. Check that the communication arrangement (SAP_COM_0002) includes this service and the user may use it.', { status: 403 })
+  if (res.status === 404) throw new S4Error(`SAP has no service at ${path}. Compare the path with the service URL in the SAP_COM_0002 communication arrangement.`, { status: 404 })
+  if (!res.ok) {
+    const fault = /<faultstring[^>]*>([\s\S]*?)<\/faultstring>/.exec(text)
+    throw new S4Error((fault ? xmlText(fault[1]) : `SAP answered ${res.status}`).trim(), { status: res.status })
+  }
+  return { status: res.status, text }
+}
+
+const xmlText = s => String(s).replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+
 /** The service description, used by `npm run check:s4` to confirm the names this app sends exist. */
 async function metadata (cfg, service) {
   const res = await send(cfg, 'GET', SERVICES[service] + '/$metadata', { headers: { Accept: 'application/xml' } })
@@ -116,4 +137,4 @@ async function metadata (cfg, service) {
 
 const esc = s => String(s).replace(/'/g, "''")
 
-module.exports = { S4Error, SERVICES, get, post, metadata, esc }
+module.exports = { S4Error, SERVICES, get, post, soap, metadata, esc, xmlText }

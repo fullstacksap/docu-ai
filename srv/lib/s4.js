@@ -13,11 +13,16 @@ const cfgOf = require('./s4-config')
 const client = require('./s4-client')
 const lookup = require('./s4-lookup')
 const { mapInvoice, marker } = require('./s4-map')
+const sales = require('./s4-sales')
+const payment = require('./s4-payment')
+const { PURCHASE_ORDER, PAYMENT_ADVICE } = require('./validate')
 
 /**
  * @param {object} payload  { header: {name: value}, items: [{name: value}] }
  * @param {string} idempotencyKey  stable key per document, so a retry never posts twice
- * @param {{target?: string, supplier?: string}} [options]  supplier: SAP supplier number picked on the review screen
+ * @param {{target?: string, supplier?: string, docType?: string, paymentRef?: string, onPosted?: Function}} [options]
+ *   supplier: SAP supplier (invoice) or customer (purchase order, payment advice) number picked on the review screen
+ *   docType:  invoice (default) -> supplier invoice, purchaseOrder -> sales order (s4-sales.js), paymentAdvice -> payment (s4-payment.js)
  * @returns {Promise<{reference: string}>}
  */
 const NAMES = { Grow: 'SAP Grow', RISE: 'SAP RISE' }
@@ -34,6 +39,14 @@ async function submit (payload, idempotencyKey, options = {}) {
 
   const cfg = cfgOf.settings(target)
   const { header } = payload
+  if (options.docType === PURCHASE_ORDER || options.docType === PAYMENT_ADVICE) {
+    const kind = options.docType === PURCHASE_ORDER ? 'salesOrder' : 'payment'
+    const missing = cfgOf.setupProblems(cfg, { kind })
+    if (missing.length) throw new client.S4Error(missing.join(' '))
+    return kind === 'salesOrder'
+      ? sales.submit(cfg, payload, { customer: options.supplier })
+      : payment.submit(cfg, payload, idempotencyKey, { customer: options.supplier, paymentRef: options.paymentRef, onPosted: options.onPosted })
+  }
   const problems = cfgOf.setupProblems(cfg, { hasPurchaseOrder: !!header.purchaseOrderNumber })
   if (problems.length) throw new client.S4Error(problems.join(' '))
 

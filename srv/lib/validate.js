@@ -20,7 +20,12 @@
  */
 const crypto = require('crypto')
 
-const INVOICE = 'invoice' // the only document type that can be posted to SAP today
+const INVOICE = 'invoice'               // -> supplier invoice (API_SUPPLIERINVOICE_PROCESS_SRV)
+const PURCHASE_ORDER = 'purchaseOrder'  // a customer's order -> sales order (API_SALES_ORDER_SRV)
+const PAYMENT_ADVICE = 'paymentAdvice'  // a customer's payment -> incoming payment + clearing (Journal Entry SOAP APIs)
+const POSTABLE = [INVOICE, PURCHASE_ORDER, PAYMENT_ADVICE]
+const MAX_CUSTOMER_REFERENCE_LENGTH = 35 // sales order field PurchaseOrderByCustomer (BSTKD)
+const MAX_PAYMENT_REFERENCE_LENGTH = 16  // journal entry reference (XBLNR)
 const REQUIRED = ['documentNumber', 'documentDate', 'senderName', 'grossAmount', 'currencyCode']
 const MAX_REFERENCE_LENGTH = 16 // SAP's invoice reference (XBLNR) holds 16 characters
 const PO_PATTERN = /^\d{10}$/
@@ -97,15 +102,8 @@ const stable = v => {
 }
 
 // ---- the check -------------------------------------------------------------------------------
-function validate (documentType, fields, options = {}) {
-  // Only invoices can be posted. Purchase orders and payment advices are extract-and-review only, so none of the
-  // invoice rules (required fields, totals, master data) apply. postable: false tells callers this is not a check result.
-  if (documentType !== INVOICE) return { valid: true, postable: false, payload: null, payloadHash: null, issues: [] }
-
-  const target = DEMO_SAP[options.target] ? options.target : 'Grow'
-  const sap = DEMO_SAP[target]
-
-  // fields -> { header: {name: value}, items: [{name: value}] }, the shape s4.submit() takes
+/** fields -> { header: {name: value}, items: [{name: value}] } (the shape s4.submit() takes), plus confidence and labels. */
+function split (fields) {
   const header = {}
   const lines = {}
   const confidence = {}
@@ -121,6 +119,27 @@ function validate (documentType, fields, options = {}) {
     }
   }
   const items = Object.keys(lines).map(Number).sort((a, b) => a - b).map(n => lines[n])
+  return { header, items, confidence, label }
+}
+
+const result = (header, items, issues) => {
+  // errors first, then warnings; the order inside each group stays as found, so the output is stable
+  issues.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1))
+  const payload = stable({ header, items }) // what would be sent; the target only decides where
+  const payloadHash = crypto.createHash('sha256').update(payload).digest('hex')
+  return { valid: !issues.some(i => i.severity === 'error'), payload, payloadHash, issues }
+}
+
+function validate (documentType, fields, options = {}) {
+  // A type that cannot be posted (a custom schema): nothing to check. postable: false tells callers this is not a check result.
+  const type = documentType || INVOICE
+  if (!POSTABLE.includes(type)) return { valid: true, postable: false, payload: null, payloadHash: null, issues: [] }
+  if (type === PURCHASE_ORDER) return validateOrder(fields, options)
+  if (type === PAYMENT_ADVICE) return validatePayment(fields, options)
+
+  const target = DEMO_SAP[options.target] ? options.target : 'Grow'
+  const sap = DEMO_SAP[target]
+  const { header, items, confidence, label } = split(fields)
 
   const issues = []
   const add = (field, code, message, severity = 'error', source = 'Mapping') => {
@@ -223,12 +242,115 @@ function validate (documentType, fields, options = {}) {
     }
   }
 
-  // errors first, then warnings; the order inside each group stays as found, so the output is stable
-  issues.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1))
-
-  const payload = stable({ header, items }) // what would be sent; the target only decides where
-  const payloadHash = crypto.createHash('sha256').update(payload).digest('hex')
-  return { valid: !issues.some(i => i.severity === 'error'), payload, payloadHash, issues }
+  return result(header, items, issues)
 }
 
-module.exports = { validate, INVOICE, DEMO_SAP, parseAmount, parseDate }
+// ---- a customer's purchase order -> sales order ---------------------------------------------------
+// SAP prices the order itself and takes the currency from the customer, so amounts are only checked for consistency.
+// What SAP needs: who orders (senderName -> SAP customer), their order number, and per line a material and a quantity.
+const lineLabel = (l, i) => `Line ${i + 1}${l.description ? ` ("${String(l.description).slice(0, 40)}")` : ''}`
+
+function validateOrder (fields, options = {}) {
+  const { header, items, label } = split(fields)
+  const issues = []
+  const lab = key => label[key] || key
+  const add = (field, code, message, severity = 'error') => issues.push({ field, severity, code, message, source: 'Mapping' })
+
+  for (const key of ['documentNumber', 'documentDate', 'senderName']) {
+    const what = { documentNumber: 'the customer\'s order number', documentDate: 'the order date', senderName: 'the customer' }[key]
+    if (!(key in header)) add(null, 'required', `No ${key} was extracted. SAP needs ${what} to create the sales order.`)
+    else if (!header[key]) add(key, 'required', `${lab(key)} is empty. SAP needs ${what} to create the sales order.`)
+  }
+  const ref = header.documentNumber || ''
+  if (ref.length > MAX_CUSTOMER_REFERENCE_LENGTH) add('documentNumber', 'length', `${lab('documentNumber')} is ${ref.length} characters. SAP accepts at most ${MAX_CUSTOMER_REFERENCE_LENGTH}.`)
+  const cur = header.currencyCode || ''
+  if (cur && !CURRENCY_PATTERN.test(cur)) add('currencyCode', 'format', `${lab('currencyCode')} "${cur}" should be a 3-letter code such as MYR or SGD.`)
+
+  const dates = {}
+  for (const key of ['documentDate', 'deliveryDate']) {
+    if (!header[key]) continue
+    dates[key] = parseDate(header[key])
+    if (!dates[key]) add(key, 'format', `${lab(key)} "${header[key]}" is not a date SAP can read. Use a form like 02 Oct 2026 or 2026-10-02.`)
+  }
+  if (dates.documentDate && dates.deliveryDate && dates.deliveryDate < dates.documentDate) add('deliveryDate', 'dates', `${lab('deliveryDate')} is before ${lab('documentDate')}.`, 'warning')
+
+  for (const key of ['netAmount', 'grossAmount']) {
+    if (header[key] && parseAmount(header[key]) === null) add(key, 'format', `${lab(key)} "${header[key]}" is not a plain amount. Use digits with an optional decimal point, like 1,234.50.`)
+  }
+
+  if (!items.length) add(null, 'lines', 'No order lines were extracted. A sales order needs at least one line with a material and a quantity.')
+  items.forEach((l, i) => {
+    const q = parseAmount(l.quantity)
+    if (!l.quantity) add(null, 'line-quantity', `${lineLabel(l, i)} has no quantity.`)
+    else if (q === null || q <= 0) add(null, 'line-quantity', `${lineLabel(l, i)}: quantity "${l.quantity}" is not a positive number.`)
+    if (!l.materialNumber && !l.customerMaterialNumber && !l.senderMaterialNumber && !l.description) {
+      add(null, 'line-material', `${lineLabel(l, i)} has neither a material number nor a description, so the material cannot be found.`)
+    }
+  })
+
+  // consistency of the printed amounts (SAP prices the order itself, so these only warn)
+  const net = header.netAmount ? parseAmount(header.netAmount) : null
+  const lineAmounts = items.map(l => (l.netAmount ? parseAmount(l.netAmount) : null))
+  if (net !== null && lineAmounts.length && lineAmounts.every(a => a !== null)) {
+    const sum = lineAmounts.reduce((a, b) => a + b, 0)
+    if (Math.abs(sum - net) >= TOLERANCE) add('netAmount', 'lines', `Order lines add up to ${money(sum)}, but ${lab('netAmount')} is ${money(net)}.`, 'warning')
+  }
+  return result(header, items, issues)
+}
+
+// ---- a customer's payment advice -> incoming payment that clears their invoices ---------------------
+// Each line names one of OUR invoices (billing document) and what was paid for it. Cash discounts and deductions
+// would leave a residual item, which this app does not post: those advices are cleared by hand in SAP.
+/** What the customer paid for one advice line: the line amount minus discount and deduction. */
+const paidOf = l => {
+  const net = parseAmount(l.netAmount)
+  if (net === null) return null
+  const minus = k => (l[k] ? parseAmount(l[k]) || 0 : 0)
+  return net - minus('discountAmount') - minus('deductionAmount')
+}
+
+function validatePayment (fields, options = {}) {
+  const { header, items, label } = split(fields)
+  const issues = []
+  const lab = key => label[key] || key
+  const add = (field, code, message, severity = 'error') => issues.push({ field, severity, code, message, source: 'Mapping' })
+
+  for (const key of ['documentNumber', 'documentDate', 'senderName', 'grossAmount', 'currencyCode']) {
+    if (!(key in header)) add(null, 'required', `No ${key} was extracted. SAP needs it to post the payment.`)
+    else if (!header[key]) add(key, 'required', `${lab(key)} is empty. SAP needs it to post the payment.`)
+  }
+  const ref = header.documentNumber || ''
+  if (ref.length > MAX_PAYMENT_REFERENCE_LENGTH) add('documentNumber', 'length', `${lab('documentNumber')} is ${ref.length} characters. SAP accepts at most ${MAX_PAYMENT_REFERENCE_LENGTH}.`)
+  const cur = header.currencyCode || ''
+  if (cur && !CURRENCY_PATTERN.test(cur)) add('currencyCode', 'format', `${lab('currencyCode')} "${cur}" should be a 3-letter code such as MYR or SGD.`)
+  if (header.documentDate && !parseDate(header.documentDate)) add('documentDate', 'format', `${lab('documentDate')} "${header.documentDate}" is not a date SAP can read. Use a form like 02 Oct 2026 or 2026-10-02.`)
+  const gross = header.grossAmount ? parseAmount(header.grossAmount) : null
+  if (header.grossAmount && gross === null) add('grossAmount', 'format', `${lab('grossAmount')} "${header.grossAmount}" is not a plain amount. Use digits with an optional decimal point, like 1,234.50.`)
+  else if (gross !== null && gross <= 0) add('grossAmount', 'negative', `${lab('grossAmount')} must be more than zero.`)
+
+  if (!items.length) add(null, 'lines', 'No paid invoices were extracted. The advice must list which invoices are paid.')
+  const seen = new Set()
+  items.forEach((l, i) => {
+    const name = `Line ${i + 1}${l.documentNumber ? ` (invoice ${l.documentNumber})` : ''}`
+    if (!l.documentNumber) add(null, 'line-invoice', `${name} has no invoice number, so SAP cannot tell which invoice is paid.`)
+    else if (seen.has(l.documentNumber)) add(null, 'line-invoice', `${name} appears twice.`)
+    seen.add(l.documentNumber)
+    if (!l.netAmount) add(null, 'line-amount', `${name} has no amount.`)
+    else if (parseAmount(l.netAmount) === null) add(null, 'line-amount', `${name}: amount "${l.netAmount}" is not a plain amount.`)
+    for (const k of ['discountAmount', 'deductionAmount']) {
+      if (!l[k]) continue
+      const v = parseAmount(l[k])
+      if (v === null) add(null, 'line-amount', `${name}: ${k === 'discountAmount' ? 'discount' : 'deduction'} "${l[k]}" is not a plain amount.`)
+      else if (Math.abs(v) >= TOLERANCE) add(null, 'deduction', `${name} has a ${k === 'discountAmount' ? 'discount' : 'deduction'} of ${money(v)}. Payments with discounts or deductions are cleared by hand in SAP (this app clears full payments only).`)
+    }
+  })
+
+  const paid = items.map(paidOf)
+  if (gross !== null && paid.length && paid.every(p => p !== null)) {
+    const sum = paid.reduce((a, b) => a + b, 0)
+    if (Math.abs(sum - gross) >= TOLERANCE) add('grossAmount', 'lines', `The paid invoices add up to ${money(sum)}, but ${lab('grossAmount')} is ${money(gross)}.`)
+  }
+  return result(header, items, issues)
+}
+
+module.exports = { validate, split, paidOf, INVOICE, PURCHASE_ORDER, PAYMENT_ADVICE, POSTABLE, DEMO_SAP, parseAmount, parseDate }
