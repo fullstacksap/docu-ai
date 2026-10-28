@@ -106,7 +106,7 @@ sap.ui.define([
         summary: "",
         checks: [],
         history: [],
-        supplier: { visible: false, text: "", state: "None", note: "", noteState: "None", noteIcon: "", hits: [], options: [] }
+        supplier: { visible: false, kind: "supplier", text: "", state: "None", note: "", noteState: "None", noteIcon: "", hits: [], options: [] }
       };
     },
 
@@ -495,20 +495,27 @@ sap.ui.define([
 
     // ================================================================ SAP supplier
 
-    _supplierInfo: function (m) {
+    /** Invoices come from SAP suppliers; purchase orders and payment advices from SAP customers. */
+    _partyKind: function (docType) {
+      return docType === "purchaseOrder" || docType === "paymentAdvice" ? "customer" : "supplier";
+    },
+
+    _supplierInfo: function (m, kind) {
+      kind = kind || this._partyKind((this.getView().getModel("review").getProperty("/doc") || {}).docType);
       const NOTES = {
         picked: ["Picked on the review screen", "Success", "sap-icon://accept"],
-        alias: ["Matched: picked for this supplier name before", "Success", "sap-icon://accept"],
+        alias: ["Matched: picked for this " + kind + " name before", "Success", "sap-icon://accept"],
         exact: ["Matched automatically by name", "Success", "sap-icon://accept"],
         "same-name": ["Matched automatically by name", "Success", "sap-icon://accept"],
-        ambiguous: ["More than one SAP supplier fits this name. Pick the right one.", "Warning", "sap-icon://alert"],
-        none: ["No SAP supplier has this exact name. Search, or pick one below.", "Warning", "sap-icon://alert"],
+        ambiguous: ["More than one SAP " + kind + " fits this name. Pick the right one.", "Warning", "sap-icon://alert"],
+        none: ["No SAP " + kind + " has this exact name. Search, or pick one below.", "Warning", "sap-icon://alert"],
         unavailable: [m.message || "SAP cannot be asked right now.", "None", "sap-icon://message-information"]
       };
       const n = NOTES[m.how] || NOTES.none;
       const matched = !!m.supplier;
       return {
         visible: true,
+        kind: kind,
         text: matched ? m.name + " (" + m.supplier + ")" : "",
         state: matched ? "None" : (m.how === "unavailable" ? "None" : "Warning"),
         note: m.how === "none" && m.message ? m.message : n[0],
@@ -519,22 +526,23 @@ sap.ui.define([
       };
     },
 
-    /** Invoices only: what SAP supplier this document goes to. */
+    /** Who this document is from in SAP: the supplier of an invoice, the customer of a purchase order or payment advice. */
     _loadSupplier: async function (doc) {
       const model = this.getView().getModel("review");
-      const isInvoice = !doc.docType || doc.docType === "invoice";
-      if (!isInvoice || doc.processing || doc.failed) {
+      const postable = !doc.docType || ["invoice", "purchaseOrder", "paymentAdvice"].indexOf(doc.docType) >= 0;
+      if (!postable || doc.processing || doc.failed) {
         model.setProperty("/supplier", Object.assign({}, this._emptyModel().supplier, { visible: false }));
         return;
       }
       const id = this._docId;
+      const kind = this._partyKind(doc.docType);
       model.setProperty("/supplier", Object.assign({}, this._emptyModel().supplier, {
-        visible: true, note: "Looking for this supplier in SAP…", noteIcon: "sap-icon://search"
+        visible: true, kind: kind, note: "Looking for this " + kind + " in SAP…", noteIcon: "sap-icon://search"
       }));
       let m;
-      try { m = await api.supplierMatch(id); } catch (err) { m = { how: "unavailable", message: "Could not ask SAP for the supplier: " + err.message }; }
+      try { m = await api.supplierMatch(id); } catch (err) { m = { how: "unavailable", message: "Could not ask SAP for the " + kind + ": " + err.message }; }
       if (this._docId !== id) { return; }
-      const info = this._supplierInfo(m);
+      const info = this._supplierInfo(m, kind);
       this._supplierText = info.text;
       model.setProperty("/supplier", info);
     },
@@ -546,7 +554,7 @@ sap.ui.define([
       if (term.length < 2) { return; }
       this._supplierTimer = setTimeout(async () => {
         try {
-          const hits = await api.searchSuppliers(term);
+          const hits = await api.searchSuppliers(term, this.getView().getModel("review").getProperty("/supplier/kind"));
           this.getView().getModel("review").setProperty("/supplier/options", hits);
         } catch (err) {
           MessageToast.show(err.message);
@@ -575,24 +583,25 @@ sap.ui.define([
     _pickSupplier: async function (supplier, name) {
       const id = this._docId;
       const model = this.getView().getModel("review");
+      const kind = model.getProperty("/supplier/kind") || "supplier";
       this._pickingSupplier = true;
       this.getView().setBusy(true);
       try {
         await api.setSupplier(id, supplier, name);
-        history.add(id, "SAP supplier set to " + name + " (" + supplier + ")");
-        MessageToast.show("SAP supplier set to " + name);
+        history.add(id, "SAP " + kind + " set to " + name + " (" + supplier + ")");
+        MessageToast.show("SAP " + kind + " set to " + name);
         // the server checked the document again with this supplier: an earlier result is out of date
         const v = model.getProperty("/validation");
         if (v && (v.status === "valid" || v.status === "invalid")) {
           this._setValidation({ status: "stale", target: v.target, errors: v.errors });
         }
-        const info = this._supplierInfo({ how: "picked", supplier: supplier, name: name });
+        const info = this._supplierInfo({ how: "picked", supplier: supplier, name: name }, kind);
         this._supplierText = info.text;
         model.setProperty("/supplier", info);
         this._loadHistory(300);
         this.getOwnerComponent().getEventBus().publish("doccap", "docsChanged");
       } catch (err) {
-        MessageBox.error("Could not set the supplier: " + err.message);
+        MessageBox.error("Could not set the " + kind + ": " + err.message);
         model.setProperty("/supplier/text", this._supplierText || "");
       } finally {
         this._pickingSupplier = false;
@@ -963,7 +972,7 @@ sap.ui.define([
       this._setValidation({ status: "running", target: target, errors: model.getProperty("/validation/errors") });
 
       // what the browser can check on its own
-      const local = validation.check(this._flat, items);
+      const local = validation.check(this._flat, items, null, (model.getProperty("/doc") || {}).docType);
 
       // what only SAP can check; CAP reads the saved fields, so wait for any edit still being saved
       let remote = [];

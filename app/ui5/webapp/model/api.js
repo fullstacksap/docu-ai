@@ -512,7 +512,8 @@ sap.ui.define([
       const details = [
         { label: "Type", value: TYPE_LABELS[raw.docType] || "" },
         { label: L.party, value: raw.supplierName || v.senderName },
-        { label: "SAP supplier", value: raw.sapSupplier ? raw.sapSupplierName + " (" + raw.sapSupplier + ")" : "" },
+        { label: raw.docType === "purchaseOrder" || raw.docType === "paymentAdvice" ? "SAP customer" : "SAP supplier",
+          value: raw.sapSupplier ? raw.sapSupplierName + " (" + raw.sapSupplier + ")" : "" },
         { label: L.number, value: v.documentNumber },
         { label: L.date, value: v.documentDate },
         { label: "Amount", value: [v.grossAmount, v.currencyCode].filter(Boolean).join(" ") },
@@ -712,15 +713,17 @@ sap.ui.define([
       return { supplier: r.supplier || null, name: r.name || null, how: r.how || "none", message: r.message || null, hits: r.hits || [] };
     },
 
-    /** SAP suppliers by name or number, best first: [{ supplier, name, score, blocked }] */
-    async searchSuppliers(query) {
+    /** SAP suppliers (kind "customer": customers) by name or number, best first: [{ supplier, name, score, blocked }] */
+    async searchSuppliers(query, kind) {
       if (MOCK) {
-        const all = [{ supplier: "1000001", name: "Orion Aviation Supplies Sdn Bhd" }, { supplier: "1000002", name: "Skyline Ground Handling Sdn Bhd" }];
+        const all = kind === "customer"
+          ? [{ supplier: "54100001", name: "Domestic MY Customer 1" }, { supplier: "54100002", name: "Domestic MY Customer 2" }]
+          : [{ supplier: "1000001", name: "Orion Aviation Supplies Sdn Bhd" }, { supplier: "1000002", name: "Skyline Ground Handling Sdn Bhd" }];
         const q = String(query || "").toLowerCase();
         return all.filter((s) => s.name.toLowerCase().includes(q) || s.supplier.includes(q)).map((s) => Object.assign({ score: 1, blocked: false }, s));
       }
       const lit = "'" + String(query || "").replace(/'/g, "''") + "'";
-      const r = await http("GET", "searchSuppliers(query=" + encodeURIComponent(lit) + ")");
+      const r = await http("GET", (kind === "customer" ? "searchCustomers" : "searchSuppliers") + "(query=" + encodeURIComponent(lit) + ")");
       return (r && r.value) || [];
     },
 

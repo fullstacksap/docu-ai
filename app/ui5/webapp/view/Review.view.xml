@@ -128,15 +128,16 @@
                 </link>
               </MessageStrip>
 
-            <!-- SAP supplier (invoices): which SAP supplier this invoice goes to. Matched by name when SAP has it,
-                 otherwise search and pick; the pick is remembered for the next invoice with the same name. -->
+            <!-- SAP supplier (invoices) or SAP customer (purchase orders, payment advices): who this document is from in SAP.
+                 Matched by name when SAP has it, otherwise search and pick; the pick is remembered for the next document
+                 with the same name. -->
             <VBox renderType="Bare" visible="{= !!${review>/supplier/visible} }" class="docaiSupplier sapUiSmallMarginBottom">
-              <Label text="SAP supplier" labelFor="supplierInput"/>
+              <Label text="{= ${review>/supplier/kind} === 'customer' ? 'SAP customer' : 'SAP supplier' }" labelFor="supplierInput"/>
               <Input
                 id="supplierInput"
                 width="100%"
                 value="{review>/supplier/text}"
-                placeholder="Search SAP suppliers by name or number"
+                placeholder="{= ${review>/supplier/kind} === 'customer' ? 'Search SAP customers by name or number' : 'Search SAP suppliers by name or number' }"
                 showSuggestion="true"
                 filterSuggests="false"
                 startSuggestion="2"

@@ -32,6 +32,12 @@ sap.ui.define([], function () {
   // What SAP needs to create a supplier invoice. Everything else is optional.
   const REQUIRED = ["documentNumber", "documentDate", "senderName", "grossAmount", "currencyCode"];
   const MAX_REFERENCE_LENGTH = 16;     // SAP's invoice reference (XBLNR) holds 16 characters
+  // The same rules per document type as srv/lib/validate.js. Order lines and paid invoices are checked on the server.
+  const RULES = {
+    invoice: { required: REQUIRED, maxRef: MAX_REFERENCE_LENGTH, totals: true, what: "create the invoice" },
+    purchaseOrder: { required: ["documentNumber", "documentDate", "senderName"], maxRef: 35, totals: false, what: "create the sales order" },
+    paymentAdvice: { required: REQUIRED, maxRef: 16, totals: false, what: "post the payment" }
+  };
   const PO_PATTERN = /^\d{10}$/;       // SAP purchase order numbers are 10 digits
   const AMOUNT_PATTERN = /^[+-]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/;
   const CURRENCY_PATTERN = /^[A-Z]{3}$/;
@@ -84,7 +90,8 @@ sap.ui.define([], function () {
    * @param {Date}   [today] for tests
    * @returns {Array} errors in the shape described at the top of this file
    */
-  function check(fields, items, today) {
+  function check(fields, items, today, docType) {
+    const rules = RULES[docType] || RULES.invoice;
     const errors = [];
     const by = {};
     (fields || []).forEach((f) => { by[f.key] = f; });
@@ -95,16 +102,16 @@ sap.ui.define([], function () {
     };
 
     // --- required fields
-    REQUIRED.forEach((key) => {
-      if (by[key] && !text(key)) { add(key, "required", label(key) + " is empty. SAP needs it to create the invoice."); }
-      if (!by[key]) { add(null, "required", "No " + key + " was extracted. SAP needs it to create the invoice."); }
+    rules.required.forEach((key) => {
+      if (by[key] && !text(key)) { add(key, "required", label(key) + " is empty. SAP needs it to " + rules.what + "."); }
+      if (!by[key]) { add(null, "required", "No " + key + " was extracted. SAP needs it to " + rules.what + "."); }
     });
 
     // --- formats
     const ref = text("documentNumber");
-    if (ref.length > MAX_REFERENCE_LENGTH) {
+    if (ref.length > rules.maxRef) {
       add("documentNumber", "length", label("documentNumber") + " is " + ref.length +
-        " characters. SAP accepts at most " + MAX_REFERENCE_LENGTH + ".");
+        " characters. SAP accepts at most " + rules.maxRef + ".");
     }
 
     const cur = text("currencyCode");
@@ -143,7 +150,7 @@ sap.ui.define([], function () {
     const net = amounts.netAmount;
     const tax = amounts.taxAmount;
     const gross = amounts.grossAmount;
-    if (net != null && tax != null && gross != null && Math.abs(net + tax - gross) >= TOLERANCE) {
+    if (rules.totals && net != null && tax != null && gross != null && Math.abs(net + tax - gross) >= TOLERANCE) {
       // We cannot know which of the three is wrong. The one the extraction was least sure about is the best guess.
       const key = ["netAmount", "taxAmount", "grossAmount"].reduce((best, k) => {
         const c = by[k].confidence == null ? 1 : by[k].confidence;
@@ -156,7 +163,7 @@ sap.ui.define([], function () {
     }
 
     const lineAmounts = (items || []).map((l) => (l.amount === "" || l.amount == null ? null : parseAmount(l.amount)));
-    if (net != null && lineAmounts.length && lineAmounts.every((n) => n !== null)) {
+    if (rules.totals && net != null && lineAmounts.length && lineAmounts.every((n) => n !== null)) {
       const sum = lineAmounts.reduce((a, b) => a + b, 0);
       if (Math.abs(sum - net) >= TOLERANCE) {
         add("netAmount", "lines", "Line items add up to " + money(sum) + ", but " + label("netAmount") + " is " + money(net) + ".");
