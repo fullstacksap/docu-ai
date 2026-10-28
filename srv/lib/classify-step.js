@@ -1,8 +1,9 @@
 'use strict'
 /**
  * The classification step of runExtraction. Wraps srv/lib/classify.js (AI 3's file) so the pipeline never
- * depends on it while CLASSIFY_ENABLED is off.
- *   CLASSIFY_ENABLED  off by default (1 | true | on | yes turns it on)
+ * can be switched off.
+ *   CLASSIFY_ENABLED  ON by default: every document is extracted with the schema of its own type.
+ *                     0 | false | off | no switches it off (then every document is treated as an invoice).
  *   CLASSIFY_MODULE   tests only: path (from the repo root) of a fake classifier module
  * Accept at confidence >= 0.8 (inclusive) and a supported type; anything else, a classifier error or a
  * missing text layer (method 'none') means Needs type.
@@ -11,7 +12,7 @@ const path = require('path')
 
 const THRESHOLD = 0.8
 const TYPES = ['invoice', 'purchaseOrder', 'paymentAdvice']
-const enabled = () => /^(1|true|on|yes)$/i.test(String(process.env.CLASSIFY_ENABLED || '').trim())
+const enabled = () => !/^(0|false|off|no)$/i.test(String(process.env.CLASSIFY_ENABLED || '').trim())
 const loadClassify = () => require(process.env.CLASSIFY_MODULE ? path.resolve(process.cwd(), process.env.CLASSIFY_MODULE) : './classify').classify
 
 /** @returns {Promise<{ran:boolean, needsType:boolean, docType?:string|null, suggestedType?:string|null, classifyConfidence?:number, classifyMethod?:string, reason?:string}>} */
