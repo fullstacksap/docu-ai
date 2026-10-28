@@ -112,6 +112,19 @@ function takeCards (answer, seen) {
   return { text, cards }
 }
 
+// gpt-oss on Groq now and then writes a tool call Groq cannot read and answers 400 "tool_use_failed".
+// Asking again almost always works, so one retry before giving up.
+const RETRYABLE = /tool_use_failed|failed to call a function|failed_generation|output_parse_failed/i
+async function chat (args) {
+  try {
+    return await llm.chat(args)
+  } catch (e) {
+    if (!RETRYABLE.test(String(e && e.message))) throw e
+    log.warn('the model wrote a tool call that could not be read; asking once more')
+    return llm.chat(args)
+  }
+}
+
 /** Handler for the unbound action ask(question, history). `srv` is the ReviewService. */
 async function ask (srv, req) {
   const question = String(req.data.question || '').trim()
@@ -132,7 +145,7 @@ async function ask (srv, req) {
 
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const reply = await llm.chat({ messages, tools: tools.definitions })
+      const reply = await chat({ messages, tools: tools.definitions })
 
       if (!reply.toolCalls.length) {
         const { text, cards } = takeCards((reply.content || '').trim(), seen)
@@ -164,7 +177,12 @@ async function ask (srv, req) {
     return { answer: 'I could not finish looking that up. Try a more specific question.', citations: [], cards: [], actions: [] }
   } catch (e) {
     log.error('ask failed', e.message)
-    return req.reject(502, e instanceof llm.LlmError ? e.message : 'Something went wrong while answering. Try again.')
+    // Not a 502: in production CAP replaces the text of every 5xx error with "Bad Gateway", so the user never saw
+    // why. The reason goes back as an answer marked error; the screen shows it as an error message.
+    const answer = e instanceof llm.LlmError
+      ? 'The AI could not answer: ' + e.message
+      : 'Something went wrong while answering. Try again.'
+    return { answer, citations: [], cards: [], actions: [], error: true }
   }
 }
 

@@ -758,6 +758,8 @@ sap.ui.define([
         return { answer: "(Mock mode) " + chatbot.demoAnswer(question, docs), citations: [], cards: chatbot.demoCards(question, docs) };
       }
       const r = await http("POST", "ask", { body: { question: question, history: JSON.stringify(history || []) } });
+      // the server sends a failed answer as { error: true, answer: <why> }; it is thrown like any other error
+      if (r && r.error) { throw new Error(r.answer || "The AI could not answer."); }
       return { answer: (r && r.answer) || "", citations: (r && r.citations) || [], cards: (r && r.cards) || [], actions: (r && r.actions) || [] };
     },
 
