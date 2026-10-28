@@ -44,6 +44,8 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   type SupplierMatch { supplier : String; name : String; how : String; message : String; hits : many SupplierHit; }
   // the search box on the review screen: by name or SAP supplier number
   function searchSuppliers(query : String) returns many SupplierHit;
+  // the same for customers (purchase orders and payment advices); `supplier` in the result is the customer number
+  function searchCustomers(query : String) returns many SupplierHit;
 
   // History on the review screen. Written by the server only.
   entity History as projection on docx.DocumentHistory;
@@ -107,6 +109,7 @@ annotate ReviewService.Documents with {
   purchaseOrderNumber @readonly;
   sapSupplier         @readonly;   // changed only through setSupplier
   sapSupplierName     @readonly;
+  sapPaymentRef       @readonly;   // set by submit only
   validationStatus    @readonly;
   validationTarget    @readonly;
   validationIssues    @readonly;

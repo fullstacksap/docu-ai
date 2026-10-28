@@ -41,9 +41,13 @@ entity Documents : cuid, managed {
   // copied from the extracted header fields (senderName, purchaseOrderNumber) so search and Ask AI can query them directly
   supplierName        : String(500);
   purchaseOrderNumber : String(50);
-  // the SAP supplier this invoice goes to: picked on the review screen, or matched automatically. Submit uses it.
+  // the SAP supplier this invoice goes to, or the SAP customer of a purchase order / payment advice:
+  // picked on the review screen, or matched automatically. Submit uses it.
   sapSupplier         : String(10);
   sapSupplierName     : String(80);
+  // payment advice: the incoming payment SAP posted ("1400000012/2026"), kept even when the clearing after it failed,
+  // so a retry never posts the payment twice (srv/lib/s4-payment.js)
+  sapPaymentRef       : String(40);
   // result of the last validation (srv/lib/validate.js). validationStatus null = not validated yet
   validationStatus    : String(10);    // Valid | Invalid
   validationTarget    : String(10);    // Grow | RISE: validation depends on the target system
