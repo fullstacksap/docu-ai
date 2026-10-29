@@ -2,24 +2,49 @@
   xmlns="sap.m"
   xmlns:core="sap.ui.core">
 
-  <!-- Files that BPA delivered and nobody has extracted yet. Picking one puts it in the file box. -->
-  <Dialog title="{i18n>inboxDialogTitle}" contentWidth="32rem" contentHeight="22rem" draggable="true" resizable="false">
+  <!-- Files that BPA delivered and nobody has extracted yet. Each row: a type (Auto = the classifier decides) and Extract.
+       Refresh asks the server again (the list also refreshes on its own). -->
+  <Dialog contentWidth="40rem" contentHeight="24rem" draggable="true" resizable="true">
+    <customHeader>
+      <Bar>
+        <contentLeft><Title text="{i18n>inboxDialogTitle}" level="H5"/></contentLeft>
+        <contentRight>
+          <Button icon="sap-icon://refresh" type="Transparent" tooltip="{i18n>inboxRefresh}" press=".onInboxRefresh"/>
+        </contentRight>
+      </Bar>
+    </customHeader>
     <content>
       <MessageStrip
         text="{i18n>inboxDialogHint}"
         showIcon="true"
         class="sapUiSmallMargin"/>
-      <List
-        mode="None"
+      <Table
         items="{path: 'bar>/inbox', templateShareable: false}"
-        noDataText="{i18n>inboxEmpty}"
-        itemPress=".onInboxSelect">
-        <StandardListItem
-          type="Active"
-          icon="sap-icon://pdf-attachment"
-          title="{bar>fileName}"
-          description="{bar>description}"/>
-      </List>
+        noDataText="{i18n>inboxEmpty}">
+        <columns>
+          <Column><Text text="File"/></Column>
+          <Column width="11rem"><Text text="Type"/></Column>
+          <Column width="7rem" hAlign="End"><Text text=""/></Column>
+        </columns>
+        <items>
+          <ColumnListItem vAlign="Middle">
+            <HBox renderType="Bare" alignItems="Center">
+              <core:Icon src="{bar>icon}" class="sapUiTinyMarginEnd"/>
+              <VBox renderType="Bare">
+                <Text text="{bar>fileName}" wrapping="false"/>
+                <Text text="{bar>description}" class="docaiMeta"/>
+              </VBox>
+            </HBox>
+            <Select selectedKey="{bar>type}" width="100%">
+              <core:Item key="" text="Auto"/>
+              <core:Item key="invoice" text="Invoice"/>
+              <core:Item key="purchaseOrder" text="Purchase order"/>
+              <core:Item key="paymentAdvice" text="Payment advice"/>
+            </Select>
+            <Button text="Extract" icon="sap-icon://accept" type="Accept" press=".onInboxExtract"/>
+          </ColumnListItem>
+        </items>
+      </Table>
     </content>
     <endButton>
       <Button text="{i18n>close}" press=".onInboxClose"/>
