@@ -38,9 +38,14 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
     function supplierMatch() returns SupplierMatch;
     // a person picks the SAP supplier; the name on the invoice is remembered for the next one
     action setSupplier(supplier : String, name : String) returns Documents;
+    // what became of the document in SAP, read live (srv/lib/s4-status.js); null when nothing was sent
+    function sapStatus() returns SapStatus;
   };
 
   // how: picked (on the review screen) | alias (picked before for this name) | exact | same-name | ambiguous | none | unavailable
+  type SapStatusRow { label : String; value : String; link : String; }
+  type SapLink      { text : String; url : String; }
+  type SapStatus    { status : String; state : String; note : String; rows : many SapStatusRow; links : many SapLink; }
   type SupplierHit   { supplier : String; name : String; score : Double; blocked : Boolean; }
   type SupplierMatch { supplier : String; name : String; how : String; message : String; hits : many SupplierHit; }
   // the search box on the review screen: by name or SAP supplier number
@@ -70,7 +75,9 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
 
   // Settings the UI shows but cannot change. The threshold is decided on the server (srv/lib/config.js).
   // target: the SAP system this deployment sends to (Grow or RISE), decided on the server (srv/review-service.js pickTarget)
-  type Config { confidenceThreshold : Double; target : String; }
+  // sapLinks: "Open in Grow" link templates ({number} {year} {companyCode}); null when the launchpad address is unknown
+  type SapLinks { invoice : String; salesOrder : String; billing : String; journalEntry : String; }
+  type Config { confidenceThreshold : Double; target : String; sapLinks : SapLinks; }
   function config() returns Config;
 
   // The logged-in user, for the greeting on Home. name = first name ('' when unknown).
@@ -146,7 +153,7 @@ annotate ReviewService.ExtractedFields with {
 // Background work (extraction) runs as a privileged user inside the service, so it is not affected.
 // New documents: any logged-in user may create one; createdBy is filled in by the framework.
 annotate ReviewService.Documents with @restrict: [
-  { grant: ['CREATE', 'READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate', 'setType', 'supplierMatch', 'setSupplier'], to: 'user' },
+  { grant: ['CREATE', 'READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate', 'setType', 'supplierMatch', 'setSupplier', 'sapStatus'], to: 'user' },
   { grant: '*', to: 'admin' }
 ];
 

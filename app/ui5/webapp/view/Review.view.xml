@@ -128,6 +128,32 @@
                 </link>
               </MessageStrip>
 
+            <!-- After submit: what became of the document in SAP, read live, with a link into the SAP launchpad -->
+            <VBox renderType="Bare" visible="{= !!${review>/sap} }" class="docaiSapPanel sapUiSmallMarginBottom">
+              <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween">
+                <HBox renderType="Bare" alignItems="Center">
+                  <Title text="{review>/sapTitle}" level="H6" class="sapUiSmallMarginEnd"/>
+                  <ObjectStatus text="{review>/sap/status}" state="{review>/sap/state}" inverted="true"/>
+                </HBox>
+                <HBox renderType="Bare" alignItems="Center">
+                  <Button icon="sap-icon://refresh" type="Transparent" tooltip="Ask SAP again" press=".onSapRefresh"/>
+                  <Button
+                    text="Open in SAP"
+                    icon="sap-icon://action"
+                    visible="{= (${review>/sap/links} || []).length > 0 }"
+                    press=".onSapOpen"/>
+                </HBox>
+              </HBox>
+              <Text text="{review>/sap/note}" visible="{= !!${review>/sap/note} }" class="docaiMeta sapUiTinyMarginTop"/>
+              <VBox renderType="Bare" items="{path: 'review>/sap/rows', templateShareable: false}" class="sapUiTinyMarginTop">
+                <HBox renderType="Bare" justifyContent="SpaceBetween" class="docaiSapRow">
+                  <Label text="{review>label}"/>
+                  <Link text="{review>value}" href="{review>link}" target="_blank" visible="{= !!${review>link} }"/>
+                  <Text text="{review>value}" visible="{= !${review>link} }" textAlign="End"/>
+                </HBox>
+              </VBox>
+            </VBox>
+
             <!-- Document type: what the classifier decided (or a person picked). Changing it extracts again with that
                  type's schema. A scan without text, or an unsure classifier, leaves the document on "Needs type". -->
             <MessageStrip

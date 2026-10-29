@@ -107,6 +107,8 @@ sap.ui.define([
         checks: [],
         history: [],
         type: { visible: false, key: "", editable: false, note: "", needsText: "" },
+        sap: null,
+        sapTitle: "In SAP",
         supplier: { visible: false, kind: "supplier", text: "", state: "None", note: "", noteState: "None", noteIcon: "", hits: [], options: [] }
       };
     },
@@ -143,6 +145,7 @@ sap.ui.define([
         if (doc.processing) { this._startPoll(); }
         this._loadHistory();
         this._loadSupplier(doc);
+        this._loadSap(doc);
       } catch (err) {
         view.setBusy(false);
         MessageBox.error("Could not load this document: " + err.message);
@@ -494,6 +497,30 @@ sap.ui.define([
           if (this._docId === id) { this.getView().getModel("review").setProperty("/history", history.list(id)); }
         } catch (err) { /* the history is not worth an error message; the next load tries again */ }
       }, delay || 0);
+    },
+
+    // ================================================================ in SAP (after submit)
+
+    /** What became of the document in SAP (srv/lib/s4-status.js). Only for submitted documents; read live. */
+    _loadSap: async function (doc) {
+      const model = this.getView().getModel("review");
+      model.setProperty("/sapTitle", "In " + (TARGET_NAMES[this._target] || "SAP"));
+      if (!doc || !doc.sapNo) { model.setProperty("/sap", null); return; }
+      const id = this._docId;
+      model.setProperty("/sap", { status: "Checking…", state: "None", note: "", rows: [], links: [] });
+      let s;
+      try { s = await api.sapStatus(id); } catch (err) { s = { status: "Unknown", state: "None", note: "Could not ask SAP: " + err.message, rows: [], links: [] }; }
+      if (this._docId !== id) { return; }
+      model.setProperty("/sap", s);
+    },
+
+    onSapRefresh: function () {
+      this._loadSap(this.getView().getModel("review").getProperty("/doc"));
+    },
+
+    onSapOpen: function () {
+      const links = this.getView().getModel("review").getProperty("/sap/links") || [];
+      if (links[0]) { window.open(links[0].url, "_blank", "noopener"); }
     },
 
     // ================================================================ document type
@@ -1039,10 +1066,38 @@ sap.ui.define([
         MessageToast.show("Validated and submitted to " + (TARGET_NAMES[target] || target) + (api.isMock ? " (mock)" : ""));
         this._router.navTo("documents", { "?query": { stage: "submitted" } });
       } catch (err) {
-        MessageBox.error("Submit failed: " + err.message);
+        this._showSubmitError(err, target);
       } finally {
         view.setBusy(false);
       }
+    },
+
+    /**
+     * Why SAP did not take the document, in words a person can act on: SAP's own reason, plus what to do for the
+     * common ones. The server sends SAP's text (srv/review-service.js answers SAP errors with 424, not 5xx).
+     */
+    _showSubmitError: function (err, target) {
+      const name = TARGET_NAMES[target] || "SAP";
+      const reason = String((err && err.message) || "Unknown error").replace(/^Submit failed:\s*/i, "");
+      const HINTS = [
+        [/posting period|period .* not open|allowed posting periods/i,
+          "The posting period in SAP is closed for today's date. Ask your SAP admin to open the current period (app \u201cManage Posting Periods\u201d), or to set a posting date in an open period for this app."],
+        [/already has (an invoice|sales order)|duplicate/i,
+          "This document is already in SAP, so it was not created again. Open the existing one in SAP instead."],
+        [/not configured|not connected|is not set up/i,
+          "The connection to SAP is not set up on this system. Ask the administrator."],
+        [/did not accept the login|refused access|401|403/i,
+          "SAP refused the app's login. Ask the administrator to check the communication user and arrangement."],
+        [/could not reach|timed? ?out|ECONN|ETIMEDOUT|ENOTFOUND/i,
+          "SAP could not be reached just now. Try again in a few minutes."],
+        [/bad gateway|internal server error/i,
+          "The server did not pass on SAP's reason. Check the notifications (bell) for the details, or the server log."]
+      ];
+      const hint = (HINTS.find((h) => h[0].test(reason)) || [null, ""])[1];
+      MessageBox.error(hint ? reason + "\n\nWhat to do: " + hint : reason, {
+        title: "Not sent to " + name,
+        contentWidth: "30rem"
+      });
     },
 
     // ================================================================ validation

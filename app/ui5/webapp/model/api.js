@@ -57,6 +57,27 @@ sap.ui.define([
     return MIME_BY_EXT[ext] || t || "application/octet-stream";
   }
 
+  // "Open in Grow" link templates from the server's config(): { invoice, salesOrder, billing, journalEntry }
+  let sapLinks = null;
+  let sapLinksLoading = null;
+
+  /** SAP's own number of a submitted document, short for the lists, and its link into the SAP launchpad. */
+  function sapRef(d) {
+    const ref = String(d.submittedRef || "");
+    const fill = (tpl, v) => (tpl ? tpl.replace(/\{(\w+)\}/g, (m, k) => encodeURIComponent(v[k] || "")) : null);
+    let m = /(\w+)\/(\d{4})/.exec(ref);
+    const links = sapLinks || {};
+    if (d.docType === "paymentAdvice") {
+      const p = /(\w+)\/(\d{4})/.exec(String(d.sapPaymentRef || ref));
+      return p ? { no: p[1], url: fill(links.journalEntry, { number: p[1], year: p[2], companyCode: d.sapCompanyCode || "" }) } : null;
+    }
+    if (d.docType === "purchaseOrder") {
+      m = /Sales order (\w+)/i.exec(ref);
+      return m ? { no: m[1], url: fill(links.salesOrder, { number: m[1] }) } : null;
+    }
+    return m ? { no: m[1], url: fill(links.invoice, { number: m[1], year: m[2] }) } : (ref ? { no: ref, url: null } : null);
+  }
+
   function idLiteral(id) {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
       ? id
@@ -130,8 +151,20 @@ sap.ui.define([
       supplier: d.sapSupplierName || d.supplierName || "",
       poNumber: d.purchaseOrderNumber || "",
       // under the file name in the lists: the type, plus the inbox sender when there is one
-      subtitle: [d.status === "Needs type" ? "Type not chosen yet" : (TYPE_LABELS[d.docType] || ""), d.sender ? source + " · " + d.sender
-        : (["manual", "upload"].includes(String(source).toLowerCase()) ? "" : source)].filter(Boolean).join(" · "),
+      // the type has its own column; under the name only where it came from, when that tells something
+      subtitle: d.sender ? source + " · " + d.sender
+        : (["manual", "upload"].includes(String(source).toLowerCase()) ? "" : source),
+      typeText: d.status === "Needs type" ? "Not chosen" : (TYPE_LABELS[d.docType] || "–"),
+      // SAP's own number after submit ("5105600551"), with a link into the SAP launchpad when the address is known
+      sapNo: (sapRef(d) || {}).no || "",
+      sapUrl: (sapRef(d) || {}).url || "",
+      // the look of the lists (css/doctable.css): a coloured tag per type and per stage, an icon per file kind
+      typeTone: d.status === "Needs type" ? "warning" : ({ invoice: "invoice", purchaseOrder: "order", paymentAdvice: "payment" }[d.docType] || "neutral"),
+      typeIcon: d.status === "Needs type" ? "sap-icon://question-mark"
+        : ({ invoice: "sap-icon://receipt", purchaseOrder: "sap-icon://cart", paymentAdvice: "sap-icon://money-bills" }[d.docType] || ""),
+      stageTone: ({ review: "warning", needstype: "warning", ready: "success", submitted: "success", failed: "error",
+        extracting: "info", extracted: "info", duplicate: "neutral" })[st.key] || "neutral",
+      fileIcon: String(d.mimeType || "").indexOf("image/") === 0 ? "sap-icon://attachment-photo" : "sap-icon://pdf-attachment",
       // received (e.g. from BPA) and not extracted yet: the only state in which Extract may run
       canExtract: String(d.intakeStatus || "").toLowerCase() === "received" && !(d.fieldCount > 0),
       sourceText: d.sender ? source + " · " + d.sender : source,
@@ -439,7 +472,15 @@ sap.ui.define([
   return {
     isMock: MOCK,
 
+    /** the "Open in Grow" links are needed before rows are built; asked once */
+    async _links() {
+      if (MOCK || sapLinks) { return; }
+      sapLinksLoading = sapLinksLoading || this.config().catch(() => { sapLinks = {}; });
+      await sapLinksLoading;
+    },
+
     async listDocuments() {
+      await this._links();
       if (MOCK) {
         await mockLoad();
         return mock.docs.filter((d) => d.status !== "Duplicate").map(normDoc);
@@ -463,6 +504,7 @@ sap.ui.define([
             (!state.to || new Date(d.uploadedAt) < new Date(state.to.getTime() + 864e5)));
         return { rows: rows.slice(skip || 0, (skip || 0) + top), count: rows.length };
       }
+      await this._links();
       const r = await http("GET", CONFIG.documents + "?" + docQuery.page(state, top, skip));
       return { rows: (r.value || []).map(normDoc), count: Number(r["@odata.count"]) || 0 };
     },
@@ -562,10 +604,27 @@ sap.ui.define([
       } else if (!MOCK && fields.length) {
         result = { validationText: "Not checked against SAP yet", validationState: "None", validationIcon: "sap-icon://pending" };
       }
+      // submitted: what became of it in SAP, read live
+      let sap = null;
+      if (!MOCK && (raw.submittedRef || raw.sapPaymentRef)) {
+        try { sap = await this.sapStatus(docId); } catch (e) { sap = { status: "Unknown", state: "None", note: "Could not ask SAP: " + e.message, rows: [], links: [] }; }
+      }
       return Object.assign({
         details: details,
-        issues: errors.slice(0, 3).map((i) => ({ text: i.message || String(i) }))
+        issues: errors.slice(0, 3).map((i) => ({ text: i.message || String(i) })),
+        sap: sap
       }, result);
+    },
+
+    /**
+     * What became of a submitted document in SAP, read live: { status, state, note, rows: [{label, value, link}],
+     * links: [{text, url}] }, or null when nothing went to SAP (srv/lib/s4-status.js).
+     */
+    async sapStatus(docId) {
+      if (MOCK) { return null; }
+      const r = await http("GET", CONFIG.documents + "(" + idLiteral(docId) + ")/ReviewService.sapStatus()");
+      if (!r || !r.status) { return null; }
+      return { status: r.status, state: r.state || "None", note: r.note || "", rows: r.rows || [], links: r.links || [] };
     },
 
     async getFields(docId) {
@@ -711,9 +770,11 @@ sap.ui.define([
     async config() {
       if (MOCK) { return { confidenceThreshold: 0.85, target: "Grow" }; }
       const r = await http("GET", "config()");
+      sapLinks = r.sapLinks || {};
       return {
         confidenceThreshold: typeof r.confidenceThreshold === "number" ? r.confidenceThreshold : null,
-        target: r.target || null   // "Grow" | "RISE": the one SAP system of this deployment
+        target: r.target || null,   // "Grow" | "RISE": the one SAP system of this deployment
+        sapLinks: sapLinks
       };
     },
 

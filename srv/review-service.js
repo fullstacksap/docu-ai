@@ -17,6 +17,7 @@ const { classifyDocument, TYPES: SUPPORTED_TYPES } = require('./lib/classify-ste
 const { resolveSchemaFromTable } = require('./lib/resolve-schema')
 const { seedSchemas, syncSchemas } = require('./lib/schemas')
 const { explain, clip, errorText } = require('./lib/errors')
+const { sapStatus, linkTemplates: sapLinks } = require('./lib/s4-status')
 const REQUIRED_FOR_SUBMIT = {
   invoice: ['documentNumber', 'documentDate', 'grossAmount', 'currencyCode', 'senderName'],
   purchaseOrder: ['documentNumber', 'documentDate', 'senderName'],
@@ -509,7 +510,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
       }
       const target = pickTarget(req.data.target, doc.validationTarget)
       let result
-      try { result = await runValidation(ID, target) } catch (e) { return req.error(502, 'Could not check this document against SAP: ' + e.message) }
+      try { result = await runValidation(ID, target) } catch (e) { return req.error(424, 'Could not check this document against SAP: ' + e.message) }
       const errors = result.issues.filter(i => i.severity === 'error').length
       log.info(`document ${ID}: validated by ${req.user.id} against ${target}: ${result.valid ? 'valid' : errors + ' error(s)'}`)
       await logHistory(ID, `Validated for ${TARGET_NAMES[target] || target}: ` + (result.valid ? 'passed' : `${errors} problem${errors === 1 ? '' : 's'}`), req.user)
@@ -542,7 +543,7 @@ module.exports = class ReviewService extends cds.ApplicationService {
       // and send exactly the payload that was just checked: the one whose hash is stored on the document.
       const target = pickTarget(req.data.target, doc.validationTarget)
       let check
-      try { check = await checkDocument(doc.docType, fields, { target, party: doc.sapSupplier || undefined }) } catch (e) { return req.error(502, 'Could not check this document against SAP: ' + e.message) }
+      try { check = await checkDocument(doc.docType, fields, { target, party: doc.sapSupplier || undefined }) } catch (e) { return req.error(424, 'Could not check this document against SAP: ' + e.message) }
       if (!check.valid) {
         const problems = check.issues.filter(i => i.severity === 'error')
         return req.error(422, `Cannot submit: SAP would reject this document (${problems.length} problem${problems.length > 1 ? 's' : ''}). ` +
@@ -578,12 +579,27 @@ module.exports = class ReviewService extends cds.ApplicationService {
           await notify(ID, 'SubmitFailed', why.message)
           await logHistory(ID, 'Submit failed: ' + clip(why.message, 300), req.user)
         })
-        return req.error(502, 'Submit failed: ' + why.message)
+        return req.error(424, why.message)
       }
       return reload(ID)
     })
 
-    this.on('config', () => ({ confidenceThreshold: CONFIDENCE_THRESHOLD, target: pickTarget() }))
+    this.on('config', () => ({ confidenceThreshold: CONFIDENCE_THRESHOLD, target: pickTarget(), sapLinks: sapLinks(pickTarget()) }))
+
+    // "In SAP" on the review screen and the details panel: read live from SAP, nothing stored
+    this.on('sapStatus', Documents, async req => {
+      const ID = idOf(req)
+      const doc = await db.run(SELECT.one.from(Docs).columns('docType', 'submittedRef', 'sapPaymentRef', 'status').where({ ID }))
+      if (!doc) return req.error(404, 'Document not found')
+      try {
+        return await sapStatus(doc, { target: pickTarget() })
+      } catch (e) {
+        return { status: 'Unknown', state: 'None', note: 'Could not ask SAP right now: ' + explain(e).message, rows: [], links: [] }
+      }
+    })
+
+    // SAP errors are answered with 424 (failed dependency), not 502/503: in production CAP replaces the text of every
+    // 5xx error with a bare "Bad Gateway", and the person needs SAP's own reason ("posting period closed", ...).
 
     // Who is looking: the Home greeting uses the first name. From the login (XSUAA / IAS given name), else from the
     // user id ("siti.aminah@company.com" -> "Siti"). Empty when it cannot be told.
@@ -612,11 +628,11 @@ module.exports = class ReviewService extends cds.ApplicationService {
       const q = String(req.data.query || '').trim()
       if (q.length < 2) return []
       const why = supplierUnavailable()
-      if (why) return req.error(503, why)
+      if (why) return req.error(424, why)
       if (s4config.mode() === 'mock') return mockSearch(q)
       try {
         return await lookup.searchVendors(s4config.settings(pickTarget()), q, { top: 10 })
-      } catch (e) { return req.error(502, 'Could not search the SAP suppliers: ' + explain(e).message) }
+      } catch (e) { return req.error(424, 'Could not search the SAP suppliers: ' + explain(e).message) }
     })
 
     // the same search for customers (purchase orders and payment advices come from customers)
@@ -624,11 +640,11 @@ module.exports = class ReviewService extends cds.ApplicationService {
       const q = String(req.data.query || '').trim()
       if (q.length < 2) return []
       const why = supplierUnavailable()
-      if (why) return req.error(503, why)
+      if (why) return req.error(424, why)
       if (s4config.mode() === 'mock') return mockSearch(q, 'customer')
       try {
         return await lookup.searchParties(s4config.settings(pickTarget()), 'customer', q, { top: 10 })
-      } catch (e) { return req.error(502, 'Could not search the SAP customers: ' + explain(e).message) }
+      } catch (e) { return req.error(424, 'Could not search the SAP customers: ' + explain(e).message) }
     })
 
     // The name the document gives for its sender: the supplier on an invoice (Documents.supplierName), the customer on
@@ -678,14 +694,14 @@ module.exports = class ReviewService extends cds.ApplicationService {
       if (!supplier) return req.error(400, `Choose a ${kind}.`)
       if (doc.status === 'Submitted' || doc.submittedRef) return req.error(409, `Already submitted, the ${kind} cannot be changed.`)
       const why = supplierUnavailable()
-      if (why) return req.error(503, why)
+      if (why) return req.error(424, why)
 
       // the number must exist in SAP; its name comes from SAP, not from the browser
       let name = String(req.data.name || '').slice(0, 80)
       if (s4config.mode() !== 'mock') {
         let party
         try { party = await lookup.getParty(s4config.settings(pickTarget()), kind, supplier) } catch (e) {
-          return req.error(502, `Could not check the ${kind} in SAP: ` + explain(e).message)
+          return req.error(424, `Could not check the ${kind} in SAP: ` + explain(e).message)
         }
         if (!party) return req.error(400, `SAP has no ${kind} ${supplier}.`)
         if (party.blocked) return req.error(409, `SAP ${kind} ${supplier} (${party.name}) is blocked.`)

@@ -747,3 +747,7 @@ html.docaiDragging .docaiDrop { border-color: var(--docai-brand); background: va
 /* dragging files over the page: show that a drop will be picked up */
 html.docaiDragging .docaiMain { outline: 3px dashed var(--docai-brand); outline-offset: -6px; }
 .docaiTypeRow .sapMSlt { min-width: 12rem; }
+
+/* review screen: "In SAP" box after submit */
+.docaiSapPanel { background: var(--docai-card); border: 1px solid var(--docai-border); border-radius: 0.75rem; padding: 0.75rem 1rem; }
+.docaiSapPanel .docaiSapRow { gap: 0.75rem; padding: 0.125rem 0; }
