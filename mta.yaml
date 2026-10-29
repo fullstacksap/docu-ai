@@ -12,8 +12,10 @@ build-parameters:
         - npx cds build --production
         # CAP serves the web pages (app/) from the srv module, so copy them next to it
         - node -e "require('fs').cpSync('app/ui5','gen/srv/app/ui5',{recursive:true})"
-        # the mock DOX reads its sample from test-data/ (only used when no DOX credentials are set)
+        # the mock DOX reads its sample from test-data/ (only used when no DOX credentials are set), and
+        # DOX_MODE=replay reads the recorded extractions of the sample files from test-data/dox-replay
         - node -e "require('fs').cpSync('test-data/sample-dox-job.json','gen/srv/test-data/sample-dox-job.json')"
+        - node -e "require('fs').cpSync('test-data/dox-replay','gen/srv/test-data/dox-replay',{recursive:true})"
 
 modules:
   - name: doc-extractor-srv

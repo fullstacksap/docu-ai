@@ -1,0 +1,274 @@
+{
+ "id": "REPLAY-08-payment-advice-Customer1-RA-261027-01.pdf",
+ "status": "DONE",
+ "fileName": "08-payment-advice-Customer1-RA-261027-01.pdf",
+ "fileType": "PDF",
+ "documentType": "paymentAdvice",
+ "extraction": {
+  "headerFields": [
+   {
+    "name": "documentNumber",
+    "category": "simple",
+    "value": "RA-261027-01",
+    "rawValue": "RA-261027-01",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.2452,
+     "y": 0.218,
+     "w": 0.1134,
+     "h": 0.0101
+    }
+   },
+   {
+    "name": "documentDate",
+    "category": "simple",
+    "value": "2026-10-27",
+    "rawValue": "27 Oct 2026",
+    "type": "date",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.6764,
+     "y": 0.218,
+     "w": 0.097,
+     "h": 0.0101
+    }
+   },
+   {
+    "name": "senderName",
+    "category": "simple",
+    "value": "Domestic MY Customer 1",
+    "rawValue": "Domestic MY Customer 1",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.6603,
+     "y": 0.0599,
+     "w": 0.2373,
+     "h": 0.0119
+    }
+   },
+   {
+    "name": "grossAmount",
+    "category": "simple",
+    "value": 18297.5,
+    "rawValue": "18,297.50",
+    "type": "number",
+    "page": 1,
+    "confidence": 0.96,
+    "coordinates": {
+     "x": 0.8192,
+     "y": 0.4076,
+     "w": 0.0851,
+     "h": 0.0107
+    }
+   },
+   {
+    "name": "currencyCode",
+    "category": "simple",
+    "value": "MYR",
+    "rawValue": "MYR",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.6764,
+     "y": 0.2513,
+     "w": 0.0355,
+     "h": 0.0101
+    }
+   }
+  ],
+  "lineItems": [
+   [
+    {
+     "name": "documentNumber",
+     "category": "lineItem",
+     "value": "90000019",
+     "rawValue": "90000019",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.96,
+     "coordinates": {
+      "x": 0.094,
+      "y": 0.3368,
+      "w": 0.0727,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "documentDate",
+     "category": "lineItem",
+     "value": "2026-01-12",
+     "rawValue": "12 Jan 2026",
+     "type": "date",
+     "page": 1,
+     "confidence": 0.94,
+     "coordinates": {
+      "x": 0.2763,
+      "y": 0.3368,
+      "w": 0.0856,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "netAmount",
+     "category": "lineItem",
+     "value": 192.5,
+     "rawValue": "192.50",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.5411,
+      "y": 0.3368,
+      "w": 0.05,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "discountAmount",
+     "category": "lineItem",
+     "value": 0,
+     "rawValue": "0.00",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.9,
+     "coordinates": {
+      "x": 0.6919,
+      "y": 0.3368,
+      "w": 0.0318,
+      "h": 0.0101
+     }
+    }
+   ],
+   [
+    {
+     "name": "documentNumber",
+     "category": "lineItem",
+     "value": "90000022",
+     "rawValue": "90000022",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.96,
+     "coordinates": {
+      "x": 0.094,
+      "y": 0.3582,
+      "w": 0.0727,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "documentDate",
+     "category": "lineItem",
+     "value": "2026-04-06",
+     "rawValue": "06 Apr 2026",
+     "type": "date",
+     "page": 1,
+     "confidence": 0.94,
+     "coordinates": {
+      "x": 0.2763,
+      "y": 0.3582,
+      "w": 0.0883,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "netAmount",
+     "category": "lineItem",
+     "value": 12070.0,
+     "rawValue": "12,070.00",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.5184,
+      "y": 0.3582,
+      "w": 0.0727,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "discountAmount",
+     "category": "lineItem",
+     "value": 0,
+     "rawValue": "0.00",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.9,
+     "coordinates": {
+      "x": 0.6919,
+      "y": 0.3368,
+      "w": 0.0318,
+      "h": 0.0101
+     }
+    }
+   ],
+   [
+    {
+     "name": "documentNumber",
+     "category": "lineItem",
+     "value": "90000023",
+     "rawValue": "90000023",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.96,
+     "coordinates": {
+      "x": 0.094,
+      "y": 0.3796,
+      "w": 0.0727,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "documentDate",
+     "category": "lineItem",
+     "value": "2026-04-06",
+     "rawValue": "06 Apr 2026",
+     "type": "date",
+     "page": 1,
+     "confidence": 0.94,
+     "coordinates": {
+      "x": 0.2763,
+      "y": 0.3582,
+      "w": 0.0883,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "netAmount",
+     "category": "lineItem",
+     "value": 6035.0,
+     "rawValue": "6,035.00",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.5275,
+      "y": 0.3796,
+      "w": 0.0636,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "discountAmount",
+     "category": "lineItem",
+     "value": 0,
+     "rawValue": "0.00",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.9,
+     "coordinates": {
+      "x": 0.6919,
+      "y": 0.3368,
+      "w": 0.0318,
+      "h": 0.0101
+     }
+    }
+   ]
+  ]
+ }
+}

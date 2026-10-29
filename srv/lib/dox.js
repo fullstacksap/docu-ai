@@ -3,7 +3,10 @@
  * DOX client.
  *
  * Two modes:
- *   mock  - no network, returns test-data/sample-dox-job.json (default when DOX_URL is not set)
+ *   mock    - no network, returns test-data/sample-dox-job.json (default when DOX_URL is not set)
+ *   replay  - no DOX call: returns the recorded extraction of THIS file from test-data/dox-replay/<file name>.json
+ *             (DOX_MODE=replay). For testing everything after extraction (checks, submit to SAP) when the DOX quota
+ *             is used up. A file without a recording is refused, never given made-up data, so STRICT_MODE allows it.
  *   real  - calls SAP Document Information Extraction using OAuth client credentials
  *
  * Env vars (put them in .env, never in Git):
@@ -15,6 +18,7 @@
  *   DOX_CLIENT        DOX client id, default "default"
  *   DOX_SCHEMA_<TYPE> deployment default schema per document type, e.g. DOX_SCHEMA_INVOICE, DOX_SCHEMA_PURCHASEORDER
  *   DOX_MOCK_SAMPLE   mock mode only: path to another sample job json (e.g. test-data/large-sample-dox-job.json)
+ *   DOX_REPLAY_DIR    replay mode only: folder of recordings, default test-data/dox-replay
  *   DOX_POLL_MS       poll interval, default 2000
  *   DOX_TIMEOUT_MS    give up after, default 120000
  */
@@ -25,6 +29,20 @@ const { DoxError } = require('./errors')
 
 const env = process.env
 const mode = () => env.DOX_MODE || (env.DOX_URL && env.DOX_CLIENT_ID ? 'real' : 'mock')
+// no network in both: mock (one sample for every file) and replay (the recording of the file)
+const offline = () => mode() === 'mock' || mode() === 'replay'
+
+/** The recorded extraction of this file (replay mode): <name>.json, matched on the file name without extension. */
+function replayOf (fileName) {
+  const dir = env.DOX_REPLAY_DIR ? path.resolve(env.DOX_REPLAY_DIR) : path.join(__dirname, '../../test-data/dox-replay')
+  const base = String(fileName || '').replace(/\.[^.]+$/, '')
+  const file = path.join(dir, path.basename(base) + '.json')
+  if (!fs.existsSync(file)) {
+    throw new DoxError(`No recorded extraction for "${fileName}" (DOX_MODE=replay). Upload one of the sample files, or switch DOX back on.`,
+      { detail: `replay file not found: ${file}` })
+  }
+  return JSON.parse(fs.readFileSync(file, 'utf8'))
+}
 
 let tokenCache = { value: null, expires: 0 }
 
@@ -117,6 +135,11 @@ function pickSchema (meta) {
  */
 async function extract (buffer, meta) {
   if (mode() === 'mock' && strict.on()) throw strict.refuse('Document extraction (SAP DOX)')
+  if (mode() === 'replay') {
+    await sleep(800)
+    const rec = replayOf(meta.fileName)
+    return { ...rec, id: 'REPLAY - recorded extraction, no DOX call', fileName: meta.fileName }
+  }
   if (mode() === 'mock') {
     await sleep(1500) // pretend the robot is thinking
     const file = env.DOX_MOCK_SAMPLE ? path.resolve(env.DOX_MOCK_SAMPLE) : path.join(__dirname, '../../test-data/sample-dox-job.json')
@@ -161,7 +184,7 @@ async function extract (buffer, meta) {
  *                                            change the path with DOX_SCHEMA_DETAIL_PATH, {id} and {version} are replaced.
  */
 async function listSchemas () {
-  if (mode() === 'mock') return null
+  if (offline()) return null
   const client = encodeURIComponent(env.DOX_CLIENT || 'default')
   const body = await (await doxFetch(`/schemas?clientId=${client}`)).json()
   const list = Array.isArray(body) ? body : (body.schemas || body.results || [])
@@ -264,7 +287,7 @@ async function fileTypes () {
   if (capCache && Date.now() - capCache.at < CAP_CACHE_MS) return capCache
   let types = null
   let source = 'default'
-  if (mode() !== 'mock') {
+  if (!offline()) {
     try {
       const body = await (await doxFetch('/capabilities')).json()
       const raw = body.fileTypes || body.supportedFileTypes || body.extraction?.fileTypes || null

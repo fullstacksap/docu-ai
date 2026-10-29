@@ -1,0 +1,454 @@
+{
+ "id": "REPLAY-07-purchase-order-Customer1-DMC1-PO-2610-018.pdf",
+ "status": "DONE",
+ "fileName": "07-purchase-order-Customer1-DMC1-PO-2610-018.pdf",
+ "fileType": "PDF",
+ "documentType": "purchaseOrder",
+ "extraction": {
+  "headerFields": [
+   {
+    "name": "documentNumber",
+    "category": "simple",
+    "value": "DMC1-PO-2610-018",
+    "rawValue": "DMC1-PO-2610-018",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.758,
+     "y": 0.085,
+     "w": 0.1564,
+     "h": 0.0101
+    }
+   },
+   {
+    "name": "documentDate",
+    "category": "simple",
+    "value": "2026-10-27",
+    "rawValue": "27 Oct 2026",
+    "type": "date",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.8174,
+     "y": 0.1004,
+     "w": 0.097,
+     "h": 0.0101
+    }
+   },
+   {
+    "name": "deliveryDate",
+    "category": "simple",
+    "value": "2026-11-05",
+    "rawValue": "05 Nov 2026",
+    "type": "date",
+    "page": 1,
+    "confidence": 0.93,
+    "coordinates": {
+     "x": 0.8138,
+     "y": 0.1159,
+     "w": 0.1006,
+     "h": 0.0101
+    }
+   },
+   {
+    "name": "senderName",
+    "category": "simple",
+    "value": "Domestic MY Customer 1",
+    "rawValue": "Domestic MY Customer 1",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.0856,
+     "y": 0.0509,
+     "w": 0.3797,
+     "h": 0.019
+    }
+   },
+   {
+    "name": "currencyCode",
+    "category": "simple",
+    "value": "MYR",
+    "rawValue": "MYR",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.8789,
+     "y": 0.1313,
+     "w": 0.0355,
+     "h": 0.0101
+    }
+   },
+   {
+    "name": "paymentTerms",
+    "category": "simple",
+    "value": "30 days",
+    "rawValue": "30 days",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.9,
+    "coordinates": {
+     "x": 0.8519,
+     "y": 0.1467,
+     "w": 0.0625,
+     "h": 0.0101
+    }
+   },
+   {
+    "name": "netAmount",
+    "category": "simple",
+    "value": 3184.7,
+    "rawValue": "3,184.70",
+    "type": "number",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.837,
+     "y": 0.4147,
+     "w": 0.0673,
+     "h": 0.0107
+    }
+   },
+   {
+    "name": "grossAmount",
+    "category": "simple",
+    "value": 3184.7,
+    "rawValue": "3,184.70",
+    "type": "number",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.8297,
+     "y": 0.4361,
+     "w": 0.0746,
+     "h": 0.0107
+    }
+   },
+   {
+    "name": "shipToName",
+    "category": "simple",
+    "value": "Domestic MY Customer 1 - Warehouse",
+    "rawValue": "Domestic MY Customer 1 - Warehouse",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.9,
+    "coordinates": {
+     "x": 0.5168,
+     "y": 0.213,
+     "w": 0.3442,
+     "h": 0.0113
+    }
+   }
+  ],
+  "lineItems": [
+   [
+    {
+     "name": "itemNumber",
+     "category": "lineItem",
+     "value": "1",
+     "rawValue": "1",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.9,
+     "coordinates": {
+      "x": 0.4465,
+      "y": 0.0509,
+      "w": 0.0187,
+      "h": 0.019
+     }
+    },
+    {
+     "name": "materialNumber",
+     "category": "lineItem",
+     "value": "TG11",
+     "rawValue": "TG11",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.152,
+      "y": 0.3439,
+      "w": 0.038,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "description",
+     "category": "lineItem",
+     "value": "Trading Good 11",
+     "rawValue": "Trading Good 11",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.2515,
+      "y": 0.3439,
+      "w": 0.1193,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "quantity",
+     "category": "lineItem",
+     "value": 10,
+     "rawValue": "10",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.5895,
+      "y": 0.3439,
+      "w": 0.0182,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "unitOfMeasure",
+     "category": "lineItem",
+     "value": "PC",
+     "rawValue": "PC",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.9,
+     "coordinates": {
+      "x": 0.6399,
+      "y": 0.3439,
+      "w": 0.0186,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "unitPrice",
+     "category": "lineItem",
+     "value": 78.98,
+     "rawValue": "78.98",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.7408,
+      "y": 0.3439,
+      "w": 0.0409,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "netAmount",
+     "category": "lineItem",
+     "value": 789.8,
+     "rawValue": "789.80",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.8561,
+      "y": 0.3439,
+      "w": 0.05,
+      "h": 0.0101
+     }
+    }
+   ],
+   [
+    {
+     "name": "itemNumber",
+     "category": "lineItem",
+     "value": "2",
+     "rawValue": "2",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.9,
+     "coordinates": {
+      "x": 0.11,
+      "y": 0.3653,
+      "w": 0.0091,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "materialNumber",
+     "category": "lineItem",
+     "value": "TG12",
+     "rawValue": "TG12",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.152,
+      "y": 0.3653,
+      "w": 0.038,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "description",
+     "category": "lineItem",
+     "value": "Trading Good 12, Reorder Point",
+     "rawValue": "Trading Good 12, Reorder Point",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.2515,
+      "y": 0.3653,
+      "w": 0.2259,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "quantity",
+     "category": "lineItem",
+     "value": 5,
+     "rawValue": "5",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.5436,
+      "y": 0.2275,
+      "w": 0.0136,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "unitOfMeasure",
+     "category": "lineItem",
+     "value": "PC",
+     "rawValue": "PC",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.9,
+     "coordinates": {
+      "x": 0.6399,
+      "y": 0.3439,
+      "w": 0.0186,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "unitPrice",
+     "category": "lineItem",
+     "value": 78.98,
+     "rawValue": "78.98",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.7408,
+      "y": 0.3439,
+      "w": 0.0409,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "netAmount",
+     "category": "lineItem",
+     "value": 394.9,
+     "rawValue": "394.90",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.8561,
+      "y": 0.3653,
+      "w": 0.05,
+      "h": 0.0101
+     }
+    }
+   ],
+   [
+    {
+     "name": "itemNumber",
+     "category": "lineItem",
+     "value": "3",
+     "rawValue": "3",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.9,
+     "coordinates": {
+      "x": 0.2676,
+      "y": 0.2412,
+      "w": 0.0091,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "description",
+     "category": "lineItem",
+     "value": "Aluminium Sheet",
+     "rawValue": "Aluminium Sheet",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.2515,
+      "y": 0.3867,
+      "w": 0.1225,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "quantity",
+     "category": "lineItem",
+     "value": 20,
+     "rawValue": "20",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.5895,
+      "y": 0.3867,
+      "w": 0.0182,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "unitOfMeasure",
+     "category": "lineItem",
+     "value": "KG",
+     "rawValue": "KG",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.9,
+     "coordinates": {
+      "x": 0.639,
+      "y": 0.3867,
+      "w": 0.0204,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "unitPrice",
+     "category": "lineItem",
+     "value": 100.0,
+     "rawValue": "100.00",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.7317,
+      "y": 0.3867,
+      "w": 0.05,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "netAmount",
+     "category": "lineItem",
+     "value": 2000.0,
+     "rawValue": "2,000.00",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.8424,
+      "y": 0.3867,
+      "w": 0.0636,
+      "h": 0.0101
+     }
+    }
+   ]
+  ]
+ }
+}

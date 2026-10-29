@@ -1,0 +1,347 @@
+{
+ "id": "REPLAY-02-invoice-DMS1-two-lines-PO4500000175.pdf",
+ "status": "DONE",
+ "fileName": "02-invoice-DMS1-two-lines-PO4500000175.pdf",
+ "fileType": "PDF",
+ "documentType": "invoice",
+ "extraction": {
+  "headerFields": [
+   {
+    "name": "documentNumber",
+    "category": "simple",
+    "value": "DMS1-INV-26-1022",
+    "rawValue": "DMS1-INV-26-1022",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.7624,
+     "y": 0.1408,
+     "w": 0.152,
+     "h": 0.0101
+    }
+   },
+   {
+    "name": "documentDate",
+    "category": "simple",
+    "value": "2026-10-22",
+    "rawValue": "22 Oct 2026",
+    "type": "date",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.8174,
+     "y": 0.1562,
+     "w": 0.097,
+     "h": 0.0101
+    }
+   },
+   {
+    "name": "dueDate",
+    "category": "simple",
+    "value": "2026-11-21",
+    "rawValue": "21 Nov 2026",
+    "type": "date",
+    "page": 1,
+    "confidence": 0.9,
+    "coordinates": {
+     "x": 0.8138,
+     "y": 0.218,
+     "w": 0.1006,
+     "h": 0.0101
+    }
+   },
+   {
+    "name": "purchaseOrderNumber",
+    "category": "simple",
+    "value": "4500000175",
+    "rawValue": "4500000175",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.8151,
+     "y": 0.1717,
+     "w": 0.0994,
+     "h": 0.0101
+    }
+   },
+   {
+    "name": "senderName",
+    "category": "simple",
+    "value": "Domestic MY Supplier 1",
+    "rawValue": "Domestic MY Supplier 1",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.0856,
+     "y": 0.0393,
+     "w": 0.4223,
+     "h": 0.0202
+    }
+   },
+   {
+    "name": "senderBankAccount",
+    "category": "simple",
+    "value": "5140 2201 7788",
+    "rawValue": "5140 2201 7788",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.85,
+    "coordinates": {
+     "x": 0.1859,
+     "y": 0.4762,
+     "w": 0.1111,
+     "h": 0.0095
+    }
+   },
+   {
+    "name": "currencyCode",
+    "category": "simple",
+    "value": "MYR",
+    "rawValue": "MYR",
+    "type": "string",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.8789,
+     "y": 0.2335,
+     "w": 0.0355,
+     "h": 0.0101
+    }
+   },
+   {
+    "name": "netAmount",
+    "category": "simple",
+    "value": 5380.0,
+    "rawValue": "5,380.00",
+    "type": "number",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.837,
+     "y": 0.353,
+     "w": 0.0673,
+     "h": 0.0107
+    }
+   },
+   {
+    "name": "taxAmount",
+    "category": "simple",
+    "value": 0,
+    "rawValue": "0.00",
+    "type": "number",
+    "page": 1,
+    "confidence": 0.9,
+    "coordinates": {
+     "x": 0.8707,
+     "y": 0.3744,
+     "w": 0.0337,
+     "h": 0.0107
+    }
+   },
+   {
+    "name": "grossAmount",
+    "category": "simple",
+    "value": 5380.0,
+    "rawValue": "5,380.00",
+    "type": "number",
+    "page": 1,
+    "confidence": 0.95,
+    "coordinates": {
+     "x": 0.8297,
+     "y": 0.3957,
+     "w": 0.0746,
+     "h": 0.0107
+    }
+   }
+  ],
+  "lineItems": [
+   [
+    {
+     "name": "materialNumber",
+     "category": "lineItem",
+     "value": "TG0011",
+     "rawValue": "TG0011",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.1437,
+      "y": 0.3035,
+      "w": 0.0561,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "description",
+     "category": "lineItem",
+     "value": "Trading Good 0011, PD, Regular Proc.",
+     "rawValue": "Trading Good 0011, PD, Regular Proc.",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.2432,
+      "y": 0.3035,
+      "w": 0.2708,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "quantity",
+     "category": "lineItem",
+     "value": 5,
+     "rawValue": "5",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.5986,
+      "y": 0.3035,
+      "w": 0.0599,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "unitOfMeasure",
+     "category": "lineItem",
+     "value": "PC",
+     "rawValue": "PC",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.9,
+     "coordinates": {
+      "x": 0.6399,
+      "y": 0.3035,
+      "w": 0.0186,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "unitPrice",
+     "category": "lineItem",
+     "value": 980.0,
+     "rawValue": "980.00",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.7317,
+      "y": 0.3035,
+      "w": 0.05,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "netAmount",
+     "category": "lineItem",
+     "value": 4900.0,
+     "rawValue": "4,900.00",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.8424,
+      "y": 0.3035,
+      "w": 0.0636,
+      "h": 0.0101
+     }
+    }
+   ],
+   [
+    {
+     "name": "materialNumber",
+     "category": "lineItem",
+     "value": "TG0012",
+     "rawValue": "TG0012",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.1437,
+      "y": 0.3249,
+      "w": 0.0561,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "description",
+     "category": "lineItem",
+     "value": "Trading Good 0012, Reorder Point, Regular Proc.",
+     "rawValue": "Trading Good 0012, Reorder Point, Regular Proc.",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.2432,
+      "y": 0.3249,
+      "w": 0.3488,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "quantity",
+     "category": "lineItem",
+     "value": 4,
+     "rawValue": "4",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.5986,
+      "y": 0.3249,
+      "w": 0.0599,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "unitOfMeasure",
+     "category": "lineItem",
+     "value": "PC",
+     "rawValue": "PC",
+     "type": "string",
+     "page": 1,
+     "confidence": 0.9,
+     "coordinates": {
+      "x": 0.6399,
+      "y": 0.3035,
+      "w": 0.0186,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "unitPrice",
+     "category": "lineItem",
+     "value": 120.0,
+     "rawValue": "120.00",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.7317,
+      "y": 0.3249,
+      "w": 0.05,
+      "h": 0.0101
+     }
+    },
+    {
+     "name": "netAmount",
+     "category": "lineItem",
+     "value": 480.0,
+     "rawValue": "480.00",
+     "type": "number",
+     "page": 1,
+     "confidence": 0.95,
+     "coordinates": {
+      "x": 0.8561,
+      "y": 0.3249,
+      "w": 0.05,
+      "h": 0.0101
+     }
+    }
+   ]
+  ]
+ }
+}
