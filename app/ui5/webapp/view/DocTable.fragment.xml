@@ -106,11 +106,14 @@
         <FlexItemData shrinkFactor="0"/>
       </layoutData>
       <headerToolbar>
-        <OverflowToolbar>
-          <Title text="{docs>fileName}" tooltip="{docs>fileName}" level="H5"/>
+        <!-- a plain Toolbar (not an OverflowToolbar): a long file name is cut off, the close button always stays -->
+        <Toolbar>
+          <Title text="{docs>fileName}" tooltip="{docs>fileName}" level="H5" wrapping="false">
+            <layoutData><ToolbarLayoutData shrinkable="true"/></layoutData>
+          </Title>
           <ToolbarSpacer/>
           <Button icon="sap-icon://decline" type="Transparent" tooltip="Close" press=".onCloseDetails"/>
-        </OverflowToolbar>
+        </Toolbar>
       </headerToolbar>
       <content>
         <VBox renderType="Bare">
