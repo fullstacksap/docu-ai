@@ -726,3 +726,24 @@ html.docaiDark {
 }
 .docaiAskLayoutEmpty .docaiChip.sapMBtn:hover .sapMBtnInner { background: var(--docai-hover); }
 .docaiAskLayoutEmpty .docaiChip.sapMBtn .sapMBtnContent { color: var(--docai-text); font-family: var(--docai-font-family); }
+
+/* ---------- search bar + batch upload (App.view.xml, view/UploadDialog.fragment.xml) ---------- */
+.docaiSearchBar { max-width: 44rem; }
+.docaiUploadBody { padding: 1rem; display: flex; flex-direction: column; }
+.docaiDrop {
+  border: 2px dashed var(--docai-field-border);
+  border-radius: 0.75rem;
+  background: var(--docai-card-alt);
+  padding: 1.25rem 1rem;
+  text-align: center;
+  transition: background 0.15s, border-color 0.15s;
+}
+.docaiDrop.docaiDropOver,
+html.docaiDragging .docaiDrop { border-color: var(--docai-brand); background: var(--docai-selected-bg); }
+.docaiDropIcon { color: var(--docai-brand); margin-bottom: 0.25rem; }
+.docaiDropTitle { font-family: var(--docai-font-semibold); color: var(--docai-text); }
+.docaiUploadName { font-family: var(--docai-font-semibold); }
+.docaiUploadTable { border: 1px solid var(--docai-border); border-radius: 0.5rem; overflow: hidden; }
+/* dragging files over the page: show that a drop will be picked up */
+html.docaiDragging .docaiMain { outline: 3px dashed var(--docai-brand); outline-offset: -6px; }
+.docaiTypeRow .sapMSlt { min-width: 12rem; }
