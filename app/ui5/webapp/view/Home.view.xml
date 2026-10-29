@@ -30,9 +30,9 @@
           visible="{home>/empty}"
           illustrationType="sapIllus-NoData"
           title="No documents yet"
-          description="Choose a PDF in the box at the top and click Extract to get started.">
+          description="Upload PDFs or pictures of invoices, purchase orders or payment advices to get started. You can also drop them anywhere on this page.">
           <additionalContent>
-            <Button text="Extract a document" icon="sap-icon://upload" type="Emphasized" press=".onExtract"/>
+            <Button text="Upload documents" icon="sap-icon://upload" type="Emphasized" press=".onExtract"/>
           </additionalContent>
         </IllustratedMessage>
 

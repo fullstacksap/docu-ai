@@ -160,10 +160,19 @@ sap.ui.define([
         .filter((d) => d.stageKey === "review")
         .sort((a, b) => (b.flaggedCount || 0) - (a.flaggedCount || 0));
       const ready = this._all.filter((d) => d.stageKey === "ready").length;
+      // waiting for a person to choose the type (a scan, or the app could not tell): nothing is extracted until then
+      const needType = this._all.filter((d) => d.stageKey === "needstype");
 
       home.setProperty("/empty", !this._all.length);
-      home.setProperty("/reviewTotal", inReview.length);
-      home.setProperty("/attention", inReview.slice(0, ATTENTION).map((d) => ({
+      home.setProperty("/reviewTotal", inReview.length + needType.length);
+      home.setProperty("/attention", needType.concat(inReview).slice(0, ATTENTION).map((d) => d.stageKey === "needstype" ? {
+        id: d.id,
+        fileName: d.fileName,
+        meta: d.uploadedLabel,
+        flaggedText: "Choose the document type",
+        flagText: "Type?",
+        flagTip: "Choose the document type, then the fields are extracted"
+      } : {
         id: d.id,
         fileName: d.fileName,
         meta: d.uploadedLabel,
@@ -171,18 +180,23 @@ sap.ui.define([
         // a document can need review with no flagged field: its last SAP check failed. Say that, not "0".
         flagText: d.flaggedCount > 0 ? String(d.flaggedCount) : "SAP check",
         flagTip: d.flaggedCount > 0 ? plural(d.flaggedCount, "flagged field", "flagged fields") : "Failed the last SAP check"
-      })));
+      }));
 
       let text;
       if (!this._all.length) {
-        text = "No documents yet. Extract your first file to get started.";
-      } else if (inReview.length) {
-        const top = inReview[0];
-        text = plural(inReview.length, "document needs", "documents need") + " review. " +
-          (top.flaggedCount > 0
-            ? top.fileName + " has the most flagged fields (" + top.flaggedCount + ")."
-            : top.fileName + " failed the last SAP check.") +
-          (ready ? " " + ready + " ready to submit." : "");
+        text = "No documents yet. Upload your first files to get started.";
+      } else if (inReview.length || needType.length) {
+        const typeText = needType.length ? plural(needType.length, "document needs", "documents need") + " a type. " : "";
+        if (!inReview.length) {
+          text = typeText + (ready ? ready + " ready to submit." : "");
+        } else {
+          const top = inReview[0];
+          text = typeText + plural(inReview.length, "document needs", "documents need") + " review. " +
+            (top.flaggedCount > 0
+              ? top.fileName + " has the most flagged fields (" + top.flaggedCount + ")."
+              : top.fileName + " failed the last SAP check.") +
+            (ready ? " " + ready + " ready to submit." : "");
+        }
       } else if (ready) {
         text = "Nothing left to review. " + plural(ready, "document is", "documents are") + " ready to submit.";
       } else {
