@@ -46,6 +46,17 @@ sap.ui.define([
     paymentAdvice: { party: "Payer", number: "Advice number", date: "Advice date", po: null }
   };
 
+  // what Document AI reads (the server's uploadTypes() is the source; this is the offline fallback)
+  const DEFAULT_FILE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/tiff"];
+  const MIME_BY_EXT = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", tif: "image/tiff", tiff: "image/tiff" };
+
+  function mimeOf(file) {
+    const t = String((file && file.type) || "").toLowerCase();
+    if (t && t !== "application/octet-stream") { return t; }
+    const ext = String((file && file.name) || "").split(".").pop().toLowerCase();
+    return MIME_BY_EXT[ext] || t || "application/octet-stream";
+  }
+
   function idLiteral(id) {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
       ? id
@@ -107,11 +118,19 @@ sap.ui.define([
       canDelete: !(d.submitted || d.status === "Submitted") && !["extracting", "processing"].includes(run),
       errorText: d.errorText || null,
       docType: d.docType || null,
+      typeLabel: d.status === "Needs type" ? "" : (TYPE_LABELS[d.docType] || ""),
+      // the classifier could not decide (or the file has no text, like a scan): a person picks the type
+      needsType: d.status === "Needs type",
+      suggestedType: d.suggestedType || null,
+      classifyConfidence: d.classifyConfidence == null ? null : Number(d.classifyConfidence),
+      classifyMethod: d.classifyMethod || null,
+      typeChosen: !!d.typeChosen,
+      mimeType: d.mimeType || "application/pdf",
       // the SAP supplier when one was picked, else the name on the invoice
       supplier: d.sapSupplierName || d.supplierName || "",
       poNumber: d.purchaseOrderNumber || "",
       // under the file name in the lists: the type, plus the inbox sender when there is one
-      subtitle: [TYPE_LABELS[d.docType] || "", d.sender ? source + " · " + d.sender
+      subtitle: [d.status === "Needs type" ? "Type not chosen yet" : (TYPE_LABELS[d.docType] || ""), d.sender ? source + " · " + d.sender
         : (["manual", "upload"].includes(String(source).toLowerCase()) ? "" : source)].filter(Boolean).join(" · "),
       // received (e.g. from BPA) and not extracted yet: the only state in which Extract may run
       canExtract: String(d.intakeStatus || "").toLowerCase() === "received" && !(d.fieldCount > 0),
@@ -510,7 +529,7 @@ sap.ui.define([
 
       const L = DETAIL_LABELS[raw.docType] || DETAIL_LABELS.invoice;
       const details = [
-        { label: "Type", value: TYPE_LABELS[raw.docType] || "" },
+        { label: "Type", value: raw.status === "Needs type" ? "Not chosen yet: open the review to choose it" : (TYPE_LABELS[raw.docType] || "") },
         { label: L.party, value: raw.supplierName || v.senderName },
         { label: raw.docType === "purchaseOrder" || raw.docType === "paymentAdvice" ? "SAP customer" : "SAP supplier",
           value: raw.sapSupplier ? raw.sapSupplierName + " (" + raw.sapSupplier + ")" : "" },
@@ -824,7 +843,7 @@ sap.ui.define([
      * Upload a file. When the same file is already there, nothing is saved and this throws an error with
      * err.duplicate = true and err.original (the existing document): the caller asks "open it or cancel".
      */
-    async upload(file, folder) {
+    async upload(file, folder, docType) {
       let original = null;
       try { original = await this.findOriginal(file); } catch (e) { original = null; }   // a failed check must not block uploads
       if (original) { throw duplicateError(file.name, original); }
@@ -849,14 +868,43 @@ sap.ui.define([
         setTimeout(() => { doc.fieldCount = 11; doc.flaggedCount = 2; doc.pages = 2; doc.intakeStatus = "Done"; }, 4000);
         return normDoc(doc);
       }
-      const created = await http("POST", CONFIG.documents, {
-        body: { fileName: file.name, mimeType: file.type || "application/pdf", folder: folder || "Unfiled" }
-      });
+      const mime = mimeOf(file);
+      const body = { fileName: file.name, mimeType: mime, folder: folder || "Unfiled" };
+      if (docType) { body.docType = docType; }   // chosen on the upload screen: kept, never reclassified
+      const created = await http("POST", CONFIG.documents, { body: body });
       await http("PUT", CONFIG.documents + "(" + idLiteral(created.ID) + ")/" + CONFIG.contentPath, {
         body: file,
-        headers: { "Content-Type": file.type || "application/pdf" }
+        headers: { "Content-Type": mime }
       });
       return normDoc(created);
-    }
+    },
+
+    /** What the upload screen accepts: { mimeTypes: [...], maxMb, source } (the server asks Document AI). */
+    async uploadTypes() {
+      const fallback = { mimeTypes: DEFAULT_FILE_TYPES.slice(), maxMb: 20, source: "default" };
+      if (MOCK) { return fallback; }
+      try {
+        const r = await http("GET", "uploadTypes()");
+        return { mimeTypes: (r && r.mimeTypes && r.mimeTypes.length) ? r.mimeTypes : fallback.mimeTypes, maxMb: (r && r.maxMb) || 20, source: (r && r.source) || "default" };
+      } catch (e) {
+        return fallback;   // the upload screen still works; the server checks every file again
+      }
+    },
+
+    /** Set (or correct) the document type: the server throws the old fields away and extracts again. */
+    async setType(docId, docType) {
+      if (MOCK) {
+        await mockLoad();
+        const d = mock.docs.find((x) => x.ID === docId);
+        if (d) { d.docType = docType; }
+        return d ? normDoc(d) : null;
+      }
+      await http("POST", CONFIG.documents + "(" + idLiteral(docId) + ")/ReviewService.setType", { body: { docType: docType } });
+      return this.getDocument(docId);
+    },
+
+    /** The file's type as the server expects it; some browsers leave it empty for TIFF and others. */
+    mimeOf: function (file) { return mimeOf(file); },
+    DEFAULT_FILE_TYPES: DEFAULT_FILE_TYPES
   };
 });

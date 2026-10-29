@@ -33,7 +33,8 @@ sap.ui.define([], function () {
   const OTHER = [
     { key: "extracting", text: "Extracting", state: "Information", bar: "None", icon: "sap-icon://synchronize" },
     { key: "failed", text: "Failed", state: "Error", bar: "Error", icon: "sap-icon://error" },
-    { key: "duplicate", text: "Duplicate", state: "Warning", bar: "None", icon: "sap-icon://duplicate" }
+    { key: "duplicate", text: "Duplicate", state: "Warning", bar: "None", icon: "sap-icon://duplicate" },
+    { key: "needstype", text: "Needs type", state: "Warning", bar: "Warning", icon: "sap-icon://question-mark" }
   ];
   const ALL = STAGES.concat(OTHER);
 
@@ -46,7 +47,7 @@ sap.ui.define([], function () {
     ready: "ready", approved: "ready", reviewed: "ready",
     needsreview: "review", needsattention: "review", inreview: "review", review: "review",
     extracted: "extracted", new: "extracted", pending: "extracted", uploaded: "extracted",
-    processing: "extracting", extracting: "extracting", failed: "failed", duplicate: "duplicate"
+    processing: "extracting", extracting: "extracting", failed: "failed", duplicate: "duplicate", needstype: "needstype"
   };
 
   return {
@@ -59,6 +60,7 @@ sap.ui.define([], function () {
       if (c.submitted) { return "submitted"; }
       const run = String(c.status || "").toLowerCase();
       if (run === "failed" || run === "duplicate" || run === "extracting") { return run; }
+      if (run === "needs type") { return "needstype"; }
       if (!c.fieldCount) { return "extracted"; }
       if (c.flaggedCount > 0) { return "review"; }
       return "ready";
