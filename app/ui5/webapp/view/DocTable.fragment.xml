@@ -1,6 +1,7 @@
 <core:FragmentDefinition
   xmlns="sap.m"
-  xmlns:core="sap.ui.core">
+  xmlns:core="sap.ui.core"
+  xmlns:plugins="sap.m.plugins">
 
   <!--
     The document rows, shared by Home and Documents, with a details panel on the right.
@@ -25,7 +26,11 @@
       growing="{docs>/growing}"
       growingThreshold="25"
       noDataText="{i18n>docsNoData}"
+      fixedLayout="true"
       class="docaiDocTable">
+      <dependents>
+        <plugins:ColumnResizer/>
+      </dependents>
       <layoutData>
         <FlexItemData growFactor="1" baseSize="0" minWidth="20rem"/>
       </layoutData>
