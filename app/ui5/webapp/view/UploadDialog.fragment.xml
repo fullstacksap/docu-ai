@@ -1,0 +1,87 @@
+<core:FragmentDefinition
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core">
+
+  <!-- Upload several files at once (controller/UploadDialog.js). Drop files or a whole folder, or choose them;
+       each row gets a type (Auto = the classifier decides) and is uploaded one after the other. -->
+  <Dialog
+    title="Upload documents"
+    contentWidth="46rem"
+    contentHeight="32rem"
+    resizable="true"
+    draggable="true"
+    class="docaiUploadDialog"
+    afterClose=".onAfterClose">
+    <content>
+      <VBox renderType="Bare" class="docaiUploadBody">
+
+        <!-- drop zone: native drag and drop is attached in UploadDialog.js -->
+        <VBox id="dropZone" renderType="Bare" alignItems="Center" justifyContent="Center" class="docaiDrop">
+          <core:Icon src="sap-icon://upload-to-cloud" size="2rem" class="docaiDropIcon"/>
+          <Text text="Drop files or a folder here" class="docaiDropTitle"/>
+          <HBox renderType="Bare" alignItems="Center" class="sapUiTinyMarginTop">
+            <Button text="Choose files" icon="sap-icon://add-document" press=".onChooseFiles" enabled="{= !${up>/running} }"/>
+            <Button text="Choose folder" icon="sap-icon://open-folder" press=".onChooseFolder" enabled="{= !${up>/running} }" class="sapUiTinyMarginBegin"/>
+          </HBox>
+          <Text text="{up>/hint}" class="docaiMeta sapUiTinyMarginTop"/>
+        </VBox>
+
+        <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" class="sapUiSmallMarginTop">
+          <Title text="{up>/title}" level="H6"/>
+          <HBox renderType="Bare" alignItems="Center">
+            <Label text="Type for all" class="sapUiTinyMarginEnd"/>
+            <Select selectedKey="{up>/allType}" change=".onAllType" enabled="{= !${up>/running} }" width="11rem">
+              <core:Item key="" text="Auto"/>
+              <core:Item key="invoice" text="Invoice"/>
+              <core:Item key="purchaseOrder" text="Purchase order"/>
+              <core:Item key="paymentAdvice" text="Payment advice"/>
+            </Select>
+          </HBox>
+        </HBox>
+
+        <Table
+          items="{path: 'up>/files', templateShareable: false}"
+          noDataText="No files yet. Drop them above or choose them."
+          class="docaiUploadTable sapUiTinyMarginTop">
+          <columns>
+            <Column><Text text="File"/></Column>
+            <Column width="11rem"><Text text="Type"/></Column>
+            <Column width="12rem"><Text text="Status"/></Column>
+            <Column width="3rem" hAlign="End"><Text text=""/></Column>
+          </columns>
+          <items>
+            <ColumnListItem vAlign="Middle">
+              <HBox renderType="Bare" alignItems="Center">
+                <core:Icon src="{up>icon}" class="sapUiTinyMarginEnd"/>
+                <VBox renderType="Bare">
+                  <Text text="{up>name}" wrapping="false" class="docaiUploadName"/>
+                  <Text text="{up>detail}" class="docaiMeta"/>
+                </VBox>
+              </HBox>
+              <Select selectedKey="{up>type}" enabled="{= ${up>state} === 'ready' &amp;&amp; !${up>/running} }" width="100%">
+                <core:Item key="" text="Auto"/>
+                <core:Item key="invoice" text="Invoice"/>
+                <core:Item key="purchaseOrder" text="Purchase order"/>
+                <core:Item key="paymentAdvice" text="Payment advice"/>
+              </Select>
+              <VBox renderType="Bare">
+                <ObjectStatus text="{up>statusText}" state="{up>statusState}" icon="{up>statusIcon}"/>
+                <Link text="{up>linkText}" visible="{= !!${up>linkId} }" press=".onOpenRow"/>
+              </VBox>
+              <Button
+                icon="sap-icon://decline"
+                type="Transparent"
+                tooltip="Remove from the list"
+                visible="{= ${up>state} !== 'uploading' &amp;&amp; ${up>state} !== 'started' &amp;&amp; !${up>/running} }"
+                press=".onRemove"/>
+            </ColumnListItem>
+          </items>
+        </Table>
+      </VBox>
+    </content>
+    <buttons>
+      <Button text="{up>/startText}" type="Emphasized" enabled="{up>/canStart}" press=".onStart"/>
+      <Button text="Close" press=".onClose"/>
+    </buttons>
+  </Dialog>
+</core:FragmentDefinition>

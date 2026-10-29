@@ -48,45 +48,36 @@
 
     <VBox renderType="Bare" height="100%" class="docaiMain">
 
-      <!-- Top bar. Left: the file box + Extract (Extract only ever acts on the file in the box).
-           Right: notification bell, Inbox (files BPA delivered), Help. The top bar is only shown on Home, so the bell is
-           too: that is intended (background results are read from Home). The unread count is loaded and polled in
-           App.controller.js, not here, so it is already current when you arrive on Home. -->
-      <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" class="docaiTopBar" visible="{bar>/showTopBar}">
+      <!-- Top bar. Left: search the documents + Upload (several files, a folder, PDF or pictures: UploadDialog.js).
+           Files can also be dropped anywhere on the page. Right: theme, notification bell, Inbox (files BPA delivered), Help.
+           The top bar is only shown on Home, so the bell is too: that is intended (background results are read from Home).
+           The unread count is loaded and polled in App.controller.js, not here, so it is already current on Home. -->
+      <HBox id="topBar" renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" class="docaiTopBar" visible="{bar>/showTopBar}">
 
         <HBox renderType="Bare" alignItems="Center" class="docaiTopLeft">
-          <Input
-            id="fileBox"
-            class="docaiFileBox"
+          <SearchField
+            id="searchBar"
+            class="docaiSearchBar"
             width="100%"
-            placeholder="{i18n>fileBoxPlaceholder}"
+            placeholder="{i18n>searchBarPlaceholder}"
             value="{bar>/text}"
-            showSuggestion="true"
-            filterSuggests="false"
-            showClearIcon="true"
-            showValueHelp="true"
-            valueHelpIconSrc="sap-icon://attachment"
-            valueHelpRequest=".onBrowse"
-            liveChange=".onBoxChange"
-            change=".onBoxChange"
+            enableSuggestions="true"
             suggest=".onSuggest"
-            suggestionItemSelected=".onSuggestionSelected"
-            submit=".onBoxSubmit"
+            search=".onSearch"
             suggestionItems="{path: 'bar>/suggestions', templateShareable: false}">
             <layoutData>
               <FlexItemData growFactor="1" baseSize="0"/>
             </layoutData>
             <suggestionItems>
-              <core:ListItem key="{bar>id}" text="{bar>fileName}" additionalText="{bar>hint}"/>
+              <SuggestionItem key="{bar>id}" text="{bar>fileName}" description="{bar>hint}" icon="{bar>icon}"/>
             </suggestionItems>
-          </Input>
+          </SearchField>
           <Button
-            text="{bar>/extractText}"
-            icon="{bar>/extractIcon}"
-            type="{bar>/extractType}"
-            enabled="{bar>/extractEnabled}"
-            tooltip="{bar>/extractText}"
-            press=".onExtractPress"
+            text="{i18n>uploadButton}"
+            icon="sap-icon://upload"
+            type="Emphasized"
+            tooltip="{i18n>uploadTooltip}"
+            press=".onUpload"
             class="sapUiTinyMarginBegin docaiExtractBtn"/>
         </HBox>
 

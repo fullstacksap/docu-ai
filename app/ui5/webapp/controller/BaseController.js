@@ -29,12 +29,16 @@ sap.ui.define([
       this.getRouter().navTo("review", { docId: doc.id });
     },
 
+    /** The "+" / "Extract a document" buttons open the same batch upload as the top bar (controller/UploadDialog.js). */
     onExtract: function () {
-      // outcome (only after a duplicate upload): { cancelled: true } or { openId } = the original to open
+      const root = this.getOwnerComponent().getRootControl();
+      const app = root && root.getController && root.getController();
+      if (app && app.onUpload) { app.onUpload(); return; }
+      // fallback: the old one-PDF dialog
       ExtractDialog.open(this.getView(), (doc, outcome) => {
         this.onExtracted(doc);
-        if (outcome && outcome.cancelled) { return; }   // stay where the user is; the lists refresh
-        this.getRouter().navTo("review", { docId: (outcome && outcome.openId) || doc.id });   // watch the extraction on the document page
+        if (outcome && outcome.cancelled) { return; }
+        this.getRouter().navTo("review", { docId: (outcome && outcome.openId) || doc.id });
       });
     },
 

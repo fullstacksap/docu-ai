@@ -6,8 +6,8 @@ sap.ui.define([
   "sap/m/MessageToast",
   "../model/api",
   "../model/docFilter",
-  "./DuplicatePrompt"
-], function (Controller, Fragment, JSONModel, MessageBox, MessageToast, api, docFilter, DuplicatePrompt) {
+  "./UploadDialog"
+], function (Controller, Fragment, JSONModel, MessageBox, MessageToast, api, docFilter, UploadDialog) {
   "use strict";
 
   // route name -> side navigation key (the review screen belongs to Documents)
@@ -77,7 +77,7 @@ sap.ui.define([
         if (mq.addEventListener) { mq.addEventListener("change", follow); }
       }
 
-      // top bar state: what is in the file box, and what the Extract button should look like
+      // top bar state: the search text and its suggestions, and the Inbox
       this.getView().setModel(new JSONModel({
         text: "",
         suggestions: [],
@@ -85,11 +85,7 @@ sap.ui.define([
         inboxCount: 0,
         inboxLabel: this._inboxLabel(0),
         reviewCount: 0,
-        showTopBar: false,
-        extractText: this._t("extractButton"),
-        extractIcon: "sap-icon://upload",
-        extractType: "Emphasized",
-        extractEnabled: false
+        showTopBar: false
       }), "bar");
 
       // the bell: newest notifications + unread count, refreshed by polling (spec 04)
@@ -100,9 +96,9 @@ sap.ui.define([
       this._seenNotes = null;       // ids seen so far; null until the first load (so old ones do not count as new)
 
       this._docs = [];              // every document, as the lists see them
-      this._picked = null;          // the stored document chosen in the box
-      this._localFile = null;       // or a PDF chosen from this computer
       this._started = new Set();    // ids extracted in this session: never offer Extract for them twice
+      this._upload = new UploadDialog(this);
+      this._wirePageDrop();
 
       // padding of the side column follows the expanded state (initial value + every change)
       this.getView().getModel("shell").bindProperty("/expanded").attachChange(this._applySideClass, this);
@@ -132,6 +128,7 @@ sap.ui.define([
     onExit: function () {
       if (this._bus) { this._bus.unsubscribe("doccap", "docsChanged", this._loadDocs, this); }
       if (this._inbox) { this._inbox.destroy(); }
+      if (this._upload) { this._upload.destroy(); }
       if (this._notifPopover) { this._notifPopover.destroy(); }
       clearInterval(this._noteTimer);
     },
@@ -184,195 +181,88 @@ sap.ui.define([
 
       const bar = this._bar();
       const waiting = this._docs.filter((d) => d.canExtract);
+      // keep a type someone already chose in the open Inbox when the list refreshes
+      const chosen = {};
+      (bar.getProperty("/inbox") || []).forEach((r) => { chosen[r.id] = r.type; });
       bar.setProperty("/inbox", waiting.map((d) => ({
         id: d.id,
         fileName: d.fileName,
-        description: [d.sender, d.subject].filter(Boolean).join(" · ")
+        icon: String(d.mimeType || "").indexOf("image/") === 0 ? "sap-icon://attachment-photo" : "sap-icon://pdf-attachment",
+        description: [d.sender, d.subject, d.uploadedLabel].filter(Boolean).join(" · "),
+        type: chosen[d.id] || ""
       })));
       bar.setProperty("/inboxCount", waiting.length);
       bar.setProperty("/inboxLabel", this._inboxLabel(waiting.length));
       bar.setProperty("/reviewCount", this._docs.filter((d) => d.stageKey === "review").length);
-
-      // the picked file may have changed state (for example extraction just finished)
-      if (this._picked) {
-        this._picked = this._docs.find((d) => d.id === this._picked.id) || null;
-        if (!this._picked) { this._clearBox(); }
-      }
-      this._syncButton();
     },
 
-    /** What Extract says and does depends only on what is in the box. */
-    _syncButton: function () {
-      const bar = this._bar();
-      let text = this._t("extractButton");
-      let icon = "sap-icon://upload";
-      let type = "Emphasized";
-      let enabled = false;
-
-      if (this._localFile) {
-        enabled = true;
-      } else if (this._picked) {
-        enabled = true;
-        if (!this._picked.canExtract) {          // already extracted (or running): do not spend another extraction
-          text = this._t("openButton");
-          icon = "sap-icon://display";
-          type = "Default";
-        }
-      }
-      bar.setProperty("/extractText", text);
-      bar.setProperty("/extractIcon", icon);
-      bar.setProperty("/extractType", type);
-      bar.setProperty("/extractEnabled", enabled);
+    /** The upload dialog says which documents it started, so the Inbox never offers them again. */
+    markStarted: function (id) {
+      this._started.add(id);
     },
 
-    _clearBox: function () {
-      this._picked = null;
-      this._localFile = null;
-      this._bar().setProperty("/text", "");
-      this._bar().setProperty("/suggestions", []);
-      const box = this.byId("fileBox");
-      if (box) { box.setValue(""); }
-      this._syncButton();
-    },
-
-    _pickDoc: function (doc) {
-      this._picked = doc;
-      this._localFile = null;
-      this._bar().setProperty("/text", doc.fileName);
-      this.byId("fileBox").setValue(doc.fileName);
-      this._bar().setProperty("/suggestions", []);
-      this._syncButton();
-    },
+    // ----- search -----
 
     _suggest: function (term) {
       return docFilter.apply(this._docs, { q: term, stage: "all", folder: docFilter.ALL, sort: "newest" })
-        .sort((a, b) => Number(b.canExtract) - Number(a.canExtract))   // files that can be extracted first
         .slice(0, 8)
         .map((d) => ({
           id: d.id,
           fileName: d.fileName,
-          hint: this._t(d.canExtract ? "hintReadyToExtract" : "hintAlreadyExtracted")
+          icon: String(d.mimeType || "").indexOf("image/") === 0 ? "sap-icon://attachment-photo" : "sap-icon://pdf-attachment",
+          hint: [d.typeLabel, d.supplier, d.stage].filter(Boolean).join(" · ")
         }));
     },
 
     onSuggest: function (e) {
       const term = (e.getParameter("suggestValue") || "").trim();
       this._bar().setProperty("/suggestions", term ? this._suggest(term) : []);
+      this.byId("searchBar").suggest();
     },
 
-    onSuggestionSelected: function (e) {
-      const item = e.getParameter("selectedItem");
-      const doc = item && this._docs.find((d) => d.id === item.getKey());
-      if (doc) { this._pickDoc(doc); }
-    },
-
-    /** typing (or the clear icon) changes the box: anything typed after a pick drops the pick */
-    onBoxChange: function (e) {
-      const value = e.getParameter("value") || "";
-      this._bar().setProperty("/text", value);
-
-      const keeps = (this._picked && value === this._picked.fileName)
-        || (this._localFile && value === this._localFile.name);
-      if (!keeps) {
-        this._picked = null;
-        this._localFile = null;
+    /** A suggestion opens that document; Enter shows every match on the Documents page. */
+    onSearch: function (e) {
+      const item = e.getParameter("suggestionItem");
+      if (item) {
+        this._bar().setProperty("/text", "");
+        this._router.navTo("review", { docId: item.getKey() });
+        return;
       }
-
-      // typing a file name in full counts as choosing it
-      const exact = !this._picked && !this._localFile && value.trim() &&
-        this._docs.find((d) => d.fileName.toLowerCase() === value.trim().toLowerCase());
-      if (exact) { this._pickDoc(exact); return; }
-
-      this._syncButton();
-    },
-
-    /** Enter: a full file name picks it, anything else shows the matching documents */
-    onBoxSubmit: function () {
-      if (this._picked || this._localFile) { return; }
-      const value = (this._bar().getProperty("/text") || "").trim();
+      if (e.getParameter("clearButtonPressed")) { return; }
+      const value = (e.getParameter("query") || "").trim();
       if (value) { this._router.navTo("documents", { "?query": { q: value } }); }
     },
 
-    /** the clip icon inside the box: choose a PDF from this computer */
-    onBrowse: function () {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = ".pdf,application/pdf";
-      input.onchange = () => {
-        const file = input.files && input.files[0];
-        if (!file) { return; }
-        if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) {
-          MessageBox.warning(this._t("onlyPdf"));
-          return;
-        }
-        this._localFile = file;
-        this._picked = null;
-        this._bar().setProperty("/text", file.name);
-        this.byId("fileBox").setValue(file.name);
-        this._syncButton();
-      };
-      input.click();
+    // ----- upload -----
+
+    onUpload: function () {
+      this._upload.open();
     },
 
-    onExtractPress: async function () {
-      const view = this.getView();
-
-      // 1) a file from this computer: store it, extraction starts
-      if (this._localFile) {
-        view.setBusy(true);
-        try {
-          const doc = await api.upload(this._localFile, "");
-          this._started.add(doc.id);
-          MessageToast.show(this._t("uploadStarted", [doc.fileName]));
-          this._localFile = null;
-          this._picked = Object.assign({}, doc, { canExtract: false });
-          this._announceChange();
-          this._router.navTo("review", { docId: doc.id });
-        } catch (err) {
-          if (err.duplicate) {
-            // the same file is already there: nothing was saved. Open it, or leave it.
-            const fileName = this._localFile ? this._localFile.name : "";
-            view.setBusy(false);
-            const openId = await DuplicatePrompt.open(view, { fileName: fileName, original: err.original });
-            this._clearBox();
-            if (openId) { this._router.navTo("review", { docId: openId }); }
-            return;
-          }
-          MessageBox.error(this._t("uploadFailed", [err.message]));
-        } finally {
-          view.setBusy(false);
-        }
-        return;
-      }
-
-      const doc = this._picked;
-      if (!doc) { return; }
-
-      // 2) already extracted: open it instead of extracting again
-      if (!doc.canExtract) {
-        this._router.navTo("review", { docId: doc.id });
-        return;
-      }
-
-      // 3) a stored file (search, or Inbox from BPA): extract it
-      view.setBusy(true);
-      try {
-        await api.extract(doc.id);
-        this._started.add(doc.id);
-        this._picked = Object.assign({}, doc, { canExtract: false });
-        MessageToast.show(this._t("extractionStarted", [doc.fileName]));
-        this._announceChange();
-        this._router.navTo("review", { docId: doc.id });
-      } catch (err) {
-        MessageBox.error(this._t("extractionFailed", [err.message]));
-      } finally {
-        view.setBusy(false);
-      }
+    /** Files dropped anywhere on the page open the upload dialog with them. */
+    _wirePageDrop: function () {
+      const has = (e) => e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0;
+      const root = document.body;
+      root.addEventListener("dragover", (e) => {
+        if (!has(e)) { return; }
+        e.preventDefault();
+        document.documentElement.classList.add("docaiDragging");
+      });
+      root.addEventListener("dragleave", (e) => {
+        if (!e.relatedTarget) { document.documentElement.classList.remove("docaiDragging"); }
+      });
+      root.addEventListener("drop", (e) => {
+        document.documentElement.classList.remove("docaiDragging");
+        if (!has(e)) { return; }
+        e.preventDefault();   // never let the browser open the file itself
+        if (e.target.closest && e.target.closest(".docaiDrop")) { return; }   // the dialog's own drop zone handles it
+        const snap = UploadDialog.snapshot(e.dataTransfer);   // dataTransfer is emptied once the event is over
+        this._upload.open().then(() => this._upload.addSnapshot(snap));
+      });
     },
 
-    /** refresh the bar and every list; in mock mode the pretend extraction finishes after ~4s, so refresh once more */
+    /** refresh every list; in mock mode the pretend extraction finishes after ~4s, so refresh once more */
     _announceChange: function () {
-      this._syncButton();
       this._bus.publish("doccap", "docsChanged");
       if (api.isMock) {
         setTimeout(() => this._bus.publish("doccap", "docsChanged"), 4500);
@@ -391,13 +281,29 @@ sap.ui.define([
         this.getView().addDependent(this._inbox);
       }
       this._inbox.open();
+      this._loadDocs();
     },
 
-    onInboxSelect: function (e) {
-      const row = e.getParameter("listItem").getBindingContext("bar").getObject();
-      const doc = this._docs.find((d) => d.id === row.id);
-      if (doc) { this._pickDoc(doc); }
-      this._inbox.close();
+    onInboxRefresh: async function () {
+      this._inbox.setBusy(true);
+      try { await this._loadDocs(); } finally { this._inbox.setBusy(false); }
+      MessageToast.show(this._t("inboxRefreshed", [this._bar().getProperty("/inboxCount")]));
+    },
+
+    /** ✓ Extract: with the chosen type (kept, never reclassified), or Auto (the classifier decides). */
+    onInboxExtract: async function (e) {
+      const row = e.getSource().getBindingContext("bar").getObject();
+      this._inbox.setBusy(true);
+      try {
+        if (row.type) { await api.setType(row.id, row.type); } else { await api.extract(row.id); }
+        this._started.add(row.id);
+        MessageToast.show(this._t("extractionStarted", [row.fileName]));
+        this._announceChange();
+      } catch (err) {
+        MessageBox.error(this._t("extractionFailed", [err.message]));
+      } finally {
+        this._inbox.setBusy(false);
+      }
     },
 
     onInboxClose: function () {
