@@ -106,6 +106,7 @@ sap.ui.define([
         summary: "",
         checks: [],
         history: [],
+        type: { visible: false, key: "", editable: false, note: "", needsText: "" },
         supplier: { visible: false, kind: "supplier", text: "", state: "None", note: "", noteState: "None", noteIcon: "", hits: [], options: [] }
       };
     },
@@ -150,9 +151,9 @@ sap.ui.define([
 
       try {
         await this._hostReady;
-        await this._openPdf(api.pdfSource(docId));
+        await this._openFile(this.getView().getModel("review").getProperty("/doc"), api.pdfSource(docId));
       } catch (err) {
-        MessageBox.error("The PDF could not be shown: " + err.message);
+        MessageBox.error("The file could not be shown: " + err.message);
       }
 
       view.setBusy(false);
@@ -194,6 +195,7 @@ sap.ui.define([
       const model = this.getView().getModel("review");
       history.seed(this._docId, doc);
       model.setProperty("/doc", doc);
+      model.setProperty("/type", this._typeInfo(doc));
       model.setProperty("/processing", !!doc.processing);
       model.setProperty("/failed", !!doc.failed);
       model.setProperty("/errorText", doc.errorText || "");
@@ -239,13 +241,13 @@ sap.ui.define([
       model.setProperty("/progress", total ? Math.round(((total - needs.length) / total) * 100) : 0);
       model.setProperty("/progressText", (total - needs.length) + " of " + total + " fields clear");
       const doc0 = model.getProperty("/doc") || {};
-      model.setProperty("/footerText", doc0.processing ? "Extracting fields…" : (needs.length
+      model.setProperty("/footerText", doc0.needsType ? "Choose the document type to extract the fields" : doc0.processing ? "Extracting fields…" : (needs.length
         ? needs.length + (needs.length === 1 ? " field still needs" : " fields still need") + " attention"
         : "All fields are confirmed"));
 
       // the document's stage follows from the field counts (one rule, in stage.js)
       const doc = model.getProperty("/doc");
-      if (doc && doc.stageKey !== "submitted" && !doc.processing) {
+      if (doc && doc.stageKey !== "submitted" && !doc.processing && !doc.needsType) {
         const st = stage.byKey(stage.keyOf({ submitted: false, fieldCount: total, flaggedCount: needs.length }));
         doc.stageKey = st.key;
         doc.stage = st.text;
@@ -281,6 +283,7 @@ sap.ui.define([
           if (doc.failed) { state = "error"; sub = "Extraction failed"; }
           else if (doc.stageKey === "duplicate") { state = "error"; sub = "Same file as an earlier upload"; }
           else if (doc.processing) { state = "busy"; sub = "Reading the document"; }
+          else if (doc.needsType) { state = "current"; sub = "Choose the document type"; }
           else { sub = total ? total + " fields found" : "No fields found"; }
         } else if (s.key === "review") {
           sub = state === "current" ? needs + (needs === 1 ? " field flagged" : " fields flagged")
@@ -493,6 +496,73 @@ sap.ui.define([
       }, delay || 0);
     },
 
+    // ================================================================ document type
+
+    _typeInfo: function (doc) {
+      const LABEL = { invoice: "Invoice", purchaseOrder: "Purchase order", paymentAdvice: "Payment advice" };
+      const how = { rules: "from its wording", llm: "by the AI", none: "" };
+      const pct = doc.classifyConfidence == null ? "" : Math.round(doc.classifyConfidence * 100) + "%";
+      let note = "";
+      if (doc.needsType) {
+        note = "";
+      } else if (doc.typeChosen) {
+        note = "Picked by a person";
+      } else if (doc.classifyMethod && doc.classifyMethod !== "none") {
+        note = "Recognised " + (how[doc.classifyMethod] || "") + (pct ? " (" + pct + " sure)" : "");
+      }
+      const suggestion = doc.suggestedType && LABEL[doc.suggestedType]
+        ? " It looks like a " + LABEL[doc.suggestedType].toLowerCase() + (pct ? " (" + pct + " sure)" : "") + "."
+        : "";
+      return {
+        visible: !!doc.docType || doc.needsType,
+        key: doc.needsType ? "" : (doc.docType || "invoice"),
+        editable: doc.stageKey !== "submitted" && !doc.processing && doc.status !== "Duplicate",
+        note: note,
+        needsText: "Choose the document type, then the fields are extracted." + suggestion +
+          " The app could not tell on its own (a scan without text, or wording it does not recognise)."
+      };
+    },
+
+    /** A person picks or corrects the type: confirm, then the server extracts again with that type's schema. */
+    onTypeChange: function (e) {
+      const model = this.getView().getModel("review");
+      const doc = model.getProperty("/doc") || {};
+      const key = e.getParameter("selectedItem") ? e.getParameter("selectedItem").getKey() : "";
+      const current = doc.needsType ? "" : (doc.docType || "invoice");
+      if (!key || key === current) { model.setProperty("/type/key", current); return; }
+      const LABEL = { invoice: "invoice", purchaseOrder: "purchase order", paymentAdvice: "payment advice" };
+      const text = doc.needsType
+        ? "Extract this document as " + LABEL[key] + "? This uses one Document AI extraction."
+        : "Extract this document again as " + LABEL[key] + "? The current fields, checks and the SAP " +
+          (this._partyKind(doc.docType) === this._partyKind(key) ? "" : "supplier/customer ") +
+          "choice are replaced. This uses one Document AI extraction.";
+      MessageBox.confirm(text, {
+        title: doc.needsType ? "Set document type" : "Change document type",
+        actions: ["Extract", MessageBox.Action.CANCEL],
+        emphasizedAction: "Extract",
+        onClose: (action) => {
+          if (action === "Extract") { this._setType(key); } else { model.setProperty("/type/key", current); }
+        }
+      });
+    },
+
+    _setType: async function (docType) {
+      const id = this._docId;
+      const view = this.getView();
+      view.setBusy(true);
+      try {
+        const doc = await api.setType(id, docType);
+        if (this._docId !== id) { return; }
+        history.add(id, "Document type set to " + docType);
+        await this._onExtracted(id, doc);
+      } catch (err) {
+        MessageBox.error("Could not change the document type: " + err.message);
+        try { const doc = await api.getDocument(id); if (this._docId === id) { await this._onExtracted(id, doc); } } catch (e) { /* keep the screen */ }
+      } finally {
+        view.setBusy(false);
+      }
+    },
+
     // ================================================================ SAP supplier
 
     /** Invoices come from SAP suppliers; purchase orders and payment advices from SAP customers. */
@@ -530,7 +600,7 @@ sap.ui.define([
     _loadSupplier: async function (doc) {
       const model = this.getView().getModel("review");
       const postable = !doc.docType || ["invoice", "purchaseOrder", "paymentAdvice"].indexOf(doc.docType) >= 0;
-      if (!postable || doc.processing || doc.failed) {
+      if (!postable || doc.processing || doc.failed || doc.needsType) {
         model.setProperty("/supplier", Object.assign({}, this._emptyModel().supplier, { visible: false }));
         return;
       }
@@ -730,6 +800,45 @@ sap.ui.define([
 
       if (this._pdf) { this._buildStrip(); this._renderPage(); }   // DOM was recreated
       this._resolveHost();
+    },
+
+    /** PDF through PDF.js; a picture (JPG, PNG, ...) drawn as a one-page document, so the highlights work the same. */
+    _openFile: async function (doc, source) {
+      if (String((doc && doc.mimeType) || "").indexOf("image/") === 0) { return this._openImage(source); }
+      return this._openPdf(source);
+    },
+
+    _openImage: async function (source) {
+      if (this._pdf) {
+        try { this._pdf.destroy(); } catch (e) { /* ignore */ }
+        this._pdf = null;
+      }
+      const res = await fetch(source.url, { credentials: source.withCredentials ? "include" : "same-origin" });
+      if (!res.ok) { throw new Error("the server answered " + res.status); }
+      const url = URL.createObjectURL(await res.blob());
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error("this browser cannot display this picture (TIFF files only show in some browsers). The fields are extracted all the same."));
+        im.src = url;
+      });
+      // the few things _renderPage and _buildStrip use of a PDF.js document
+      const page = {
+        getViewport: (o) => ({ width: img.naturalWidth * o.scale, height: img.naturalHeight * o.scale }),
+        render: (o) => {
+          const ctx = o.canvasContext;
+          ctx.save();
+          if (o.transform) { ctx.setTransform.apply(ctx, o.transform); }
+          ctx.drawImage(img, 0, 0, o.viewport.width, o.viewport.height);
+          ctx.restore();
+          return { promise: Promise.resolve(), cancel: function () {} };
+        }
+      };
+      this._pdf = { numPages: 1, getPage: async () => page, destroy: () => URL.revokeObjectURL(url) };
+      this._page = 1;
+      this._zoom = 1;
+      await this._renderPage();
+      this._buildStrip();
     },
 
     _openPdf: async function (source) {

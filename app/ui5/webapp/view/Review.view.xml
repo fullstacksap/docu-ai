@@ -128,6 +128,30 @@
                 </link>
               </MessageStrip>
 
+            <!-- Document type: what the classifier decided (or a person picked). Changing it extracts again with that
+                 type's schema. A scan without text, or an unsure classifier, leaves the document on "Needs type". -->
+            <MessageStrip
+              visible="{= ${review>/doc/status} === 'Needs type' }"
+              type="Warning"
+              showIcon="true"
+              text="{review>/type/needsText}"
+              class="sapUiSmallMarginBottom"/>
+            <HBox renderType="Bare" alignItems="Center" wrap="Wrap" visible="{= !!${review>/type/visible} }" class="docaiTypeRow sapUiSmallMarginBottom">
+              <Label text="Document type" labelFor="typeSelect" class="sapUiSmallMarginEnd"/>
+              <Select
+                id="typeSelect"
+                width="14rem"
+                selectedKey="{review>/type/key}"
+                enabled="{review>/type/editable}"
+                change=".onTypeChange">
+                <core:Item key="" text="Choose a type…"/>
+                <core:Item key="invoice" text="Invoice"/>
+                <core:Item key="purchaseOrder" text="Purchase order"/>
+                <core:Item key="paymentAdvice" text="Payment advice"/>
+              </Select>
+              <Text text="{review>/type/note}" visible="{= !!${review>/type/note} }" class="docaiMeta sapUiSmallMarginBegin"/>
+            </HBox>
+
             <!-- SAP supplier (invoices) or SAP customer (purchase orders, payment advices): who this document is from in SAP.
                  Matched by name when SAP has it, otherwise search and pick; the pick is remembered for the next document
                  with the same name. -->
@@ -199,120 +223,124 @@
               </List>
             </VBox>
 
-            <ProgressIndicator
-              percentValue="{review>/progress}"
-              displayValue="{review>/progressText}"
-              state="{= ${review>/counts/needs} > 0 ? 'Warning' : 'Success' }"
-              class="sapUiTinyMarginBottom"/>
-            <Text text="✓ or Enter: the value is correct · editing a value also confirms it · N / P: next / previous flagged field" class="docaiHint sapUiSmallMarginBottom"/>
+            <!-- nothing to review until the type is chosen (Needs type) -->
+            <VBox renderType="Bare" visible="{= ${review>/doc/status} !== 'Needs type' }">
+              <ProgressIndicator
+                percentValue="{review>/progress}"
+                displayValue="{review>/progressText}"
+                state="{= ${review>/counts/needs} > 0 ? 'Warning' : 'Success' }"
+                class="sapUiTinyMarginBottom"/>
+              <Text text="✓ or Enter: the value is correct · editing a value also confirms it · N / P: next / previous flagged field" class="docaiHint sapUiSmallMarginBottom"/>
 
-            <!-- Needs-attention queue -->
-            <List
-              id="attentionList"
-              noDataText="Nothing left to check"
-              items="{path: 'review>/attention', templateShareable: false}"
-              class="docaiQueue sapUiSmallMarginBottom">
-              <headerToolbar>
-                <OverflowToolbar>
-                  <Title text="Needs attention ({review>/counts/needs})" level="H6"/>
-                  <ToolbarSpacer/>
-                  <!-- after checking everything against the PDF: confirm what is left in one go (asks first) -->
-                  <Button
-                    text="Confirm all"
-                    icon="sap-icon://accept"
-                    type="Transparent"
-                    tooltip="Mark every flagged field as correct"
-                    visible="{= ${review>/counts/needs} > 0 &amp;&amp; ${review>/doc/stageKey} !== 'submitted' }"
-                    press=".onConfirmAll"/>
-                </OverflowToolbar>
-              </headerToolbar>
-              <StandardListItem
-                title="{review>label}"
-                description="{review>value}"
-                info="{review>confidenceText}"
-                infoState="Warning"
-                icon="sap-icon://alert"
-                type="Active"
-                press=".onAttentionPress"/>
-            </List>
+              <!-- Needs-attention queue -->
+              <List
+                id="attentionList"
+                noDataText="Nothing left to check"
+                items="{path: 'review>/attention', templateShareable: false}"
+                class="docaiQueue sapUiSmallMarginBottom">
+                <headerToolbar>
+                  <OverflowToolbar>
+                    <Title text="Needs attention ({review>/counts/needs})" level="H6"/>
+                    <ToolbarSpacer/>
+                    <!-- after checking everything against the PDF: confirm what is left in one go (asks first) -->
+                    <Button
+                      text="Confirm all"
+                      icon="sap-icon://accept"
+                      type="Transparent"
+                      tooltip="Mark every flagged field as correct"
+                      visible="{= ${review>/counts/needs} > 0 &amp;&amp; ${review>/doc/stageKey} !== 'submitted' }"
+                      press=".onConfirmAll"/>
+                  </OverflowToolbar>
+                </headerToolbar>
+                <StandardListItem
+                  title="{review>label}"
+                  description="{review>value}"
+                  info="{review>confidenceText}"
+                  infoState="Warning"
+                  icon="sap-icon://alert"
+                  type="Active"
+                  press=".onAttentionPress"/>
+              </List>
 
-            <!-- Groups of fields -->
-            <VBox items="{path: 'review>/groups', templateShareable: false}" renderType="Bare">
-              <Panel
-                headerText="{review>name}"
-                expandable="true"
-                expanded="{review>expanded}"
-                class="docaiGroup sapUiTinyMarginBottom">
-                <VBox items="{path: 'review>fields', templateShareable: false}" renderType="Bare">
-                  <VBox renderType="Bare" class="docaiField">
-                    <customData>
-                      <core:CustomData key="fid" value="{review>id}" writeToDom="true"/>
-                    </customData>
-                    <Label text="{review>label}"/>
-                    <HBox renderType="Bare" alignItems="Center">
-                      <Input
-                        value="{review>value}"
-                        valueState="{review>inputState}"
-                        valueStateText="{review>stateText}"
-                        editable="{= ${review>/doc/stageKey} !== 'submitted' }"
-                        width="100%"
-                        change=".onFieldChange"
-                        submit=".onFieldSubmit">
-                        <layoutData>
-                          <FlexItemData growFactor="1" minWidth="0"/>
-                        </layoutData>
-                      </Input>
-                      <!-- flagged fields only: the value is right as it is -->
-                      <Button
-                        icon="sap-icon://accept"
-                        type="Accept"
-                        tooltip="The value is correct"
-                        visible="{= !!${review>canConfirm} &amp;&amp; ${review>/doc/stageKey} !== 'submitted' }"
-                        press=".onConfirmField"
-                        class="sapUiTinyMarginBegin"/>
-                    </HBox>
-                    <HBox renderType="Bare" alignItems="Center">
-                      <ObjectStatus text="{review>meta}" state="{review>state}" icon="{review>icon}" class="docaiMeta"/>
-                      <Link
-                        text="Undo"
-                        visible="{= !!${review>canUndo} &amp;&amp; ${review>/doc/stageKey} !== 'submitted' }"
-                        press=".onUndoConfirm"
-                        class="sapUiTinyMarginBegin"/>
-                    </HBox>
+              <!-- Groups of fields -->
+              <VBox items="{path: 'review>/groups', templateShareable: false}" renderType="Bare">
+                <Panel
+                  headerText="{review>name}"
+                  expandable="true"
+                  expanded="{review>expanded}"
+                  class="docaiGroup sapUiTinyMarginBottom">
+                  <VBox items="{path: 'review>fields', templateShareable: false}" renderType="Bare">
+                    <VBox renderType="Bare" class="docaiField">
+                      <customData>
+                        <core:CustomData key="fid" value="{review>id}" writeToDom="true"/>
+                      </customData>
+                      <Label text="{review>label}"/>
+                      <HBox renderType="Bare" alignItems="Center">
+                        <Input
+                          value="{review>value}"
+                          valueState="{review>inputState}"
+                          valueStateText="{review>stateText}"
+                          editable="{= ${review>/doc/stageKey} !== 'submitted' }"
+                          width="100%"
+                          change=".onFieldChange"
+                          submit=".onFieldSubmit">
+                          <layoutData>
+                            <FlexItemData growFactor="1" minWidth="0"/>
+                          </layoutData>
+                        </Input>
+                        <!-- flagged fields only: the value is right as it is -->
+                        <Button
+                          icon="sap-icon://accept"
+                          type="Accept"
+                          tooltip="The value is correct"
+                          visible="{= !!${review>canConfirm} &amp;&amp; ${review>/doc/stageKey} !== 'submitted' }"
+                          press=".onConfirmField"
+                          class="sapUiTinyMarginBegin"/>
+                      </HBox>
+                      <HBox renderType="Bare" alignItems="Center">
+                        <ObjectStatus text="{review>meta}" state="{review>state}" icon="{review>icon}" class="docaiMeta"/>
+                        <Link
+                          text="Undo"
+                          visible="{= !!${review>canUndo} &amp;&amp; ${review>/doc/stageKey} !== 'submitted' }"
+                          press=".onUndoConfirm"
+                          class="sapUiTinyMarginBegin"/>
+                      </HBox>
+                    </VBox>
                   </VBox>
-                </VBox>
-              </Panel>
+                </Panel>
+              </VBox>
+
+              <!-- Line items -->
+              <Table
+                items="{path: 'review>/lineItems', templateShareable: false}"
+                headerText="Line items"
+                visible="{= ${review>/lineItems}.length > 0 }"
+                class="docaiLines sapUiSmallMarginTop">
+                <columns>
+                  <Column width="3rem"><Text text="No"/></Column>
+                  <Column><Text text="Description"/></Column>
+                  <Column hAlign="End" width="4rem"><Text text="Qty"/></Column>
+                  <Column hAlign="End" minScreenWidth="Tablet" demandPopin="true"><Text text="Unit price"/></Column>
+                  <Column hAlign="End"><Text text="Amount"/></Column>
+                </columns>
+                <items>
+                  <ColumnListItem>
+                    <cells>
+                      <Text text="{review>no}"/>
+                      <Text text="{review>description}"/>
+                      <Text text="{review>qty}"/>
+                      <Text text="{review>unitPrice}"/>
+                      <Text text="{review>amount}"/>
+                    </cells>
+                  </ColumnListItem>
+                </items>
+              </Table>
+
+              </VBox>
+
+              <!-- what people did on this document (collapsed by default) -->
             </VBox>
 
-            <!-- Line items -->
-            <Table
-              items="{path: 'review>/lineItems', templateShareable: false}"
-              headerText="Line items"
-              visible="{= ${review>/lineItems}.length > 0 }"
-              class="docaiLines sapUiSmallMarginTop">
-              <columns>
-                <Column width="3rem"><Text text="No"/></Column>
-                <Column><Text text="Description"/></Column>
-                <Column hAlign="End" width="4rem"><Text text="Qty"/></Column>
-                <Column hAlign="End" minScreenWidth="Tablet" demandPopin="true"><Text text="Unit price"/></Column>
-                <Column hAlign="End"><Text text="Amount"/></Column>
-              </columns>
-              <items>
-                <ColumnListItem>
-                  <cells>
-                    <Text text="{review>no}"/>
-                    <Text text="{review>description}"/>
-                    <Text text="{review>qty}"/>
-                    <Text text="{review>unitPrice}"/>
-                    <Text text="{review>amount}"/>
-                  </cells>
-                </ColumnListItem>
-              </items>
-            </Table>
-
-            </VBox>
-
-            <!-- what people did on this document (collapsed by default) -->
             <Panel headerText="History" expandable="true" expanded="false" class="docaiGroup sapUiSmallMarginTop">
               <List
                 items="{path: 'review>/history', templateShareable: false}"
@@ -338,14 +366,14 @@
           text="Validate"
           icon="sap-icon://validate"
           tooltip="Check the data against SAP without sending it"
-          enabled="{= ${review>/doc/stageKey} !== 'submitted' &amp;&amp; !${review>/processing} &amp;&amp; !${review>/failed} &amp;&amp; ${review>/validation/status} !== 'running' }"
+          enabled="{= ${review>/doc/stageKey} !== 'submitted' &amp;&amp; !${review>/processing} &amp;&amp; !${review>/failed} &amp;&amp; ${review>/validation/status} !== 'running' &amp;&amp; ${review>/doc/status} !== 'Needs type' }"
           press=".onValidate"/>
         <Button
           text="Submit"
           type="Emphasized"
           icon="sap-icon://paper-plane"
           tooltip="{= 'Validates first, then sends to ' + ${review>/validation/targetName} + ' if everything passes' }"
-          enabled="{= ${review>/doc/stageKey} !== 'submitted' &amp;&amp; !${review>/processing} &amp;&amp; !${review>/failed} &amp;&amp; ${review>/validation/status} !== 'running' }"
+          enabled="{= ${review>/doc/stageKey} !== 'submitted' &amp;&amp; !${review>/processing} &amp;&amp; !${review>/failed} &amp;&amp; ${review>/validation/status} !== 'running' &amp;&amp; ${review>/doc/status} !== 'Needs type' }"
           press=".onSubmit"/>
       </OverflowToolbar>
     </footer>
