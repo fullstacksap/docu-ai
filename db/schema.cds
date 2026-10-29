@@ -28,6 +28,7 @@ entity Documents : cuid, managed {
   extractAttempts : Integer default 0;   // automatic restarts of a lost extraction (srv/lib/recovery.js)
   source        : String(20) default 'Manual';   // Manual | Inbox
   docType       : String(30) default 'invoice';   // the type actually used for extraction
+  typeChosen    : Boolean default false;           // a person picked the type (upload or setType): never reclassified
   // classifier result (srv/lib/classify-step.js); null while CLASSIFY_ENABLED is off. Read-only in the service.
   suggestedType      : String(30);
   classifyConfidence : Decimal(5,4);   // 0..1; the UI shows it as a percentage

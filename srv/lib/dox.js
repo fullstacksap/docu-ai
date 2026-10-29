@@ -253,4 +253,28 @@ function toFieldRows (job, docType) {
   return rows
 }
 
-module.exports = { extract, toFieldRows, listSchemas, mode, doxFailure }
+// ---- which files DOX can read -------------------------------------------------------------------
+// The upload screen only offers what DOX accepts. Read from DOX's GET /capabilities when it says ("fileTypes");
+// otherwise, and in mock mode, the types SAP documents for Document Information Extraction.
+const DEFAULT_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/tiff']
+let capCache = null   // { at, types, source }
+const CAP_CACHE_MS = 6 * 3600 * 1000
+
+async function fileTypes () {
+  if (capCache && Date.now() - capCache.at < CAP_CACHE_MS) return capCache
+  let types = null
+  let source = 'default'
+  if (mode() !== 'mock') {
+    try {
+      const body = await (await doxFetch('/capabilities')).json()
+      const raw = body.fileTypes || body.supportedFileTypes || body.extraction?.fileTypes || null
+      const list = (Array.isArray(raw) ? raw : []).map(t => String(typeof t === 'object' ? (t.mimeType || t.type || '') : t).toLowerCase().trim())
+        .filter(t => /^[a-z]+\/[a-z0-9.+-]+$/.test(t))
+      if (list.length) { types = [...new Set(list)]; source = 'dox' }
+    } catch (e) { /* DOX unreachable or no list: the documented defaults */ }
+  }
+  capCache = { at: Date.now(), types: types || DEFAULT_FILE_TYPES, source }
+  return capCache
+}
+
+module.exports = { extract, toFieldRows, listSchemas, fileTypes, mode, doxFailure, DEFAULT_FILE_TYPES }

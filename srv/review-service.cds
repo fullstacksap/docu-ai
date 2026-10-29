@@ -20,6 +20,7 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
          when d.status = 'Failed'     then 'failed'
          when d.status = 'Duplicate'  then 'duplicate'
          when d.status = 'Extracting' then 'extracting'
+         when d.status = 'Needs type' then 'needstype'   // waits for a person to choose the type (classifier unsure, or a scan)
          when (select c.fieldCount   from docx.DocumentCounts as c where c.ID = d.ID) = 0 then 'extracted'
          when d.validationStatus = 'Invalid' then 'review'
          when (select c.flaggedCount from docx.DocumentCounts as c where c.ID = d.ID) > 0 then 'review'
@@ -46,6 +47,10 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   function searchSuppliers(query : String) returns many SupplierHit;
   // the same for customers (purchase orders and payment advices); `supplier` in the result is the customer number
   function searchCustomers(query : String) returns many SupplierHit;
+
+  // What the upload screen accepts: the file types Document AI reads (from its /capabilities when it says) and the size limit.
+  type UploadTypes { mimeTypes : many String; maxMb : Integer; source : String; }
+  function uploadTypes() returns UploadTypes;
 
   // History on the review screen. Written by the server only.
   entity History as projection on docx.DocumentHistory;
@@ -93,6 +98,7 @@ annotate ReviewService.Documents with {
     suggestedType      @readonly;
   classifyConfidence @readonly;
   classifyMethod     @readonly;
+  typeChosen         @readonly;
   stage         @readonly;
   status        @readonly;
   errorText     @readonly;

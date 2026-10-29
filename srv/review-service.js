@@ -240,14 +240,14 @@ module.exports = class ReviewService extends cds.ApplicationService {
      * The extraction pipeline: read file -> hash -> duplicate check -> classify -> resolveSchema -> DOX -> store fields.
      * Called after a document is first saved, by the "Extract" button and by setType.
      * opts.docType (from setType) is never reclassified; a document that already has a doxJobId keeps its docType.
-     * While CLASSIFY_ENABLED is off the classifier is skipped and the document keeps its docType (invoice by default).
+     * With CLASSIFY_ENABLED=false (it is on by default) the classifier is skipped and the document keeps its docType (invoice by default).
      * Below 0.8 confidence, or with no text layer, the document becomes "Needs type" and DOX is not called.
      */
     const runExtraction = async (ID, opts = {}) => {
       try {
         await setStatus(ID, 'Extracting', { errorText: null })
 
-        const row = await db.run(SELECT.one.from(Docs).columns('fileName', 'mimeType', 'docType', 'schemaName', 'schemaVersion', 'doxJobId', 'content', 'createdBy', 'createdAt').where({ ID }))
+        const row = await db.run(SELECT.one.from(Docs).columns('fileName', 'mimeType', 'docType', 'typeChosen', 'schemaName', 'schemaVersion', 'doxJobId', 'content', 'createdBy', 'createdAt').where({ ID }))
         const buffer = await asBuffer(row?.content)
         if (!buffer?.length) throw new Error('No file content found. Upload a PDF first.')
 
@@ -259,7 +259,8 @@ module.exports = class ReviewService extends cds.ApplicationService {
         if (original) return markDuplicate(ID, original, fileHash, buffer.length)
 
         // 2. classify (skipped while CLASSIFY_ENABLED is off)
-        let docType = opts.docType || (row.doxJobId ? row.docType : null)
+        // a type picked by a person (on upload or with setType) is used as it is; the classifier only decides the rest
+        let docType = opts.docType || (row.doxJobId || row.typeChosen ? row.docType : null)
         let classification = {}
         if (!docType) {
           const c = await classifyDocument(buffer)
@@ -342,6 +343,34 @@ module.exports = class ReviewService extends cds.ApplicationService {
     // ---- replacing the file of a document ------------------------------------------------------
     // PUT Documents(ID)/content fires the after-UPDATE hook below, which re-runs extraction. Reads and edits are shared,
     // so this must stay with the creator (or an admin), and never touch a document that was sent or is being extracted.
+    // ---- new documents ---------------------------------------------------------------------------
+    // Only files Document AI can read are accepted (PDF and images; dox.fileTypes()). A type chosen on the upload
+    // screen is kept and never reclassified (typeChosen); "Auto" (no type) lets the classifier decide.
+    const MAX_UPLOAD_MB = 20   // package.json cds.server.max_body_size
+    const MIME_BY_EXT = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', tif: 'image/tiff', tiff: 'image/tiff' }
+    this.before('CREATE', Documents, async req => {
+      const d = req.data
+      // browsers sometimes send no type (or a generic one) for a file: the extension decides then
+      const ext = String(d.fileName || '').split('.').pop().toLowerCase()
+      if (!d.mimeType || d.mimeType === 'application/octet-stream') d.mimeType = MIME_BY_EXT[ext] || d.mimeType
+      const { types } = await dox.fileTypes()
+      if (!types.includes(String(d.mimeType || '').toLowerCase())) {
+        return req.reject(415, `${d.fileName || 'This file'} cannot be read by Document AI. Send a PDF or an image (${types.map(t => t.split('/')[1].toUpperCase()).join(', ')}).`)
+      }
+      if (d.docType != null && d.docType !== '') {
+        if (!SUPPORTED_TYPES.includes(d.docType)) return req.reject(400, `Unknown document type. Use one of: ${SUPPORTED_TYPES.join(', ')}`)
+        d.typeChosen = true
+      } else {
+        delete d.docType
+        d.typeChosen = false
+      }
+    })
+
+    this.on('uploadTypes', async () => {
+      const { types, source } = await dox.fileTypes()
+      return { mimeTypes: types, maxMb: MAX_UPLOAD_MB, source }
+    })
+
     this.before('UPDATE', Documents, async req => {
       if (!('content' in req.data)) return
       const doc = await db.run(SELECT.one.from(Docs).columns('status', 'submittedRef', 'createdBy').where({ ID: idOf(req) }))
@@ -448,15 +477,18 @@ module.exports = class ReviewService extends cds.ApplicationService {
       const ID = idOf(req)
       const { docType } = req.data
       if (!SUPPORTED_TYPES.includes(docType)) return req.error(400, `Unknown document type. Use one of: ${SUPPORTED_TYPES.join(', ')}`)
-      const cur = await db.run(SELECT.one.from(Docs).columns('status', 'submittedRef').where({ ID }))
+      const cur = await db.run(SELECT.one.from(Docs).columns('status', 'submittedRef', 'sapPaymentRef', 'docType').where({ ID }))
       if (!cur) return req.error(404, 'Document not found')
       if (cur.status === 'Submitted' || cur.submittedRef) return req.error(409, 'Already submitted, the type cannot be changed')
+      if (cur.sapPaymentRef) return req.error(409, `SAP already has the payment ${cur.sapPaymentRef} of this payment advice, so the type cannot be changed.`)
       if (cur.status === 'Extracting') return req.error(409, 'Extraction is already running')
       if (cur.status === 'Duplicate') return req.error(409, 'This file was already uploaded. Open the original and set the type there.')
       await db.run(DELETE.from(Fields).where({ document_ID: ID }))
       await db.run(UPDATE(Docs, ID).with({
-        supplierName: null, purchaseOrderNumber: null,
-        validationStatus: null, validationIssues: null, payloadHash: null, validatedAt: null
+        supplierName: null, purchaseOrderNumber: null, typeChosen: true,
+        validationStatus: null, validationIssues: null, payloadHash: null, validatedAt: null,
+        // a supplier and a customer are different things in SAP: a pick made for the old type does not carry over
+        ...(partyKind(cur.docType) !== partyKind(docType) ? { sapSupplier: null, sapSupplierName: null } : {})
       }))
       log.info(`document ${ID}: type set to ${docType} by ${req.user.id}`)
       await logHistory(ID, `Document type set to ${docType}`, req.user)
