@@ -46,6 +46,9 @@ sap.ui.define([
         po: "",
         stageOptions: [{ key: "all", text: this.getText("docsAllStages") }].concat(stage.ALL.map((s) => ({ key: s.key, text: s.text }))),
         stage: "all",
+        typeOptions: [{ key: "all", text: this.getText("docsAllTypes") }].concat(docFilter.TYPE_CHOICES),
+        docType: "all",
+        typeChoices: docFilter.TYPE_CHOICES,
         folder: docFilter.ALL,
         folders: [{ key: docFilter.ALL, text: this.getText("allFolders") }],
         statuses: [],
@@ -76,6 +79,7 @@ sap.ui.define([
       const model = this.getView().getModel("docs");
 
       model.setProperty("/stage", STAGE_KEYS.includes(query.stage) ? query.stage : "all");
+      model.setProperty("/docType", docFilter.TYPE_CHOICES.some((t) => t.key === query.type) ? query.type : "all");
       model.setProperty("/q", query.q || "");
       model.setProperty("/supplier", query.supplier || "");
       model.setProperty("/po", query.po || "");
@@ -178,6 +182,7 @@ sap.ui.define([
       m.setProperty("/supplier", "");
       m.setProperty("/po", "");
       m.setProperty("/stage", "all");
+      m.setProperty("/docType", "all");
       m.setProperty("/folder", docFilter.ALL);
       m.setProperty("/statuses", []);
       m.setProperty("/from", null);

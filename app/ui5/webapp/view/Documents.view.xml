@@ -9,7 +9,7 @@
     <content>
       <VBox renderType="Bare" class="docaiHomeWrap">
 
-        <!-- Filter bar, SAP List Report style: three filters, all visible, the list follows as you type (no Go button).
+        <!-- Filter bar, SAP List Report style: four filters, all visible, the list follows as you type (no Go button).
              Search also finds supplier names and PO numbers. The server does the filtering (model/docQuery.js). -->
         <HBox renderType="Bare" wrap="Wrap" alignItems="End" class="docaiFilterBar sapUiSmallMarginBottom">
           <VBox renderType="Bare" class="sapUiSmallMarginEnd sapUiTinyMarginBottom">
@@ -30,6 +30,17 @@
               selectedKey="{docs>/stage}"
               change=".onMoreFilterChange"
               items="{path: 'docs>/stageOptions', templateShareable: false}">
+              <core:Item key="{docs>key}" text="{docs>text}"/>
+            </Select>
+          </VBox>
+          <VBox renderType="Bare" class="sapUiSmallMarginEnd sapUiTinyMarginBottom">
+            <Label text="{i18n>docsTypeLabel}" labelFor="docsType"/>
+            <Select
+              id="docsType"
+              width="11rem"
+              selectedKey="{docs>/docType}"
+              change=".onMoreFilterChange"
+              items="{path: 'docs>/typeOptions', templateShareable: false}">
               <core:Item key="{docs>key}" text="{docs>text}"/>
             </Select>
           </VBox>

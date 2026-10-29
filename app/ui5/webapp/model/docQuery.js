@@ -2,7 +2,7 @@
  * Builds the OData query for the Documents list (spec 05). The server filters, sorts and pages;
  * the browser only describes what it wants.
  *
- * state = { stage, folder, statuses[], from, to, q, supplier, po, sort } from the "docs" model (from / to are Dates).
+ * state = { stage, docType, folder, statuses[], from, to, q, supplier, po, sort } from the "docs" model (from / to are Dates).
  * The same module is loaded by test/doc-query.js in Node, so keep it free of UI5 classes.
  */
 sap.ui.define([], function () {
@@ -10,6 +10,7 @@ sap.ui.define([], function () {
 
   const ALL = "__all";
   const SEARCH_FIELDS = ["fileName", "folder", "supplierName", "purchaseOrderNumber"];
+  const TYPES = ["invoice", "purchaseOrder", "paymentAdvice"];
 
   // the last entry is a tie-break so that paging never repeats or skips a row
   const SORTS = {
@@ -32,6 +33,15 @@ sap.ui.define([], function () {
     const parts = [];
     if (s.stage && s.stage !== "all") { parts.push("stage eq " + lit(s.stage)); }
     if (s.folder && s.folder !== ALL) { parts.push("folder eq " + lit(s.folder)); }
+    // type: a document still waiting for its type keeps the default docType (invoice), so it is told apart by status
+    const t = s.docType || "all";
+    if (t === "needstype") {
+      parts.push("status eq 'Needs type'");
+    } else if (t === "other") {
+      parts.push("status ne 'Needs type' and " + TYPES.map((x) => "docType ne " + lit(x)).join(" and "));
+    } else if (t !== "all") {
+      parts.push("docType eq " + lit(t) + " and status ne 'Needs type'");
+    }
     if (s.statuses && s.statuses.length) {
       parts.push("(" + s.statuses.map((x) => "status eq " + lit(x)).join(" or ") + ")");
     }

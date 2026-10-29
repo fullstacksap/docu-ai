@@ -20,6 +20,15 @@
           <ViewSettingsItem key="{docs>key}" text="{docs>text}"/>
         </items>
       </ViewSettingsFilterItem>
+      <ViewSettingsFilterItem
+        key="docType"
+        text="{i18n>colType}"
+        multiSelect="false"
+        items="{path: 'docs>/typeChoices', templateShareable: false}">
+        <items>
+          <ViewSettingsItem key="{docs>key}" text="{docs>text}"/>
+        </items>
+      </ViewSettingsFilterItem>
     </filterItems>
   </ViewSettingsDialog>
 </core:FragmentDefinition>
