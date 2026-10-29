@@ -19,6 +19,7 @@
   <HBox renderType="Bare" wrap="Wrap" alignItems="Start" class="docaiDocSplit">
 
     <Table
+      id="docTable"
       items="{path: 'docs>/rows', templateShareable: false}"
       mode="{= ${docs>/listReport} ? 'MultiSelect' : 'None' }"
       itemPress=".onRowSelect"
@@ -29,10 +30,11 @@
       fixedLayout="true"
       class="docaiDocTable">
       <dependents>
-        <plugins:ColumnResizer/>
+        <plugins:ColumnResizer columnResize=".onColumnResize"/>
       </dependents>
       <layoutData>
-        <FlexItemData growFactor="1" baseSize="0" minWidth="20rem"/>
+        <!-- below this width the details panel moves under the table instead of squeezing it -->
+        <FlexItemData growFactor="1" baseSize="0" minWidth="36rem"/>
       </layoutData>
       <headerToolbar>
         <OverflowToolbar class="docaiListBar">
@@ -67,29 +69,47 @@
           <Button icon="sap-icon://refresh" tooltip="{i18n>docsRefreshTooltip}" type="Transparent" press=".onRefresh"/>
         </OverflowToolbar>
       </headerToolbar>
+      <!-- widths in %: the table also has to fit next to the details panel on a small or zoomed screen. With the
+           panel open, Date and Flagged step aside (the panel shows both). -->
       <columns>
         <Column><Text text="{i18n>colDocument}"/></Column>
-        <Column minScreenWidth="Tablet" demandPopin="true" width="10rem"><Text text="{i18n>colType}"/></Column>
-        <Column minScreenWidth="Tablet" demandPopin="true" width="8rem"><Text text="{i18n>colDate}"/></Column>
-        <Column width="10rem"><Text text="{i18n>colStage}"/></Column>
-        <Column hAlign="End" width="6rem"><Text text="{i18n>colFlagged}"/></Column>
+        <Column minScreenWidth="Tablet" demandPopin="true" width="16%"><Text text="{i18n>colType}"/></Column>
+        <Column minScreenWidth="Tablet" demandPopin="true" width="12%" visible="{= !${docs>/selected} }"><Text text="{i18n>colDate}"/></Column>
+        <Column width="17%"><Text text="{i18n>colStage}"/></Column>
+        <Column minScreenWidth="Tablet" demandPopin="true" width="14%" visible="{= !${docs>/selected} }"><Text text="{i18n>colSapNo}"/></Column>
+        <Column hAlign="End" width="9%" visible="{= !${docs>/selected} }"><Text text="{i18n>colFlagged}"/></Column>
       </columns>
       <items>
         <ColumnListItem type="Navigation" navigated="{= ${docs>id} === ${docs>/selectedId} }">
           <cells>
-            <!-- under the name: the sender for inbox files ("Inbox · ap@supplier.com") -->
-            <ObjectIdentifier title="{docs>fileName}" text="{docs>subtitle}"/>
-            <ObjectStatus
-              text="{docs>typeText}"
-              state="{= ${docs>needsType} ? 'Warning' : 'None' }"
-              icon="{= ${docs>needsType} ? 'sap-icon://question-mark' : '' }"/>
-            <Text text="{docs>uploadedLabel}"/>
-            <ObjectStatus text="{docs>stage}" state="{docs>state}" icon="{docs>icon}"/>
+            <!-- file icon, name, and under it where it came from (inbox sender) -->
+            <HBox renderType="Bare" alignItems="Center" class="docaiDocName">
+              <core:Icon src="{docs>fileIcon}" class="docaiFileIcon"/>
+              <VBox renderType="Bare" class="docaiDocNameText">
+                <Text text="{docs>fileName}" maxLines="2" tooltip="{docs>fileName}" class="docaiDocTitle"/>
+                <Text text="{docs>subtitle}" visible="{= !!${docs>subtitle} }" class="docaiDocSub"/>
+              </VBox>
+            </HBox>
+            <ObjectStatus text="{docs>typeText}" icon="{docs>typeIcon}" class="docaiPill">
+              <customData><core:CustomData key="tone" value="{docs>typeTone}" writeToDom="true"/></customData>
+            </ObjectStatus>
+            <Text text="{docs>uploadedLabel}" class="docaiDocDate"/>
+            <ObjectStatus text="{docs>stage}" icon="{docs>icon}" class="docaiPill">
+              <customData><core:CustomData key="tone" value="{docs>stageTone}" writeToDom="true"/></customData>
+            </ObjectStatus>
+            <!-- SAP's own number after submit; opens the document in the SAP launchpad when its address is set up -->
+            <HBox renderType="Bare" alignItems="Center">
+              <Link text="{docs>sapNo}" href="{docs>sapUrl}" target="_blank" visible="{= !!${docs>sapUrl} }"
+                tooltip="Open in SAP" class="docaiSapNo"/>
+              <Text text="{= ${docs>sapNo} || '–' }" visible="{= !${docs>sapUrl} }" class="docaiDocDate"/>
+            </HBox>
             <ObjectStatus
               text="{= ${docs>flaggedCount} > 0 ? String(${docs>flaggedCount}) : '–' }"
               icon="{= ${docs>flaggedCount} > 0 ? 'sap-icon://alert' : '' }"
-              state="{= ${docs>flaggedCount} > 0 ? 'Warning' : 'None' }"
-              tooltip="{= ${docs>flaggedCount} > 0 ? ${docs>flaggedCount} + (${docs>fieldCount} ? ' of ' + ${docs>fieldCount} : '') + ' fields flagged' : 'Nothing flagged' }"/>
+              class="docaiPill"
+              tooltip="{= ${docs>flaggedCount} > 0 ? ${docs>flaggedCount} + (${docs>fieldCount} ? ' of ' + ${docs>fieldCount} : '') + ' fields flagged' : 'Nothing flagged' }">
+              <customData><core:CustomData key="tone" value="{= ${docs>flaggedCount} > 0 ? 'warning' : 'none' }" writeToDom="true"/></customData>
+            </ObjectStatus>
           </cells>
         </ColumnListItem>
       </items>
@@ -147,6 +167,22 @@
             class="sapUiSmallMarginTop"/>
           <VBox renderType="Bare" items="{path: 'docs>issues', templateShareable: false}">
             <Text text="• {docs>text}" class="sapUiTinyMarginTop"/>
+          </VBox>
+
+          <!-- submitted: what became of it in SAP, read live (srv/lib/s4-status.js) -->
+          <VBox renderType="Bare" visible="{= !!${docs>sap} }" class="docaiSapBox sapUiSmallMarginTop">
+            <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween">
+              <Label text="In SAP" design="Bold"/>
+              <ObjectStatus text="{docs>sap/status}" state="{docs>sap/state}" inverted="true"/>
+            </HBox>
+            <Text text="{docs>sap/note}" visible="{= !!${docs>sap/note} }" class="docaiMeta sapUiTinyMarginTop"/>
+            <VBox renderType="Bare" items="{path: 'docs>sap/rows', templateShareable: false}" class="sapUiTinyMarginTop">
+              <HBox renderType="Bare" justifyContent="SpaceBetween" class="docaiSapRow">
+                <Label text="{docs>label}"/>
+                <Link text="{docs>value}" href="{docs>link}" target="_blank" visible="{= !!${docs>link} }"/>
+                <Text text="{docs>value}" visible="{= !${docs>link} }" textAlign="End"/>
+              </HBox>
+            </VBox>
           </VBox>
 
           <HBox renderType="Bare" alignItems="Center" class="sapUiMediumMarginTop">

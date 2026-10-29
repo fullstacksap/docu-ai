@@ -70,6 +70,8 @@ sap.ui.define([
         growing: false,
         rows: [],
         stage: "all",
+        docType: "all",
+        typeChoices: docFilter.TYPE_CHOICES,
         folder: docFilter.ALL,
         folders: [{ key: docFilter.ALL, text: "All folders" }],
         sort: "newest",

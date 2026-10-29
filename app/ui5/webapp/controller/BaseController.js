@@ -44,6 +44,22 @@ sap.ui.define([
 
     onExtracted: function () { /* override */ },
 
+    /**
+     * Dragging a column edge (ColumnResizer in view/DocTable.fragment.xml): never narrower than its content can
+     * live with. The document name needs the most room; dragged below that, the rows would grow very tall.
+     */
+    onColumnResize: function (e) {
+      const column = e.getParameter("column");
+      const width = parseFloat(e.getParameter("width"));
+      const table = column && column.getParent();
+      const first = table && table.getColumns()[0] === column;
+      const min = first ? 200 : 80;   // px
+      if (isFinite(width) && width < min) {
+        e.preventDefault();
+        column.setWidth(min + "px");
+      }
+    },
+
     // ----- filter toolbar (view/DocTable.fragment.xml); subclasses implement _apply() -----
 
     onQuery: function (e) {
@@ -71,6 +87,7 @@ sap.ui.define([
       const picked = (path, none) => (m.getProperty(path) !== none ? { [m.getProperty(path)]: true } : {});
       this._vsd.setSelectedFilterCompoundKeys({
         stage: picked("/stage", "all"),
+        docType: picked("/docType", "all"),
         folder: picked("/folder", docFilter.ALL)
       });
       this._vsd.setSelectedSortItem(m.getProperty("/sort"));
@@ -84,6 +101,7 @@ sap.ui.define([
       const sortItem = e.getParameter("sortItem");
       const m = this.getView().getModel("docs");
       m.setProperty("/stage", first("stage", "all"));
+      m.setProperty("/docType", first("docType", "all"));
       m.setProperty("/folder", first("folder", docFilter.ALL));
       m.setProperty("/sort", sortItem ? sortItem.getKey() : "newest");
       this._apply();
@@ -108,6 +126,7 @@ sap.ui.define([
       const m = this.getView().getModel("docs");
       m.setProperty("/q", "");
       m.setProperty("/stage", "all");
+      m.setProperty("/docType", "all");
       m.setProperty("/folder", docFilter.ALL);
       m.setProperty("/sort", "newest");
       this._apply();

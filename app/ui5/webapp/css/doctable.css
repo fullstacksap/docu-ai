@@ -28,3 +28,51 @@
 }
 
 html.docaiDark { --docai-header-shadow: 0 3px 8px rgba(0, 0, 0, 0.45); }
+
+/* ---------- rows: file icon + name, coloured tags for type and stage (view/DocTable.fragment.xml) ---------- */
+.docaiDocTable { --docai-tag-order-bg: #e3f6f3; --docai-tag-order: #0b6e62; --docai-tag-payment-bg: #f1ecff; --docai-tag-payment: #5b3cc4; }
+html.docaiDark .docaiDocTable { --docai-tag-order-bg: #12332f; --docai-tag-order: #5fd1c0; --docai-tag-payment-bg: #2a2147; --docai-tag-payment: #b8a6ff; }
+
+/* calmer header: shorter, small grey labels, no column dividers */
+.docaiDocTable .sapMListTblHeader > th { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.docaiDocTable .sapMListTblHeader > th::after,
+.docaiDocTable .sapMListTblHeaderCell { border-inline-end: none !important; }
+.docaiDocTable .sapMListTblHeader .sapMText { text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.75rem; }
+
+.docaiDocTable .sapMListTblRow:hover > .sapMListTblCell { background: var(--docai-hover); }
+.docaiDocName { gap: 0.75rem; min-width: 0; }
+.docaiDocNameText { min-width: 0; }
+.docaiFileIcon {
+  flex: none; width: 2rem; height: 2rem; line-height: 2rem; text-align: center;
+  border-radius: 0.5rem; background: var(--docai-neutral-bg); color: var(--docai-label);
+}
+.docaiDocTitle.sapMText { font-family: var(--docai-font-semibold); color: var(--docai-text); word-break: break-word; }
+.docaiDocSub.sapMText, .docaiDocDate.sapMText { color: var(--docai-label); font-size: var(--docai-font-small); }
+
+/* tags: soft background, coloured text; the tone comes from model/api.js (typeTone, stageTone) */
+.docaiPill.sapMObjStatus {
+  display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%;
+  padding: 0.125rem 0.625rem; border-radius: 999px; font-size: var(--docai-font-small); line-height: 1.25rem;
+}
+.docaiPill.sapMObjStatus .sapMObjStatusText,
+.docaiPill.sapMObjStatus .sapMObjStatusIcon { color: inherit !important; font-family: var(--docai-font-semibold); }
+.docaiPill.sapMObjStatus .sapMObjStatusIcon { font-size: 0.75rem; }
+.docaiPill[data-tone="invoice"], .docaiPill[data-tone="info"] { background: var(--docai-info-bg); color: var(--docai-informative); }
+.docaiPill[data-tone="order"] { background: var(--docai-tag-order-bg); color: var(--docai-tag-order); }
+.docaiPill[data-tone="payment"] { background: var(--docai-tag-payment-bg); color: var(--docai-tag-payment); }
+.docaiPill[data-tone="warning"] { background: var(--docai-warning-bg); color: var(--docai-critical-text); }
+.docaiPill[data-tone="success"] { background: var(--docai-success-bg); color: var(--docai-positive); }
+.docaiPill[data-tone="error"] { background: var(--docai-error-bg); color: var(--docai-negative-text); }
+.docaiPill[data-tone="neutral"] { background: var(--docai-neutral-bg); color: var(--docai-label); }
+.docaiPill[data-tone="none"] { background: none; color: var(--docai-label); padding-inline: 0; }
+/* one line, cut with "…" rather than wrapped */
+.docaiPill.sapMObjStatus { white-space: nowrap; overflow: hidden; }
+.docaiPill.sapMObjStatus .sapMObjStatusText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docaiDocTable .sapMListTblHeader .sapMText { white-space: nowrap; }
+
+/* SAP's own number in the list, and the "In SAP" box of the details panel */
+.docaiSapNo.sapMLnk { font-family: var(--docai-font-semibold); }
+.docaiSapBox { border-top: 1px solid var(--docai-border); padding-top: 0.75rem; }
+.docaiSapRow { gap: 0.75rem; padding: 0.125rem 0; }
+.docaiSapRow .sapMLabel { flex: none; }
+.docaiSapRow .sapMText, .docaiSapRow .sapMLnk { text-align: end; }
