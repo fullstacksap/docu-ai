@@ -52,9 +52,16 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
         return send(res, 200, '{}', { 'x-csrf-token': 'TOKEN-1', 'set-cookie': ['SAP_SESSION=abc; path=/; HttpOnly'] })
       }
       if (url.pathname === `${BASE}/API_BUSINESS_PARTNER/A_Supplier`) {
-        const m = /tolower\(SupplierName\) eq '(.*)'/.exec(filter)
-        const name = m ? m[1].replace(/''/g, "'") : ''
-        return send(res, 200, { d: { results: state.vendors.filter(v => v.SupplierName.toLowerCase() === name) } })
+        // tolower(SupplierName) eq '...' (older lookup), SupplierName eq '...' and substringof('...',SupplierName) (s4-lookup.js)
+        const lower = /tolower\(SupplierName\) eq '(.*)'/.exec(filter)
+        const exact = !lower && /^SupplierName eq '(.*)'$/.exec(filter)
+        const part = /substringof\('(.*?)',SupplierName\)/.exec(filter)
+        const un = s => s.replace(/''/g, "'")
+        const rows = lower ? state.vendors.filter(v => v.SupplierName.toLowerCase() === un(lower[1]))
+          : exact ? state.vendors.filter(v => v.SupplierName === un(exact[1]))
+            : part ? state.vendors.filter(v => v.SupplierName.includes(un(part[1])))
+              : []
+        return send(res, 200, { d: { results: rows } })
       }
       const po = /A_PurchaseOrder\('(\d+)'\)$/.exec(url.pathname)
       if (po) {

@@ -120,7 +120,7 @@ const TODAY = new Date(2026, 9, 19)
   set({ S4_GROW_COMPANY_CODE: '' })
   check('missing setup stops submit before anything is sent', /company code/.test(await rejects(s4.submit(pl, 'x-3', { target: 'Grow' })) || ''))
   set()
-  check('submit: unknown vendor is refused', /not found in SAP/.test(await rejects(s4.submit({ ...pl, header: { ...pl.header, senderName: 'Nobody Ltd' } }, 'x-4', { target: 'Grow' })) || ''))
+  check('submit: unknown vendor is refused', /No SAP supplier is called "Nobody Ltd"/.test(await rejects(s4.submit({ ...pl, header: { ...pl.header, senderName: 'Nobody Ltd' } }, 'x-4', { target: 'Grow' })) || ''))
 
   // ---- mock mode is untouched
   for (const k of Object.keys(process.env)) if (k.startsWith('S4_')) delete process.env[k]

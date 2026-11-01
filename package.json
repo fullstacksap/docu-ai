@@ -7,6 +7,7 @@
     "start": "cds-serve",
     "watch": "cds watch",
     "test": "node test/smoke.js",
+    "test:integration": "node --test --test-concurrency=1 \"test/integration/*.test.js\"",
     "check:dox": "node test/dox-check.js",
     "sample:large": "node test/make-large-sample.js",
     "check:llm": "node test/llm-check.js",
@@ -49,6 +50,7 @@
     "undici": "^7.0.0"
   },
   "devDependencies": {
+    "@cap-js/cds-test": "^1.0.2",
     "@cap-js/sqlite": "^3.1.1",
     "@sap/cds-dk": "^10.1.0"
   },
