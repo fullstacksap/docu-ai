@@ -88,7 +88,7 @@ async function send (cfg, method, url, { headers = {}, body } = {}) {
 
 // ---- CAP remote services ------------------------------------------------------------------------
 // Each target keeps its own connection, so the system still comes from cfg, as before.
-const REMOTE = { order: 'API_PURCHASEORDER_PROCESS_SRV', billing: 'API_BILLING_DOCUMENT_SRV' }
+const REMOTE = { order: 'API_PURCHASEORDER_PROCESS_SRV', billing: 'API_BILLING_DOCUMENT_SRV', salesOrder: 'API_SALES_ORDER_SRV' }
 const remotes = new Map()
 
 function remote (cfg, service) {
