@@ -122,6 +122,62 @@ const TODAY = new Date(2026, 9, 19)
   set()
   check('submit: unknown vendor is refused', /No SAP supplier is called "Nobody Ltd"/.test(await rejects(s4.submit({ ...pl, header: { ...pl.header, senderName: 'Nobody Ltd' } }, 'x-4', { target: 'Grow' })) || ''))
 
+  // ---- reads of the other APIs: billing documents, sales orders, customers, one invoice ("In SAP")
+  set()
+  const cfgR = cfgOf.settings('Grow')
+  const b1 = await lookup.getBillingDocument(cfgR, '90000001')
+  check('billing document by number: gross, posted, journal entry, fiscal year', b1 && b1.gross === 1060 && b1.posted && !b1.cancelled && b1.accountingDocument === '1800000001' && b1.fiscalYear === '2026' && b1.customer === '17100001' && b1.currency === 'MYR', JSON.stringify(b1))
+  const b2 = await lookup.getBillingDocument(cfgR, '1800000002')
+  check('billing document by its journal entry number; fiscal year from the billing date when SAP leaves it empty', b2 && b2.number === '90000002' && b2.gross === 530 && b2.fiscalYear === '2026', JSON.stringify(b2))
+  const b3 = await lookup.getBillingDocument(cfgR, '90000003')
+  const b4 = await lookup.getBillingDocument(cfgR, '90000004')
+  check('billing documents not posted / cancelled are flagged', b3 && !b3.posted && b4 && b4.cancelled, JSON.stringify([b3, b4]))
+  check('unknown billing document: null', await lookup.getBillingDocument(cfgR, '99999999') === null)
+
+  const areas = await lookup.customerSalesAreas(cfgR, '17100001')
+  check('customer sales areas', areas.length === 1 && areas[0].salesOrg === '1710' && areas[0].distributionChannel === '10' && areas[0].division === '00' && areas[0].currency === 'MYR', JSON.stringify(areas))
+  const acme = await lookup.findParties(cfgR, 'customer', 'Acme Retail Sdn Bhd')
+  check('customer found by name', acme.length === 1 && acme[0].supplier === '17100001' && !acme[0].blocked && acme[0].how === 'exact', JSON.stringify(acme))
+  const acmeLoose = await lookup.findParties(cfgR, 'customer', 'ACME RETAIL')
+  check('customer found by the same name without legal suffix', acmeLoose.length === 1 && acmeLoose[0].supplier === '17100001' && acmeLoose[0].how === 'same-name', JSON.stringify(acmeLoose))
+  const blockedC = await lookup.findParties(cfgR, 'customer', 'Blocked Customer')
+  check('customer blocked for orders is flagged', blockedC.length === 1 && blockedC[0].blocked === true, JSON.stringify(blockedC))
+  const v1 = await lookup.getParty(cfgR, 'supplier', '100001')
+  const c1 = await lookup.getParty(cfgR, 'customer', '17100001')
+  check('one supplier and one customer by number', v1?.name === 'TS SUPPLY ENTERPRISE' && c1?.name === 'Acme Retail Sdn Bhd', JSON.stringify([v1, c1]))
+  check('unknown customer number: null', await lookup.getParty(cfgR, 'customer', '99999999') === null)
+
+  const mats = await lookup.customerMaterials(cfgR, '17100001')
+  check('what the customer ordered before: one row per material, newest order first, unit price', mats.map(x => x.material).join() === 'MZ-FG-C990,TG11' && mats[1].price === 100 && mats[1].customerMaterial === 'ACME-11' && mats[1].unit === 'PC', JSON.stringify(mats))
+  const soFound = await lookup.findSalesOrder(cfgR, { customer: '17100001', reference: 'PO-ACME-1' })
+  check('existing sales order for the customer\'s order number', soFound && soFound.number === '240' && !soFound.creditBlocked, JSON.stringify(soFound))
+  check('no sales order for a new order number', await lookup.findSalesOrder(cfgR, { customer: '17100001', reference: 'PO-NEW' }) === null)
+
+  const sales = require('../srv/lib/s4-sales')
+  const order = { header: { senderName: 'Acme Retail Sdn Bhd', documentNumber: 'PO-ACME-2', currencyCode: 'MYR' }, items: [{ description: 'TG11 Trading good', quantity: '3', unitPrice: '100.00' }] }
+  const made = await sales.submit(cfgR, order)
+  const soSent = sap.state.salesOrderPosts[0]
+  check('sales order created (CSRF + cookie), its line found from the earlier order', /^Sales order 247$/.test(made.reference) && soSent?.SoldToParty === '17100001' && soSent?.to_Item?.[0]?.Material === 'TG11' && soSent?.to_Item?.[0]?.RequestedQuantityUnit === 'PC', made.reference + ' ' + JSON.stringify(soSent))
+
+  const payment = require('../srv/lib/s4-payment')
+  const advice = { header: { senderName: 'Acme Retail Sdn Bhd', documentNumber: 'PA-1', currencyCode: 'MYR' }, items: [{ documentNumber: '90000001', netAmount: '1060.00' }, { documentNumber: '90000003', netAmount: '10.00' }] }
+  const prep = await payment.prepare(cfgR, advice)
+  check('payment advice: the posted invoice is paired, the unposted one refused', prep.customer === '17100001' && prep.plan.pairs.length === 1 && prep.plan.pairs[0].bill.fiscalYear === '2026' && prep.problems.some(p => p.code === 'invoice-not-posted'), JSON.stringify(prep.problems))
+
+  const { sapStatus } = require('../srv/lib/s4-status')
+  const stSo = await sapStatus({ docType: 'purchaseOrder', submittedRef: 'Sales order 240' }, { target: 'Grow' })
+  const billRows = (stSo?.rows || []).filter(r => r.label === 'Customer invoice')
+  check('"In SAP" for a sales order: billed, one posted customer invoice', stSo?.status === 'Billed' && billRows.length === 1 && /^90000001 · 1,060\.00 MYR · posted$/.test(billRows[0].value) && stSo.rows.some(r => r.label === 'Delivery' && r.value === 'Delivered'), JSON.stringify(stSo))
+  const stOpen = await sapStatus({ docType: 'purchaseOrder', submittedRef: 'Sales order 241' }, { target: 'Grow' })
+  check('"In SAP" for an open sales order', stOpen?.status === 'Open' && stOpen.rows.some(r => r.label === 'Amount' && r.value === '750.00 MYR'), JSON.stringify(stOpen))
+  const stGone = await sapStatus({ docType: 'purchaseOrder', submittedRef: 'Sales order 999' }, { target: 'Grow' })
+  check('"In SAP" for a sales order SAP no longer has', stGone?.status === 'Not in SAP any more', JSON.stringify(stGone))
+  const stInv = await sapStatus({ docType: 'invoice', submittedRef: '5105609999/2026' }, { target: 'Grow' })
+  const rowVal = (st, label) => (st?.rows || []).find(r => r.label === label)?.value
+  check('"In SAP" for an invoice: posted, amount, posting date', stInv?.status === 'Posted' && rowVal(stInv, 'Amount') === '1,234.50 MYR' && rowVal(stInv, 'Posting date') === '2026-10-19' && rowVal(stInv, 'Supplier') === '100005', JSON.stringify(stInv))
+  const stInvGone = await sapStatus({ docType: 'invoice', submittedRef: '5105600000/2026' }, { target: 'Grow' })
+  check('"In SAP" for an invoice SAP no longer has', stInvGone?.status === 'Not in SAP any more', JSON.stringify(stInvGone))
+
   // ---- mock mode is untouched
   for (const k of Object.keys(process.env)) if (k.startsWith('S4_')) delete process.env[k]
   const mock = await s4.submit(pl, 'doc-5555-eeee')
