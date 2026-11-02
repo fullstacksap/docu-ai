@@ -80,10 +80,12 @@
           "kind": "mocked",
           "users": {
             "ana": {
-              "password": "ana"
-            },
+                    "password": "ana",
+                    "roles": ["user"]
+                  },
             "ben": {
-              "password": "ben"
+                    "password": "ben",
+                    "roles": ["user"]
             },
             "ceo": {
               "password": "ceo",
