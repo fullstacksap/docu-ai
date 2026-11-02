@@ -184,7 +184,7 @@ const TODAY = new Date(2026, 9, 19)
     API_PURCHASEORDER_PROCESS_SRV: true,
     API_BILLING_DOCUMENT_SRV: true,
     API_SALES_ORDER_SRV: true,
-    API_BUSINESS_PARTNER: false,
+    API_BUSINESS_PARTNER: true,
     API_SUPPLIERINVOICE_PROCESS_SRV: false
   }
   const routes = {}

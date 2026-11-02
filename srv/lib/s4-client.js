@@ -90,7 +90,7 @@ async function send (cfg, method, url, { headers = {}, body } = {}) {
 // Each target keeps its own connection, so the system still comes from cfg, as before.
 // Only targets with a URL and basic login use them. OAuth targets (cfg.tokenUrl) and destination targets (cfg.destination)
 // stay on fetch: destinations are resolved by destination.js (its messages, sap-client, Cloud Connector proxy).
-const REMOTE = { order: 'API_PURCHASEORDER_PROCESS_SRV', billing: 'API_BILLING_DOCUMENT_SRV', salesOrder: 'API_SALES_ORDER_SRV' }
+const REMOTE = { order: 'API_PURCHASEORDER_PROCESS_SRV', billing: 'API_BILLING_DOCUMENT_SRV', salesOrder: 'API_SALES_ORDER_SRV', partner: 'API_BUSINESS_PARTNER' }
 const remotes = new Map()
 const viaRemote = (cfg, service) => !!REMOTE[service] && !cfg.tokenUrl && !cfg.destination
 
