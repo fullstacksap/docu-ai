@@ -4,7 +4,8 @@
  * or an admin can replace a document's file. Notifications stay private. * The default dev login cannot tell users apart, so this needs the "multiuser" profile
  * (mock users ana, ben and ceo=admin, see package.json; not alice or bob: CAP gives those built-in roles):
  *
- *   NODE_ENV=multiuser npm start                          (one terminal)
+ *   LLM_MOCK=true NODE_ENV=multiuser npm start            (one terminal; LLM_MOCK: Ask AI must not call a real model,
+ *                                                          whose rate limit would fail the Ask AI checks)
  *   npm run test:access                                   (another terminal)
  */
 const BASE = process.env.BASE || 'http://localhost:4004/odata/v4/review'
@@ -110,10 +111,12 @@ async function waitExtracted (user, ID) {
   // Ask AI reads through the service, so it sees every user's documents (mock mode lists documents and cites them)
   const askB = await call('ben', 'POST', '/ask', { question: 'List my documents' })
   const citedB = (askB.json.citations || []).map(c => c.documentId)
-  check('Ask AI as ben cites both documents', askB.status === 200 && citedB.includes(b.ID) && citedB.includes(a.ID), `status ${askB.status}, cited ${citedB.length}`)
+  // ask() answers 200 with error: true when the AI service fails (e.g. a real model's 429): show that reason, not "cited 0"
+  const askWhy = (r, cited) => r.json.error ? `AI error: ${r.json.answer}` : `status ${r.status}, cited ${cited.length}`
+  check('Ask AI as ben cites both documents', askB.status === 200 && !askB.json.error && citedB.includes(b.ID) && citedB.includes(a.ID), askWhy(askB, citedB))
   const askA = await call('ana', 'POST', '/ask', { question: 'List my documents' })
   const citedA = (askA.json.citations || []).map(c => c.documentId)
-  check('Ask AI as ana cites both documents', askA.status === 200 && citedA.includes(a.ID) && citedA.includes(b.ID), `status ${askA.status}, cited ${citedA.length}`)
+  check('Ask AI as ana cites both documents', askA.status === 200 && !askA.json.error && citedA.includes(a.ID) && citedA.includes(b.ID), askWhy(askA, citedA))
 
   // notifications are private (even from the admin)
   const notesOf = async u => (await call(u, 'GET', '/Notifications?$top=100')).json.value || []
