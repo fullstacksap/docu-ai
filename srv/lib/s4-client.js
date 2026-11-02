@@ -88,17 +88,18 @@ async function send (cfg, method, url, { headers = {}, body } = {}) {
 
 // ---- CAP remote services ------------------------------------------------------------------------
 // Each target keeps its own connection, so the system still comes from cfg, as before.
+// Only targets with a URL and basic login use them. OAuth targets (cfg.tokenUrl) and destination targets (cfg.destination)
+// stay on fetch: destinations are resolved by destination.js (its messages, sap-client, Cloud Connector proxy).
 const REMOTE = { order: 'API_PURCHASEORDER_PROCESS_SRV', billing: 'API_BILLING_DOCUMENT_SRV', salesOrder: 'API_SALES_ORDER_SRV' }
 const remotes = new Map()
+const viaRemote = (cfg, service) => !!REMOTE[service] && !cfg.tokenUrl && !cfg.destination
 
 function remote (cfg, service) {
   // changed connection settings (a new password, another URL) make a new connection
-  const key = JSON.stringify([cfg.target, service, cfg.destination, cfg.url, cfg.user, cfg.password, cfg.timeoutMs])
+  const key = JSON.stringify([cfg.target, service, cfg.url, cfg.user, cfg.password, cfg.timeoutMs])
   if (!remotes.has(key)) {
-    const where = cfg.destination
-      ? { destination: cfg.destination, path: SERVICES[service] }
-      : { url: cfg.url + SERVICES[service], authentication: 'BasicAuthentication', username: cfg.user, password: cfg.password }
-    remotes.set(key, cds.connect.to(REMOTE[service], { kind: 'odata-v2', credentials: { ...where, requestTimeout: cfg.timeoutMs } }))
+    const credentials = { url: cfg.url + SERVICES[service], authentication: 'BasicAuthentication', username: cfg.user, password: cfg.password, requestTimeout: cfg.timeoutMs }
+    remotes.set(key, cds.connect.to(REMOTE[service], { kind: 'odata-v2', credentials }))
   }
   return remotes.get(key)
 }
@@ -121,7 +122,7 @@ const unwrap = json => json?.d?.results ?? json?.d ?? json
 
 /** GET. Returns the rows (array) or the single entity; null for 404 when allowNotFound. */
 async function get (cfg, service, path, { allowNotFound = false } = {}) {
-  if (REMOTE[service] && !cfg.tokenUrl) return getViaRemote(cfg, service, path, { allowNotFound })
+  if (viaRemote(cfg, service)) return getViaRemote(cfg, service, path, { allowNotFound })
   const res = await send(cfg, 'GET', SERVICES[service] + path)
   if (res.status === 404 && allowNotFound) return null
   if (!res.ok) throw await failure(res)

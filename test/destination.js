@@ -79,10 +79,20 @@ const listen = server => new Promise(r => server.listen(0, '127.0.0.1', () => r(
   const last = sap.state.requests[sap.state.requests.length - 1]
   check('sap-client from the destination is added to the request', /sap-client=100/.test(last.query || ''), last.query)
 
+  // APIs that go through CAP remote services for URL targets stay on destination.js for destination targets (like OAuth)
+  const connectsBefore = proxied.connects.length
+  const po = await lookup.getPurchaseOrder(cfg2, '4100000189')
+  const poReq = sap.state.requests.filter(r => /A_PurchaseOrder\(/.test(r.path)).pop()
+  check('a purchase order is read through the Cloud Connector destination', po && po.number === '4100000189' && po.items.length === 1 && proxied.connects.length > connectsBefore, JSON.stringify(po))
+  check('...by destination.js, not a CAP remote service, with sap-client from the destination', !!poReq && !poReq.headers['x-correlation-id'] && /sap-client=100/.test(poReq.query || ''), poReq && poReq.query)
+  check('a purchase order SAP does not have, through a destination: null', await lookup.getPurchaseOrder(cfg2, '4999999999') === null)
+
   // problems explained in plain words
   const msg = async name => rejects(client.get(cfgOf.settings('Grow', { S4_GROW_DESTINATION: name }), 'partner', '/A_Supplier'))
   dest.forget()
   check('unknown destination', /does not exist/.test(await msg('nope')), await msg('nope'))
+  const poMsg = await rejects(client.get(cfgOf.settings('Grow', { S4_GROW_DESTINATION: 'nope' }), 'order', "/A_PurchaseOrder('1')"))
+  check('unknown destination, purchase order API: the same message', /does not exist/.test(poMsg || ''), poMsg)
   check('unsupported authentication (SSO)', /does not support|not support/.test(await msg('s4-sso')), await msg('s4-sso'))
   check('destination without a stored login', /no password stored/.test(await msg('s4-badlogin')), await msg('s4-badlogin'))
   const saved = process.env.VCAP_SERVICES
