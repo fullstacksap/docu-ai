@@ -34,7 +34,7 @@ const denied = status => status === 403 || status === 404
 
 async function upload (user, name) {
   const pdf = Buffer.from(`%PDF-1.4\n% ${name} ${Math.random()}\n%%EOF\n`)
-  const created = await call(user, 'POST', '/Documents', { fileName: name, mimeType: 'application/pdf', folder: 'Access' })
+ const created = await call(user, 'POST', '/Documents', { fileName: name, mimeType: 'application/pdf', folder: 'Access', docType: 'invoice' })
   const ID = created.json.ID
   await call(user, 'PUT', `/Documents(${ID})/content`, pdf, { 'Content-Type': 'application/pdf' })
   return { ID, status: created.status }
