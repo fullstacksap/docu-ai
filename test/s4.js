@@ -178,6 +178,27 @@ const TODAY = new Date(2026, 9, 19)
   const stInvGone = await sapStatus({ docType: 'invoice', submittedRef: '5105600000/2026' }, { target: 'Grow' })
   check('"In SAP" for an invoice SAP no longer has', stInvGone?.status === 'Not in SAP any more', JSON.stringify(stInvGone))
 
+  // ---- which route each API takes. CAP remote services send x-correlation-id; the plain fetch client does not.
+  // A move to CAP changes its line here, so a typo in REMOTE (s4-client.js) cannot pass silently.
+  const VIA_CAP = {
+    API_PURCHASEORDER_PROCESS_SRV: true,
+    API_BILLING_DOCUMENT_SRV: true,
+    API_SALES_ORDER_SRV: true,
+    API_BUSINESS_PARTNER: false,
+    API_SUPPLIERINVOICE_PROCESS_SRV: false
+  }
+  const routes = {}
+  for (const r of sap.state.requests) {
+    const svc = r.path.split('/')[5]
+    if (r.method === 'GET' && r.path.split('/')[6]) (routes[svc] ||= new Set()).add(r.headers['x-correlation-id'] ? 'cap' : 'fetch')
+  }
+  for (const [svc, cap] of Object.entries(VIA_CAP)) {
+    const seen = [...(routes[svc] || [])].join()
+    check(`reads of ${svc} go through ${cap ? 'a CAP remote service' : 'fetch'}`, seen === (cap ? 'cap' : 'fetch'), seen || 'no reads')
+  }
+  const oauthCfg = { ...cfgR, tokenUrl: 'http://127.0.0.1:9/token' }
+  check('OAuth targets stay on fetch (the token service is called, not CAP)', /SAP login service/.test(await rejects(lookup.getPurchaseOrder(oauthCfg, '4100000189')) || ''))
+
   // ---- mock mode is untouched
   for (const k of Object.keys(process.env)) if (k.startsWith('S4_')) delete process.env[k]
   const mock = await s4.submit(pl, 'doc-5555-eeee')
