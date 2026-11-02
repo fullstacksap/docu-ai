@@ -94,7 +94,7 @@ describe('upload and extract (DOX replay)', () => {
     assert.equal(d.typeChosen, true)
     assert.equal(d.fileSize, PDF.length)
     assert.ok(d.fileHash)
-    // schemaName is not checked: in replay mode the recording has none and today it is stored as null
+    assert.ok(d.schemaName, 'replay keeps the schema, like a real extraction')
     assert.equal(d.folder, 'Test')
   })
 
