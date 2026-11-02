@@ -1,8 +1,7 @@
 'use strict'
 /**
- * Access test: documents are shared (everyone reads and edits all), but only the creator or an admin can
- * delete a document or replace its file. Notifications stay private.
- * The default dev login cannot tell users apart, so this needs the "multiuser" profile
+ * Access test: documents are shared (everyone reads, edits and deletes all, until submitted), but only the creator
+ * or an admin can replace a document's file. Notifications stay private. * The default dev login cannot tell users apart, so this needs the "multiuser" profile
  * (mock users ana, ben and ceo=admin, see package.json; not alice or bob: CAP gives those built-in roles):
  *
  *   NODE_ENV=multiuser npm start                          (one terminal)
@@ -95,11 +94,13 @@ async function waitExtracted (user, ID) {
   check('ben can run Extract on ana\'s document', ex.status === 200 && ex.json.status === 'Extracted', `status ${ex.status} ${ex.json.status}`)
   const swap = await call('ben', 'PUT', `/Documents(${a.ID})/content`, Buffer.from('%PDF-1.4 replaced'), { 'Content-Type': 'application/pdf' })
   check('ben cannot replace ana\'s file', denied(swap.status), 'status ' + swap.status)
-  const del = await call('ben', 'DELETE', `/Documents(${a.ID})`)
-  check('ben cannot delete ana\'s document', denied(del.status), 'status ' + del.status)
+    // delete is shared too (decided 27 Oct): anyone may delete an unsubmitted document, so use a throwaway one
+  const spare = await upload('ana', 'ana-spare.pdf')
+  await waitExtracted('ana', spare.ID)
+  const del = await call('ben', 'DELETE', `/Documents(${spare.ID})`)
+  check('ben can delete ana\'s unsubmitted document', del.status === 204, 'status ' + del.status)
   const still = await call('ana', 'GET', `/Documents(${a.ID})`)
-  check('ana\'s document is untouched', still.status === 200 && still.json.status !== 'Failed', `${still.status} ${still.json.status}`)
-
+  check('ana\'s other document is untouched', still.status === 200 && still.json.status !== 'Failed', `${still.status} ${still.json.status}`)
   // the SAP connection check is for admins only
   const chkAna = await call('ana', 'GET', '/checkSap()')
   check('ana cannot run the SAP connection check', chkAna.status === 403, 'status ' + chkAna.status)
