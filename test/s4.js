@@ -185,7 +185,7 @@ const TODAY = new Date(2026, 9, 19)
     API_BILLING_DOCUMENT_SRV: true,
     API_SALES_ORDER_SRV: true,
     API_BUSINESS_PARTNER: true,
-    API_SUPPLIERINVOICE_PROCESS_SRV: false
+    API_SUPPLIERINVOICE_PROCESS_SRV: true
   }
   const routes = {}
   for (const r of sap.state.requests) {
