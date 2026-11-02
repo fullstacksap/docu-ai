@@ -88,6 +88,11 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   @requires: 'admin'
   function syncSchemas() returns SchemaSyncResult;
 
+  // "Check SAP connection" on the Settings screen. Admin only. Reads $metadata, changes nothing in SAP (srv/lib/sap-check.js).
+  type SapCheckLine { target : String; ok : Boolean; text : String; }
+  @requires: 'admin'
+  function checkSap() returns many SapCheckLine;
+
   // Ask AI: the AI reads documents through read-only tools, as the logged-in user (srv/lib/ask.js).
   // history is a JSON string: [{ "role": "user" | "assistant", "content": "..." }]
   type Citation  { documentId : UUID; label : String; }
