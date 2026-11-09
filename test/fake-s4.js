@@ -106,7 +106,10 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
       { BillingDocument: '90000001', BillingDocumentItem: '10', SalesDocument: '240', SalesDocumentItem: '10', NetAmount: '600.000', TransactionCurrency: 'MYR' },
       { BillingDocument: '90000001', BillingDocumentItem: '20', SalesDocument: '240', SalesDocumentItem: '10', NetAmount: '400.000', TransactionCurrency: 'MYR' }
     ],
-    rejectAmount: '666.00'
+    rejectAmount: '666.00',
+    rejectSalesOrderRef: 'PO-REJECT',
+    delayTokenMs: 0,   // how slow the CSRF token fetch and the POST answer (timeout tests)
+    delayPostMs: 0
   }
 
   const send = (res, status, body, headers = {}) => {
@@ -115,6 +118,7 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
   }
   const sapError = (res, status, message, details = []) =>
     send(res, status, { error: { code: 'ERR/001', message: { lang: 'en', value: message }, innererror: { errordetails: details.map(m => ({ message: m, severity: 'error' })) } } })
+  const later = (ms, fn) => (ms ? setTimeout(fn, ms) : fn())
   const csrfOk = req => req.headers['x-csrf-token'] === 'TOKEN-1' && /SAP_SESSION=abc/.test(req.headers.cookie || '')
 
   const server = http.createServer((req, res) => {
@@ -133,7 +137,9 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
       // CSRF token fetch: GET on any service root
       const root = new RegExp(`^${BASE}/(\\w+)/$`).exec(path)
       if (root && req.method === 'GET') {
-        return send(res, 200, '{}', { 'x-csrf-token': 'TOKEN-1', 'set-cookie': ['SAP_SESSION=abc; path=/; HttpOnly'] })
+        // like SAP: a token only when asked for one ("x-csrf-token: fetch", any case)
+        const asked = String(req.headers['x-csrf-token'] || '').toLowerCase() === 'fetch'
+        return later(state.delayTokenMs, () => send(res, 200, '{}', asked ? { 'x-csrf-token': 'TOKEN-1', 'set-cookie': ['SAP_SESSION=abc; path=/; HttpOnly'] } : {}))
       }
 
       // ---- API_BUSINESS_PARTNER
@@ -194,7 +200,7 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
         if (body.InvoiceGrossAmount === state.rejectAmount) return sapError(res, 400, 'Document cannot be posted.', ['Tax code V9 is not defined.', 'Account 400000 is blocked.'])
         const inv = { SupplierInvoice: String(5105600000 + state.invoices.length), FiscalYear: '2026', SupplierInvoiceStatus: body.SupplierInvoiceStatus || '5', DocumentHeaderText: body.DocumentHeaderText, SupplierInvoiceIDByInvcgParty: body.SupplierInvoiceIDByInvcgParty, InvoicingParty: body.InvoicingParty, CompanyCode: body.CompanyCode, InvoiceGrossAmount: body.InvoiceGrossAmount, DocumentCurrency: body.DocumentCurrency, PostingDate: body.PostingDate, ReverseDocument: '', ReverseDocumentFiscalYear: '' }
         state.invoices.push(inv)
-        return send(res, 201, { d: inv })
+        return later(state.delayPostMs, () => send(res, 201, { d: inv }))
       }
 
       // ---- API_SALES_ORDER_SRV
@@ -213,11 +219,12 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
         if (!csrfOk(req)) return sapError(res, 403, 'CSRF token validation failed')
         const body = JSON.parse(raw)
         state.salesOrderPosts.push(body)
+        if (body.PurchaseOrderByCustomer === state.rejectSalesOrderRef) return sapError(res, 400, 'Sales order could not be created.', ['Material TG11 is not defined for sales area 1710/10/00.'])
         const number = String(247 + state.salesOrderPosts.length - 1)
         const items = (body.to_Item || []).map(i => ({ SalesOrder: number, ...i }))
         const so = { ...body, SalesOrder: number, TransactionCurrency: 'MYR', TotalNetAmount: '0.000', TotalCreditCheckStatus: body.SoldToParty === '17100002' ? 'B' : 'A', OverallTotalDeliveryStatus: 'A', OverallOrdReltdBillgStatus: 'A', to_Item: items }
         state.salesOrders.push(so)
-        return send(res, 201, { d: shape(S, 'A_SalesOrder', x => `'${x.SalesOrder}'`, so, { navs: soNavs, expand: ['to_Item'] }) })
+        return later(state.delayPostMs, () => send(res, 201, { d: shape(S, 'A_SalesOrder', x => `'${x.SalesOrder}'`, so, { navs: soNavs, expand: ['to_Item'] }) }))
       }
 
       // ---- API_BILLING_DOCUMENT_SRV
