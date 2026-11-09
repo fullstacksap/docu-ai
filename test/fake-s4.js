@@ -108,6 +108,7 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
     ],
     rejectAmount: '666.00',
     rejectSalesOrderRef: 'PO-REJECT',
+    bearer: null,      // also accept "Authorization: Bearer <this>" (a destination with OAuth2ClientCredentials)
     delayTokenMs: 0,   // how slow the CSRF token fetch and the POST answer (timeout tests)
     delayPostMs: 0
   }
@@ -128,7 +129,7 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
     req.on('end', () => {
       state.requests.push({ method: req.method, path: url.pathname, query: url.search, headers: req.headers })
       const expected = 'Basic ' + Buffer.from(`${user}:${password}`).toString('base64')
-      if (req.headers.authorization !== expected) return sapError(res, 401, 'Unauthorized')
+      if (req.headers.authorization !== expected && !(state.bearer && req.headers.authorization === `Bearer ${state.bearer}`)) return sapError(res, 401, 'Unauthorized')
 
       const filter = decodeURIComponent(url.searchParams.get('$filter') || '')
       const q = query(url)
