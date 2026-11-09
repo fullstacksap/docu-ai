@@ -29,8 +29,11 @@ describe('Fiori elements app', () => {
     for (const term of ['UI.LineItem', 'UI.SelectionFields', 'UI.HeaderInfo', 'UI.Facets', 'UI.Identification', 'UI.DataPoint', 'Common.ValueList']) {
       assert.ok(xml.includes(`Term="${term}"`), term)
     }
-    for (const action of ['extract', 'setType', 'validate', 'submit']) assert.ok(xml.includes(`ReviewService.${action}`), action)
+    for (const action of ['extract', 'setType', 'validate', 'submit']) assert.ok(xml.includes(`<Action Name="${action}"`), action)
     assert.match(xml, /Term="UI.CreateHidden" Bool="true"/)
+    assert.doesNotMatch(xml, /\{i18n>/, 'every title is translated')
+    assert.match(xml, /Term="Common.Text" Path="stageName"/)
+    assert.match(xml, /Action" String="ReviewService.setType"/)
   })
 
   it('serves the value lists, without a table behind them', async () => {
@@ -54,6 +57,9 @@ describe('Fiori elements app', () => {
     const d = await json(`/Documents(${ID})?$select=stage,stageCriticality`)
     assert.equal(d.stage, 'extracted')
     assert.equal(d.stageCriticality, 0)
+    const named = await json(`/Documents(${ID})?$select=stage,stageName,docType,docTypeName`)
+    assert.equal(named.stageName, 'No fields yet')
+    assert.equal(named.docTypeName, 'Supplier invoice')
   })
 
   it('serves the web files of the app and keeps the review screen', async () => {
@@ -61,6 +67,10 @@ describe('Fiori elements app', () => {
       assert.equal((await raw(f)).status, 200, f)
     }
     const manifest = await (await raw('/documents/webapp/manifest.json')).json()
-    assert.equal(manifest['sap.ui5'].routing.targets.DocumentsObjectPage.options.settings.content.header.actions.openReview.press, 'doccap.documents.ext.review.OpenReview.open')
+    const targets = manifest['sap.ui5'].routing.targets
+    const header = targets.DocumentsObjectPage.options.settings.content.header.actions
+    assert.equal(header.openReview.press, 'doccap.documents.ext.review.OpenReview.open')
+    assert.ok(header.validate && header.submit, 'Validate and Submit are custom buttons (no empty parameter dialog)')
+    assert.ok(targets.DocumentsList.options.settings.controlConfiguration['@com.sap.vocabularies.UI.v1.LineItem'].actions.upload)
   })
 })

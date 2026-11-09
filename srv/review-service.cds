@@ -26,7 +26,10 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
          when (select c.flaggedCount from docx.DocumentCounts as c where c.ID = d.ID) > 0 then 'review'
          else 'ready'
     end as stage : String(10),
-    virtual stageCriticality : Integer   // the colour of the stage in the Fiori app, set in srv/handlers/fiori.js
+    // for the Fiori app, set in srv/handlers/fiori.js: the colour of the stage, and readable names for the codes
+    virtual stageCriticality : Integer,
+    virtual stageName        : String(30),
+    virtual docTypeName      : String(60)
   } actions {
     action extract() returns Documents;
     // target (Grow | RISE) is sent by the UI; routing by target is still to do (see s4.js)

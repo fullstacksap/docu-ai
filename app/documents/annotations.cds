@@ -10,8 +10,8 @@ annotate service.Documents with @(
   UI.DeleteHidden : submitted,
 
   UI.HeaderInfo : {
-    TypeName       : 'Document',
-    TypeNamePlural : 'Documents',
+    TypeName       : '{i18n>Document}',
+    TypeNamePlural : '{i18n>Documents}',
     Title          : { Value : fileName },
     Description    : { Value : docType }
   },
@@ -36,15 +36,14 @@ annotate service.Documents with @(
     { Value : createdAt }
   ],
 
-  UI.DataPoint #Stage : { Value : stage, Title : 'Stage', Criticality : stageCriticality },
+  UI.DataPoint #Stage : { Value : stage, Title : '{i18n>Stage}', Criticality : stageCriticality },
   UI.HeaderFacets : [ { $Type : 'UI.ReferenceFacet', Target : '@UI.DataPoint#Stage' } ],
 
   // shown as buttons in the Object Page header
   UI.Identification : [
-    { $Type : 'UI.DataFieldForAction', Action : 'ReviewService.extract',  Label : 'Extract' },
-    { $Type : 'UI.DataFieldForAction', Action : 'ReviewService.setType',  Label : 'Set Type' },
-    { $Type : 'UI.DataFieldForAction', Action : 'ReviewService.validate', Label : 'Validate' },
-    { $Type : 'UI.DataFieldForAction', Action : 'ReviewService.submit',   Label : 'Submit' }
+    { $Type : 'UI.DataFieldForAction', Action : 'ReviewService.extract', Label : '{i18n>Extract}' },
+    { $Type : 'UI.DataFieldForAction', Action : 'ReviewService.setType', Label : '{i18n>SetType}' }
+    // Validate and Submit are custom buttons (manifest.json, ext/actions): they have a parameter nobody should be asked for
   ],
 
   UI.FieldGroup #General : { Data : [
@@ -56,66 +55,63 @@ annotate service.Documents with @(
     { Value : validationStatus }, { Value : validatedAt }, { Value : submittedRef }, { Value : submittedAt }
   ] },
   UI.Facets : [
-    { $Type : 'UI.ReferenceFacet', ID : 'General', Label : 'General',          Target : '@UI.FieldGroup#General' },
-    { $Type : 'UI.ReferenceFacet', ID : 'Sap',     Label : 'SAP',              Target : '@UI.FieldGroup#Sap' },
-    { $Type : 'UI.ReferenceFacet', ID : 'Fields',  Label : 'Extracted fields', Target : 'fields/@UI.LineItem' }
+    { $Type : 'UI.ReferenceFacet', ID : 'General', Label : '{i18n>General}',          Target : '@UI.FieldGroup#General' },
+    { $Type : 'UI.ReferenceFacet', ID : 'Sap',     Label : '{i18n>Sap}',              Target : '@UI.FieldGroup#Sap' },
+    { $Type : 'UI.ReferenceFacet', ID : 'Fields',  Label : '{i18n>ExtractedFields}', Target : 'fields/@UI.LineItem' }
   ]
 );
 
 annotate service.Documents with {
-  fileName            @title : 'File';
-  docType             @title : 'Type'  @Common.ValueListWithFixedValues @Common.ValueList : {
+  fileName            @title : '{i18n>File}';
+  docType             @title : '{i18n>Type}'  @Common.Text : { $value : docTypeName, ![@UI.TextArrangement] : #TextOnly }  @Common.ValueListWithFixedValues @Common.ValueList : {
     CollectionPath : 'DocTypeValues',
     Parameters     : [ { $Type : 'Common.ValueListParameterInOut', LocalDataProperty : docType, ValueListProperty : 'code' },
                        { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty : 'name' } ]
   };
-  status              @title : 'Status' @Common.ValueListWithFixedValues @Common.ValueList : {
+  status              @title : '{i18n>Status}' @Common.ValueListWithFixedValues @Common.ValueList : {
     CollectionPath : 'StatusValues',
     Parameters     : [ { $Type : 'Common.ValueListParameterInOut', LocalDataProperty : status, ValueListProperty : 'code' } ]
   };
-  stage               @title : 'Stage' @Common.ValueListWithFixedValues @Common.ValueList : {
+  stage               @title : '{i18n>Stage}' @Common.Text : { $value : stageName, ![@UI.TextArrangement] : #TextOnly } @Common.ValueListWithFixedValues @Common.ValueList : {
     CollectionPath : 'StageValues',
     Parameters     : [ { $Type : 'Common.ValueListParameterInOut', LocalDataProperty : stage, ValueListProperty : 'code' },
                        { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty : 'name' } ]
   };
   stageCriticality    @UI.Hidden;
-  folder              @title : 'Folder';
-  supplierName        @title : 'Supplier / Customer';
-  purchaseOrderNumber @title : 'Purchase Order';
-  sapSupplier         @title : 'SAP Partner';
-  sapSupplierName     @title : 'SAP Partner Name';
-  flaggedCount        @title : 'Flagged';
-  fieldCount          @title : 'Fields';
-  pageCount           @title : 'Pages';
-  errorText           @title : 'Problem';
-  validationStatus    @title : 'Validation';
-  validatedAt         @title : 'Validated At';
-  submittedRef        @title : 'SAP Reference';
-  submittedAt         @title : 'Submitted At';
-  createdBy           @title : 'Created By';
-  createdAt           @title : 'Created At';
+  stageName           @UI.Hidden;
+  docTypeName         @UI.Hidden;
+  folder              @title : '{i18n>Folder}';
+  supplierName        @title : '{i18n>SupplierCustomer}';
+  purchaseOrderNumber @title : '{i18n>PurchaseOrder}';
+  sapSupplier         @title : '{i18n>SapPartner}';
+  sapSupplierName     @title : '{i18n>SapPartnerName}';
+  flaggedCount        @title : '{i18n>Flagged}';
+  fieldCount          @title : '{i18n>Fields}';
+  pageCount           @title : '{i18n>Pages}';
+  errorText           @title : '{i18n>Problem}';
+  validationStatus    @title : '{i18n>Validation}';
+  validatedAt         @title : '{i18n>ValidatedAt}';
+  submittedRef        @title : '{i18n>SapReference}';
+  submittedAt         @title : '{i18n>SubmittedAt}';
+  createdBy           @title : '{i18n>CreatedBy}';
+  createdAt           @title : '{i18n>CreatedAt}';
 };
 
 // What can be pressed when, and what to refresh afterwards. The handlers still check everything again.
 annotate service.Documents with actions {
   extract  @Core.OperationAvailable : { $edmJson : { $Not : { $Path : 'in/submitted' } } };
   setType  @Core.OperationAvailable : { $edmJson : { $Not : { $Path : 'in/submitted' } } }
-           ( docType @title : 'Type' @Common.ValueListWithFixedValues @Common.ValueList : {
+           ( docType @title : '{i18n>Type}' @Common.ValueListWithFixedValues @Common.ValueList : {
                CollectionPath : 'DocTypeValues',
                Parameters     : [ { $Type : 'Common.ValueListParameterInOut', LocalDataProperty : docType, ValueListProperty : 'code' },
                                   { $Type : 'Common.ValueListParameterDisplayOnly', ValueListProperty : 'name' } ]
              } );
-  // target is decided on the server (pickTarget), so nobody is asked for it
-  validate @Core.OperationAvailable : { $edmJson : { $Not : { $Path : 'in/submitted' } } }
-           @Common.SideEffects : { TargetProperties : [ 'in/validationStatus', 'in/validatedAt', 'in/stage', 'in/stageCriticality' ] }
-           ( target @UI.Hidden );
-  submit   @Core.OperationAvailable : { $edmJson : { $Not : { $Path : 'in/submitted' } } }
-           ( target @UI.Hidden );
+  validate @Common.SideEffects : { TargetProperties : [ 'in/validationStatus', 'in/validatedAt', 'in/stage', 'in/stageName', 'in/stageCriticality' ] };
 };
 
-annotate service.DocTypeValues with { code @title : 'Code'; name @title : 'Type'; };
-annotate service.StatusValues  with { code @title : 'Status'; };
-annotate service.StageValues   with { code @title : 'Code'; name @title : 'Stage'; };
+annotate service.DocTypeValues with { code @title : '{i18n>Code}'; name @title : '{i18n>Type}'; };
+annotate service.StatusValues  with { code @title : '{i18n>Status}'; };
+annotate service.StageValues   with { code @title : '{i18n>Code}'; name @title : '{i18n>Stage}'; };
 
 annotate service.ExtractedFields with @(
   UI.LineItem : [
@@ -124,11 +120,11 @@ annotate service.ExtractedFields with @(
   ]
 );
 annotate service.ExtractedFields with {
-  lineNo         @title : 'Line';
-  label          @title : 'Field';
-  value          @title : 'Value';
-  extractedValue @title : 'Extracted';
-  confidence     @title : 'Confidence';
-  reviewed       @title : 'Reviewed';
-  page           @title : 'Page';
+  lineNo         @title : '{i18n>Line}';
+  label          @title : '{i18n>Field}';
+  value          @title : '{i18n>Value}';
+  extractedValue @title : '{i18n>Extracted}';
+  confidence     @title : '{i18n>Confidence}';
+  reviewed       @title : '{i18n>Reviewed}';
+  page           @title : '{i18n>Page}';
 };

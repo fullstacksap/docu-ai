@@ -21,6 +21,8 @@ const STAGES = [
   { code: 'failed', name: 'Failed', criticality: 1 }
 ]
 const CRITICALITY = Object.fromEntries(STAGES.map(s => [s.code, s.criticality]))
+const STAGE_NAME = Object.fromEntries(STAGES.map(s => [s.code, s.name]))
+const TYPE_NAME = Object.fromEntries(DOC_TYPES.map(t => [t.code, t.name]))
 
 const list = rows => Object.assign([...rows], { $count: rows.length })
 
@@ -31,7 +33,9 @@ module.exports = srv => {
 
   srv.after('READ', 'Documents', rows => {
     for (const r of Array.isArray(rows) ? rows : [rows]) {
-      if (r && r.stage !== undefined) r.stageCriticality = CRITICALITY[r.stage] ?? 0
+      if (!r) continue
+      if (r.stage !== undefined) { r.stageCriticality = CRITICALITY[r.stage] ?? 0; r.stageName = STAGE_NAME[r.stage] ?? r.stage }
+      if (r.docType !== undefined) r.docTypeName = TYPE_NAME[r.docType] ?? r.docType
     }
   })
   return {}
