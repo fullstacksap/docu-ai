@@ -14,11 +14,12 @@ const cds = require('@sap/cds')
  *   sap-status.js     what became of a document in SAP, the SAP connection check
  *   info.js           config, me, uploadTypes
  *   ask.js            Ask AI
+ *   fiori.js          value lists and stage colour for the Fiori elements app
  *
  * Each file exports (srv, ctx) => helpers. The helpers are merged into ctx, which every handler file reads when
  * a request comes in (ctx.runExtraction(...)), so the order below only matters for code that runs at start.
  */
-const HANDLERS = ['status', 'notifications', 'documents', 'extraction', 'validation', 'submit', 'partners', 'sap-status', 'info', 'ask']
+const HANDLERS = ['status', 'notifications', 'documents', 'extraction', 'validation', 'submit', 'partners', 'sap-status', 'info', 'ask', 'fiori']
 
 module.exports = class ReviewService extends cds.ApplicationService {
   async init () {

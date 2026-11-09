@@ -25,7 +25,8 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
          when d.validationStatus = 'Invalid' then 'review'
          when (select c.flaggedCount from docx.DocumentCounts as c where c.ID = d.ID) > 0 then 'review'
          else 'ready'
-    end as stage : String(10)
+    end as stage : String(10),
+    virtual stageCriticality : Integer   // the colour of the stage in the Fiori app, set in srv/handlers/fiori.js
   } actions {
     action extract() returns Documents;
     // target (Grow | RISE) is sent by the UI; routing by target is still to do (see s4.js)
@@ -56,6 +57,11 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   // What the upload screen accepts: the file types Document AI reads (from its /capabilities when it says) and the size limit.
   type UploadTypes { mimeTypes : many String; maxMb : Integer; source : String; }
   function uploadTypes() returns UploadTypes;
+
+  // Fixed value lists for the filters of the Fiori app (srv/handlers/fiori.js). No table behind them.
+  @cds.persistence.skip @readonly entity DocTypeValues { key code : String(30); name : String(60); }
+  @cds.persistence.skip @readonly entity StatusValues  { key code : String(20); }
+  @cds.persistence.skip @readonly entity StageValues   { key code : String(10); name : String(30); }
 
   // History on the review screen. Written by the server only.
   entity History as projection on docx.DocumentHistory;
