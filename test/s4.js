@@ -233,6 +233,11 @@ const TODAY = new Date(2026, 9, 19)
     const seen = [...(routes[svc] || [])].join()
     check(`reads of ${svc} go through ${cap ? 'a CAP remote service' : 'fetch'}`, seen === (cap ? 'cap' : 'fetch'), seen || 'no reads')
   }
+  const WRITE_VIA_CAP = { API_SALES_ORDER_SRV: true, API_SUPPLIERINVOICE_PROCESS_SRV: false }
+  for (const [svc, cap] of Object.entries(WRITE_VIA_CAP)) {
+    const seen = [...new Set(sap.state.requests.filter(r => r.method === 'POST' && r.path.includes(`/${svc}/`)).map(r => (r.headers['x-correlation-id'] ? 'cap' : 'fetch')))].join()
+    check(`POSTs to ${svc} go through ${cap ? 'a CAP remote service' : 'fetch'}`, seen === (cap ? 'cap' : 'fetch'), seen || 'no POSTs')
+  }
   const oauthCfg = { ...cfgR, tokenUrl: 'http://127.0.0.1:9/token' }
   check('OAuth targets stay on fetch (the token service is called, not CAP)', /SAP login service/.test(await rejects(lookup.getPurchaseOrder(oauthCfg, '4100000189')) || ''))
 

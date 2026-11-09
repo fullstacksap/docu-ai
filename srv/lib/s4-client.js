@@ -91,6 +91,7 @@ async function send (cfg, method, url, { headers = {}, body } = {}) {
 // Only targets with a URL and basic login use them. OAuth targets (cfg.tokenUrl) and destination targets (cfg.destination)
 // stay on fetch: destinations are resolved by destination.js (its messages, sap-client, Cloud Connector proxy).
 const REMOTE = { order: 'API_PURCHASEORDER_PROCESS_SRV', billing: 'API_BILLING_DOCUMENT_SRV', salesOrder: 'API_SALES_ORDER_SRV', partner: 'API_BUSINESS_PARTNER', invoice: 'API_SUPPLIERINVOICE_PROCESS_SRV' }
+const WRITES = new Set(['salesOrder'])   // APIs whose POST has moved too
 const remotes = new Map()
 const viaRemote = (cfg, service) => !!REMOTE[service] && !cfg.tokenUrl && !cfg.destination
 
@@ -104,12 +105,15 @@ function remote (cfg, service) {
   return remotes.get(key)
 }
 
-async function getViaRemote (cfg, service, path, { allowNotFound = false } = {}) {
+async function sendViaRemote (cfg, service, method, path, { data, headers = {}, allowNotFound = false } = {}) {
   const sep = path.includes('?') ? '&' : '?'
   const full = path + (cfg.sapClient ? `${sep}sap-client=${encodeURIComponent(cfg.sapClient)}` : '')
+  // A write uses the query form on purpose: with { path } CAP finds the imported entity and "converts" the body,
+  // which turns the /Date(ms)/ values the mappers already wrote into /Date(NaN)/.
+  const request = data ? { query: `${method} ${full}`, data } : { method, path: full }
   try {
     const srv = await remote(cfg, service)
-    return await srv.send({ method: 'GET', path: full, headers: { accept: 'application/json' } })
+    return await srv.send({ ...request, headers: { accept: 'application/json', ...headers } })
   } catch (e) {
     const res = e.reason?.response
     if (!res?.status) {
@@ -126,7 +130,7 @@ const unwrap = json => json?.d?.results ?? json?.d ?? json
 
 /** GET. Returns the rows (array) or the single entity; null for 404 when allowNotFound. */
 async function get (cfg, service, path, { allowNotFound = false } = {}) {
-  if (viaRemote(cfg, service)) return getViaRemote(cfg, service, path, { allowNotFound })
+  if (viaRemote(cfg, service)) return sendViaRemote(cfg, service, 'GET', path, { allowNotFound })
   const res = await send(cfg, 'GET', SERVICES[service] + path)
   if (res.status === 404 && allowNotFound) return null
   if (!res.ok) throw await failure(res)
@@ -140,10 +144,9 @@ async function post (cfg, service, path, data) {
   if (!head.ok) throw await failure(head)
   const token = head.headers.get('x-csrf-token')
   const cookie = (head.headers.getSetCookie ? head.headers.getSetCookie() : []).map(c => c.split(';')[0]).join('; ')
-  const res = await send(cfg, 'POST', base + path, {
-    headers: { 'Content-Type': 'application/json', ...(token ? { 'x-csrf-token': token } : {}), ...(cookie ? { Cookie: cookie } : {}) },
-    body: JSON.stringify(data)
-  })
+  const headers = { 'Content-Type': 'application/json', ...(token ? { 'x-csrf-token': token } : {}), ...(cookie ? { Cookie: cookie } : {}) }
+  if (viaRemote(cfg, service) && WRITES.has(service)) return sendViaRemote(cfg, service, 'POST', path, { data, headers })
+  const res = await send(cfg, 'POST', base + path, { headers, body: JSON.stringify(data) })
   if (!res.ok) throw await failure(res)
   return unwrap(await res.json())
 }
