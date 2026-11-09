@@ -10,7 +10,11 @@ const buf = Buffer.from('x')
 ;(async () => {
   delete process.env.CLASSIFY_ENABLED
   let called = false
-  let c = await classifyDocument(buf, { classify: async () => { called = true; return {} } })
+  let c = await classifyDocument(buf, fake({ docType: 'invoice', confidence: 0.95, method: 'rules' }))
+  check('no flag: classification is on by default', c.ran && !c.needsType && c.docType === 'invoice')
+
+  process.env.CLASSIFY_ENABLED = '0'
+  c = await classifyDocument(buf, { classify: async () => { called = true; return {} } })
   check('flag off: classifier not called, treated as invoice', !called && !c.ran && !c.needsType && c.docType === 'invoice')
 
   process.env.CLASSIFY_ENABLED = '1'

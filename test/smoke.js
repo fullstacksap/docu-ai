@@ -27,7 +27,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 // same two calls the UI5 app makes: POST the document, then PUT the file (extraction starts after the PUT)
 async function upload (fileName, pdf) {
-  const created = await api('POST', '/Documents', { fileName, mimeType: 'application/pdf', folder: 'Smoke' })
+  const created = await api('POST', '/Documents', { fileName, mimeType: 'application/pdf', folder: 'Smoke', docType: 'invoice' })
   const ID = created.json.ID
   const put = await api('PUT', `/Documents(${ID})/content`, pdf, { 'Content-Type': 'application/pdf' })
   return { ID, post: created.status, put: put.status }
@@ -120,7 +120,7 @@ async function waitFor (ID, wanted, ms = 15000) {
   check('submitted -> exactly one notification (the repeated submit adds none)', ofType(nA, 'SubmitSucceeded').length === 1, nA.map(n => n.type).join(','))
   check('message is the document name and a short text only', nA.every(n => n.message.startsWith('invoice-A.pdf') && n.message.length <= 300 && !/300|TEST1/.test(n.message)), nA[0]?.message)
   const nB = await notes(b.ID)
-  check('duplicate upload -> one DuplicateFound, no ExtractionFinished', ofType(nB, 'DuplicateFound').length === 1 && ofType(nB, 'ExtractionFinished').length === 0, nB.map(n => n.type).join(','))
+  check('duplicate upload -> no notification (the Extract dialog tells the uploader on the spot)', nB.length === 0, nB.map(n => n.type).join(','))
   const nC = await notes(c.ID)
   check('editing a field (status Reviewed) adds no notification', nC.length === 1 && nC[0].type === 'ExtractionFinished', nC.map(n => n.type).join(','))
   check('new notifications start unread, recipient is the owner', nA.every(n => n.isRead === false && !!n.recipient), nA[0]?.recipient)
