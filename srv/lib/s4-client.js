@@ -112,7 +112,11 @@ async function getViaRemote (cfg, service, path, { allowNotFound = false } = {})
     return await srv.send({ method: 'GET', path: full, headers: { accept: 'application/json' } })
   } catch (e) {
     const res = e.reason?.response
-    if (!res?.status) throw new S4Error(`Could not reach SAP (${cfg.target}): ${e.reason?.code || e.code || e.message}`)
+    if (!res?.status) {
+      // same words as the fetch client, and the SDK's own timeout text would show the SAP URL to the user
+      const why = /ran into a timeout/.test(e.message) ? 'The operation was aborted due to timeout' : e.reason?.code || e.code || e.message
+      throw new S4Error(`Could not reach SAP (${cfg.target}): ${why}`)
+    }
     if (res.status === 404 && allowNotFound) return null
     throw failureFrom(res.status, res.body)
   }

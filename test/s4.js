@@ -186,7 +186,7 @@ const TODAY = new Date(2026, 9, 19)
   check('the timeout counts per request: a slow token fetch plus a slow POST still succeed', slowOk === null, slowOk)
   Object.assign(sap.state, { delayTokenMs: 0, delayPostMs: 900 })
   const slowBad = await rejects(sales.submit(cfgOf.settings('Grow'), acmeOrder('PO-ACME-6')))
-  check('a POST slower than the timeout: a clear message', /^Could not reach SAP \(Grow\): /.test(slowBad || ''), slowBad)
+  check('a POST slower than the timeout: a clear message', slowBad === 'Could not reach SAP (Grow): The operation was aborted due to timeout', slowBad)
   Object.assign(sap.state, { delayTokenMs: 0, delayPostMs: 0 })
   set()
 
@@ -208,6 +208,12 @@ const TODAY = new Date(2026, 9, 19)
   check('"In SAP" for an invoice: posted, amount, posting date', stInv?.status === 'Posted' && rowVal(stInv, 'Amount') === '1,234.50 MYR' && rowVal(stInv, 'Posting date') === '2026-10-19' && rowVal(stInv, 'Supplier') === '100005', JSON.stringify(stInv))
   const stInvGone = await sapStatus({ docType: 'invoice', submittedRef: '5105600000/2026' }, { target: 'Grow' })
   check('"In SAP" for an invoice SAP no longer has', stInvGone?.status === 'Not in SAP any more', JSON.stringify(stInvGone))
+
+  const silent = require('http').createServer(() => {})
+  await new Promise(r => silent.listen(0, '127.0.0.1', r))
+  const readSlow = await rejects(require('../srv/lib/s4-client').get({ ...cfgR, url: `http://127.0.0.1:${silent.address().port}`, timeoutMs: 200 }, 'partner', '/A_Supplier'))
+  check('a read slower than the timeout: a clear message, without the URL', readSlow === 'Could not reach SAP (Grow): The operation was aborted due to timeout', readSlow)
+  silent.closeAllConnections(); silent.close()
 
   // ---- which route each API takes. CAP remote services send x-correlation-id; the plain fetch client does not.
   // A move to CAP changes its line here, so a typo in REMOTE (s4-client.js) cannot pass silently.
