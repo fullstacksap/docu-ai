@@ -13,7 +13,7 @@ const rejects = async p => { try { await p; return null } catch (e) { return e.m
 const listen = server => new Promise(r => server.listen(0, '127.0.0.1', () => r(server.address().port)))
 // JWT-shaped like the real token service's: the Cloud SDK reads the tenant from it
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
-const serviceToken = n => `${b64({ alg: 'none' })}.${b64({ zid: 'provider', iss: 'http://127.0.0.1/oauth/token', exp: Math.floor(Date.now() / 1000) + 3600, jti: `t${n}` })}.x`
+const serviceToken = n => `${b64({ alg: 'none' })}.${b64({ zid: 'provider', iss: 'http://provider.localhost/oauth/token', ext_attr: { zdn: 'provider' }, exp: Math.floor(Date.now() / 1000) + 3600, jti: `t${n}` })}.x`
 const BEARER = /^Bearer [\w-]+\.[\w-]+\.x$/
 
 ;(async () => {
@@ -30,7 +30,7 @@ const BEARER = /^Bearer [\w-]+\.[\w-]+\.x$/
     seen.destCalls++
     seen.destAuth = req.headers.authorization
     if (!destinations[name]) { res.statusCode = 404; return res.end('{}') }
-    res.end(JSON.stringify(destinations[name]))
+    res.end(JSON.stringify({ owner: { SubaccountId: 'sub', InstanceId: null }, ...destinations[name] }))   // like the real service: the Cloud SDK needs owner
   })
   const destPort = await listen(destServer)
 
@@ -54,13 +54,13 @@ const BEARER = /^Bearer [\w-]+\.[\w-]+\.x$/
   const proxyPort = await listen(proxy)
 
   process.env.VCAP_SERVICES = JSON.stringify({
-    destination: [{ name: 'dest', label: 'destination', tags: ['destination'], credentials: { clientid: 'dc', clientsecret: 'ds', url: `http://127.0.0.1:${destPort}`, uri: `http://127.0.0.1:${destPort}`, identityzone: 'provider' } }],
-    connectivity: [{ name: 'conn', label: 'connectivity', tags: ['connectivity'], credentials: { clientid: 'cc', clientsecret: 'cs', url: `http://127.0.0.1:${destPort}`, onpremise_proxy_host: '127.0.0.1', onpremise_proxy_http_port: String(proxyPort), onpremise_proxy_port: String(proxyPort), identityzone: 'provider' } }],
-    xsuaa: [{ name: 'auth', label: 'xsuaa', tags: ['xsuaa'], credentials: { clientid: 'xc', clientsecret: 'xs', url: `http://127.0.0.1:${destPort}`, xsappname: 'app', identityzone: 'provider', uaadomain: 'localhost' } }]
+    destination: [{ name: 'dest', label: 'destination', tags: ['destination'], credentials: { clientid: 'dc', clientsecret: 'ds', url: `http://127.0.0.1:${destPort}`, uri: `http://127.0.0.1:${destPort}`, identityzone: 'provider', tenantid: 'provider' } }],
+    connectivity: [{ name: 'conn', label: 'connectivity', tags: ['connectivity'], credentials: { clientid: 'cc', clientsecret: 'cs', url: `http://127.0.0.1:${destPort}`, onpremise_proxy_host: '127.0.0.1', onpremise_proxy_http_port: String(proxyPort), onpremise_proxy_port: String(proxyPort), identityzone: 'provider', tenantid: 'provider' } }],
+    xsuaa: [{ name: 'auth', label: 'xsuaa', tags: ['xsuaa'], credentials: { clientid: 'xc', clientsecret: 'xs', url: `http://127.0.0.1:${destPort}`, xsappname: 'app', identityzone: 'provider', tenantid: 'provider', uaadomain: 'localhost' } }]
   })
   const basic = 'Basic ' + Buffer.from('comm:secret').toString('base64')
-  destinations['s4-internet'] = { destinationConfiguration: { Name: 's4-internet', Type: 'HTTP', URL: sap.url + '/', Authentication: 'BasicAuthentication', ProxyType: 'Internet' }, authTokens: [{ type: 'Basic', value: 'x', http_header: { key: 'Authorization', value: basic } }] }
-  destinations['s4-onprem'] = { destinationConfiguration: { Name: 's4-onprem', Type: 'HTTP', URL: sap.url, Authentication: 'BasicAuthentication', ProxyType: 'OnPremise', CloudConnectorLocationId: 'LOC1', 'sap-client': '100' }, authTokens: [{ type: 'Basic', value: 'x', http_header: { key: 'Authorization', value: basic } }] }
+  destinations['s4-internet'] = { destinationConfiguration: { Name: 's4-internet', Type: 'HTTP', User: 'comm', Password: 'secret', URL: sap.url + '/', Authentication: 'BasicAuthentication', ProxyType: 'Internet' }, authTokens: [{ type: 'Basic', value: 'x', http_header: { key: 'Authorization', value: basic } }] }
+  destinations['s4-onprem'] = { destinationConfiguration: { Name: 's4-onprem', Type: 'HTTP', User: 'comm', Password: 'secret', URL: sap.url, Authentication: 'BasicAuthentication', ProxyType: 'OnPremise', CloudConnectorLocationId: 'LOC1', 'sap-client': '100' }, authTokens: [{ type: 'Basic', value: 'x', http_header: { key: 'Authorization', value: basic } }] }
   destinations['s4-sso'] = { destinationConfiguration: { Name: 's4-sso', Type: 'HTTP', URL: sap.url, Authentication: 'PrincipalPropagation' } }
   destinations['s4-badlogin'] = { destinationConfiguration: { Name: 's4-badlogin', Type: 'HTTP', URL: sap.url, Authentication: 'BasicAuthentication' }, authTokens: [{ type: 'Basic', error: 'no password stored' }] }
 
@@ -92,21 +92,21 @@ const BEARER = /^Bearer [\w-]+\.[\w-]+\.x$/
   const last = sap.state.requests[sap.state.requests.length - 1]
   check('sap-client from the destination is added to the request', /sap-client=100/.test(last.query || ''), last.query)
 
-  // APIs that go through CAP remote services for URL targets stay on destination.js for destination targets (like OAuth)
+  // destination targets use the same CAP remote services as URL targets (through the SAP Cloud SDK)
   const connectsBefore = proxied.connects.length
   const po = await lookup.getPurchaseOrder(cfg2, '4100000189')
   const poReq = sap.state.requests.filter(r => /A_PurchaseOrder\(/.test(r.path)).pop()
   check('a purchase order is read through the Cloud Connector destination', po && po.number === '4100000189' && po.items.length === 1 && proxied.connects.length > connectsBefore, JSON.stringify(po))
-  check('...by destination.js, not a CAP remote service, with sap-client from the destination', !!poReq && !poReq.headers['x-correlation-id'] && /sap-client=100/.test(poReq.query || ''), poReq && poReq.query)
+  check('...by a CAP remote service, with sap-client from the destination', !!poReq && !!poReq.headers['x-correlation-id'] && /sap-client=100/.test(poReq.query || ''), poReq && poReq.query)
   check('a purchase order SAP does not have, through a destination: null', await lookup.getPurchaseOrder(cfg2, '4999999999') === null)
 
   // ---- what must stay true on a destination, whichever HTTP client makes the call
   const silent = http.createServer(() => {})
   const silentPort = await listen(silent)
-  const asDest = (Name, URL, extra = {}) => ({ destinationConfiguration: { Name, Type: 'HTTP', URL, Authentication: 'BasicAuthentication', ProxyType: 'Internet', ...extra }, authTokens: [{ type: 'Basic', value: 'x', http_header: { key: 'Authorization', value: basic } }] })
+  const asDest = (Name, URL, extra = {}) => ({ destinationConfiguration: { Name, Type: 'HTTP', URL, Authentication: 'BasicAuthentication', User: 'comm', Password: 'secret', ProxyType: 'Internet', ...extra }, authTokens: [{ type: 'Basic', value: 'x', http_header: { key: 'Authorization', value: basic } }] })
   destinations['s4-silent'] = asDest('s4-silent', `http://127.0.0.1:${silentPort}`)
   destinations['s4-dead'] = asDest('s4-dead', 'http://127.0.0.1:45873')
-  destinations['s4-wrong'] = { ...asDest('s4-wrong', sap.url), authTokens: [{ type: 'Basic', value: 'x', http_header: { key: 'Authorization', value: 'Basic d3Jvbmc6d3Jvbmc=' } }] }
+  destinations['s4-wrong'] = { ...asDest('s4-wrong', sap.url, { User: 'wrong', Password: 'wrong' }), authTokens: [{ type: 'Basic', value: 'x', http_header: { key: 'Authorization', value: 'Basic d3Jvbmc6d3Jvbmc=' } }] }
   sap.state.bearer = 'SAP-BEARER'
   destinations['s4-oauth'] = { ...asDest('s4-oauth', sap.url, { Authentication: 'OAuth2ClientCredentials' }), authTokens: [{ type: 'Bearer', value: 'SAP-BEARER', http_header: { key: 'Authorization', value: 'Bearer SAP-BEARER' } }] }
   const dCfg = (name, extra = {}, target = 'Grow') => { const p = `S4_${target.toUpperCase()}_`; return cfgOf.settings(target, { [p + 'DESTINATION']: name, ...extra }) }
@@ -121,6 +121,13 @@ const BEARER = /^Bearer [\w-]+\.[\w-]+\.x$/
   check('destination read: 404 is null', await lookup.getBillingDocument(cfg1, '99999999') === null)
   const mats = await lookup.customerMaterials(cfg1, '17100001')
   check('destination read: expanded items', mats.length === 2 && mats[1].price === 100, JSON.stringify(mats))
+
+  // the logged-in user's token must never be forwarded: the Cloud SDK would try to exchange this one, and fail
+  const cds = require('@sap/cds')
+  cds.context = { user: new cds.User({ id: 'ana', authInfo: { token: { jwt: 'a-user-token' } } }) }
+  const asUser = await rejects(client.get(cfg1, 'partner', "/A_Supplier?$top=1"))
+  check('SAP is called as the destination\'s technical user, not the logged-in user', asUser === null && lastOf(r => r.path.endsWith('/A_Supplier')).headers.authorization === basic, asUser)
+  cds.context = undefined
 
   const made1 = await sales.submit(cfg1, acmeOrder('PO-D-1', { documentDate: '2026-10-19' }))
   const p1 = lastPost()
@@ -153,6 +160,7 @@ const BEARER = /^Bearer [\w-]+\.[\w-]+\.x$/
   Object.assign(sap.state, { delayTokenMs: 300, delayPostMs: 300 })
   const slowOk = await rejects(sales.submit(dCfg('s4-internet', { S4_TIMEOUT_MS: '500' }), acmeOrder('PO-D-3')))
   check('the timeout counts per request: slow token fetch plus slow POST still succeed', slowOk === null, slowOk)
+  check('...the POST through CAP, the token fetch still ours', !!lastPost().headers['x-correlation-id'] && !lastToken().headers['x-correlation-id'])
   Object.assign(sap.state, { delayTokenMs: 0, delayPostMs: 900 })
   const slowPost = await rejects(sales.submit(dCfg('s4-internet', { S4_TIMEOUT_MS: '500' }), acmeOrder('PO-D-4')))
   check('a POST slower than the timeout: the same message', slowPost === READ_SLOW, slowPost)

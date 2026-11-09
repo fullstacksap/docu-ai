@@ -88,31 +88,45 @@ async function send (cfg, method, url, { headers = {}, body } = {}) {
 
 // ---- CAP remote services ------------------------------------------------------------------------
 // Each target keeps its own connection, so the system still comes from cfg, as before.
-// Only targets with a URL and basic login use them. OAuth targets (cfg.tokenUrl) and destination targets (cfg.destination)
-// stay on fetch: destinations are resolved by destination.js (its messages, sap-client, Cloud Connector proxy).
+// Targets with a URL and basic login, and destination targets (through the SAP Cloud SDK), use them. OAuth targets
+// (cfg.tokenUrl) stay on fetch.
 const REMOTE = { order: 'API_PURCHASEORDER_PROCESS_SRV', billing: 'API_BILLING_DOCUMENT_SRV', salesOrder: 'API_SALES_ORDER_SRV', partner: 'API_BUSINESS_PARTNER', invoice: 'API_SUPPLIERINVOICE_PROCESS_SRV' }
 const remotes = new Map()
-const viaRemote = (cfg, service) => !!REMOTE[service] && !cfg.tokenUrl && !cfg.destination
+const viaRemote = (cfg, service) => !!REMOTE[service] && !cfg.tokenUrl
+// SAP is always called as the destination's technical user, never with the logged-in user's token (see destination.js)
+const AS_TECHNICAL_USER = { jwt: null, selectionStrategy: 'alwaysProvider', useCache: true }
 
 function remote (cfg, service) {
   // changed connection settings (a new password, another URL) make a new connection
-  const key = JSON.stringify([cfg.target, service, cfg.url, cfg.user, cfg.password, cfg.timeoutMs])
+  const key = JSON.stringify([cfg.target, service, cfg.destination, cfg.url, cfg.user, cfg.password, cfg.timeoutMs])
   if (!remotes.has(key)) {
-    const credentials = { url: cfg.url + SERVICES[service], authentication: 'BasicAuthentication', username: cfg.user, password: cfg.password, requestTimeout: cfg.timeoutMs }
-    remotes.set(key, cds.connect.to(REMOTE[service], { kind: 'odata-v2', credentials }))
+    const where = cfg.destination
+      ? { destination: cfg.destination, path: SERVICES[service] }
+      : { url: cfg.url + SERVICES[service], authentication: 'BasicAuthentication', username: cfg.user, password: cfg.password }
+    remotes.set(key, cds.connect.to(REMOTE[service], {
+      kind: 'odata-v2',
+      credentials: { ...where, requestTimeout: cfg.timeoutMs },
+      ...(cfg.destination ? { destinationOptions: AS_TECHNICAL_USER } : {})
+    }))
   }
   return remotes.get(key)
 }
 
 async function sendViaRemote (cfg, service, method, path, { data, headers = {}, allowNotFound = false } = {}) {
   const sep = path.includes('?') ? '&' : '?'
-  const full = path + (cfg.sapClient ? `${sep}sap-client=${encodeURIComponent(cfg.sapClient)}` : '')
+  // destination.js still looks at the destination first: its plain-language problems (does not exist, unsupported login,
+  // no connectivity service) and the destination's sap-client stay as they were. Cached, so this is no extra call.
+  const resolved = cfg.destination ? await destination.resolve(cfg) : null
+  const sapClient = cfg.sapClient || resolved?.sapClient
+  const full = path + (sapClient ? `${sep}sap-client=${encodeURIComponent(sapClient)}` : '')
   // A write uses the query form on purpose: with { path } CAP finds the imported entity and "converts" the body,
   // which turns the /Date(ms)/ values the mappers already wrote into /Date(NaN)/.
   const request = data ? { query: `${method} ${full}`, data } : { method, path: full }
   try {
     const srv = await remote(cfg, service)
-    return await srv.send({ ...request, headers: { accept: 'application/json', ...headers } })
+    // the Cloud SDK also sends the destination's sap-client as a header: it must agree with the URL
+    const client = cfg.destination && sapClient ? { 'sap-client': sapClient } : {}
+    return await srv.send({ ...request, headers: { accept: 'application/json', ...client, ...headers } })
   } catch (e) {
     const res = e.reason?.response
     if (!res?.status) {
