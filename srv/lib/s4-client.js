@@ -91,7 +91,6 @@ async function send (cfg, method, url, { headers = {}, body } = {}) {
 // Only targets with a URL and basic login use them. OAuth targets (cfg.tokenUrl) and destination targets (cfg.destination)
 // stay on fetch: destinations are resolved by destination.js (its messages, sap-client, Cloud Connector proxy).
 const REMOTE = { order: 'API_PURCHASEORDER_PROCESS_SRV', billing: 'API_BILLING_DOCUMENT_SRV', salesOrder: 'API_SALES_ORDER_SRV', partner: 'API_BUSINESS_PARTNER', invoice: 'API_SUPPLIERINVOICE_PROCESS_SRV' }
-const WRITES = new Set(['salesOrder'])   // APIs whose POST has moved too
 const remotes = new Map()
 const viaRemote = (cfg, service) => !!REMOTE[service] && !cfg.tokenUrl && !cfg.destination
 
@@ -145,7 +144,7 @@ async function post (cfg, service, path, data) {
   const token = head.headers.get('x-csrf-token')
   const cookie = (head.headers.getSetCookie ? head.headers.getSetCookie() : []).map(c => c.split(';')[0]).join('; ')
   const headers = { 'Content-Type': 'application/json', ...(token ? { 'x-csrf-token': token } : {}), ...(cookie ? { Cookie: cookie } : {}) }
-  if (viaRemote(cfg, service) && WRITES.has(service)) return sendViaRemote(cfg, service, 'POST', path, { data, headers })
+  if (viaRemote(cfg, service)) return sendViaRemote(cfg, service, 'POST', path, { data, headers })
   const res = await send(cfg, 'POST', base + path, { headers, body: JSON.stringify(data) })
   if (!res.ok) throw await failure(res)
   return unwrap(await res.json())
