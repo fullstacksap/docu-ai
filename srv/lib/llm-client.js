@@ -4,15 +4,15 @@
  * To move to SAP AI Core later, only this file changes.
  *
  * Two modes:
- *   mock  - no network. Used when OPENROUTER_API_KEY is missing or LLM_MOCK=true.
- *           It is canned: it always calls one tool (searchDocuments), then summarises the result.
+ *   mock  - no AI model: no key is set, or LLM_MOCK=true. Nothing is called and nothing is made up here.
+ *           ask.js sees this mode and answers from the documents with fixed rules (ask-rules.js) instead of calling chat().
  *   real  - OpenRouter (OpenAI-compatible chat completions with tool calling).
  *
  * Env vars (never commit them):
  *   LLM_API_KEY          key for the provider (falls back to OPENROUTER_API_KEY)
  *   OPENROUTER_API_KEY   key from openrouter.ai
  *   LLM_MODEL            default openai/gpt-4o-mini (a cheap model with good tool calling)
- *   LLM_MOCK             true to force mock mode
+ *   LLM_MOCK             true to switch the AI model off even when a key is set (tests: no call leaves the machine)
  *   LLM_TIMEOUT_MS       default 30000
  *   LLM_BASE_URL         default https://openrouter.ai/api/v1
  *                        Gemini (Google AI Studio key): https://generativelanguage.googleapis.com/v1beta/openai
@@ -21,35 +21,12 @@
  * Tools use { type: 'function', function: { name, description, parameters } }.
  */
 const cds = require('@sap/cds')
-const strict = require('./strict')
 const env = process.env
 
 const apiKey = () => env.LLM_API_KEY || env.OPENROUTER_API_KEY
 const mode = () => (env.LLM_MOCK === 'true' || !apiKey() ? 'mock' : 'real')
 
 class LlmError extends Error {}
-
-// ---- mock -------------------------------------------------------------------------------------
-function mockChat ({ messages }) {
-  const last = messages[messages.length - 1]
-  if (last.role !== 'tool') {
-    // first turn: ask for the document list, whatever the question is
-    return {
-      content: null,
-      toolCalls: [{ id: 'mock-1', name: 'searchDocuments', arguments: { limit: 10 } }]
-    }
-  }
-  let docs = []
-  try { docs = JSON.parse(last.content).documents || [] } catch { /* not a document list */ }
-  const refs = docs.slice(0, 3).map(d => `[doc:${d.id}]`).join(' ')
-  const cards = docs.slice(0, 3).map(d => d.id).join(', ')
-  return {
-    content: docs.length
-      ? `Mock mode (no AI key set): I found ${docs.length} document(s). ${refs}. This is a canned answer, not a real one.\n[cards: ${cards}]`
-      : 'Mock mode (no AI key set): no documents were found. This is a canned answer, not a real one.',
-    toolCalls: []
-  }
-}
 
 // ---- real (OpenRouter) ------------------------------------------------------------------------
 async function realChat ({ messages, tools }) {
@@ -90,9 +67,9 @@ async function realChat ({ messages, tools }) {
 }
 
 async function chat (params) {
-  // an LlmError, so ask.js shows this reason to the user instead of a general failure
-  if (mode() === 'mock' && strict.on()) throw new LlmError('Ask AI is not switched on for this system: no AI key is set, and STRICT_MODE does not allow sample answers. Ask the administrator.')
-  return mode() === 'mock' ? mockChat(params) : realChat(params)
+  // There is no pretend model: without a key this refuses. ask.js does not get here, it answers by rules instead.
+  if (mode() === 'mock') throw new LlmError('No AI model is configured (no LLM_API_KEY is set).')
+  return realChat(params)
 }
 
 module.exports = { chat, mode, LlmError }
