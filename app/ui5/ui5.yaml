@@ -1,0 +1,21 @@
+# UI5 build of the Document AI app for the HTML5 application repository:  npm run build  ->  dist/doccapui5.zip
+# The tools come from the project root (npm ci there); see the html5 modules in mta.yaml.
+specVersion: "4.0"
+metadata:
+  name: doccap.ui5
+type: application
+builder:
+  # PDF.js is a finished, minified library: ship it as it is, outside the preload bundle
+  componentPreload:
+    excludes:
+      - "doccap/ui5/lib/pdfjs/*.js"
+  minification:
+    excludes:
+      - "doccap/ui5/lib/pdfjs/*.js"
+  customTasks:
+    - name: ui5-task-zipper
+      afterTask: generateCachebusterInfo
+      configuration:
+        archiveName: doccapui5      # sap.app.id without dots: the app's name in the HTML5 repository
+        additionalFiles:
+          - xs-app.json

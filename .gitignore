@@ -15,6 +15,9 @@ default-env.json
 *.sqlite
 *.db
 
+# UI5 build output of the apps (app/ui5, app/documents)
+dist/
+
 # MTA build output
 mta_archives/
 *_mta_build_tmp
