@@ -17,13 +17,13 @@ const get = async u => (await fetch(BASE + u)).json()
 const post = (u, body) => fetch(BASE + u, { method: 'POST', headers: J, body: JSON.stringify(body) })
 
 ;(async () => {
-  const created = await (await post('/Documents', { fileName: 'rejected.pdf', mimeType: 'application/pdf' })).json()
+  const created = await (await post('/Documents', { fileName: 'rejected.pdf', mimeType: 'application/pdf', docType: 'invoice' })).json()
   const ID = created.ID
   await fetch(`${BASE}/Documents(${ID})/content`, { method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: Buffer.from('%PDF-1.4 rejected ' + Math.random()) })
   for (let i = 0; i < 30; i++) { if ((await get(`/Documents(${ID})`)).status === 'Extracted') break; await sleep(500) }
 
   const failed = await post(`/Documents(${ID})/ReviewService.submit`, { target: 'Grow' })
-  check('the user gets a clear error (502)', failed.status === 502, 'status ' + failed.status)
+  check('the user gets a clear error (424: SAP failed, see srv/handlers/submit.js)', failed.status === 424, 'status ' + failed.status)
   await sleep(800) // the error text and the notification are written right after the response
 
   const doc = await get(`/Documents(${ID})`)
@@ -33,7 +33,7 @@ const post = (u, body) => fetch(BASE + u, { method: 'POST', headers: J, body: JS
   let notes = (await get(`/Notifications?$filter=documentID eq ${ID}`)).value
   const sf = notes.filter(n => n.type === 'SubmitFailed')
   check('exactly one "submit failed" notification', sf.length === 1, notes.map(n => n.type).join(','))
-  check('it names the document and a short reason', sf[0]?.message.startsWith('rejected.pdf: submit failed - ') && sf[0].message.length <= 300, sf[0]?.message)
+  check('it names the document and a short reason', sf[0]?.message.startsWith('rejected.pdf: submit failed. ') && sf[0].message.length <= 300, sf[0]?.message)
 
   await post(`/Documents(${ID})/ReviewService.submit`, { target: 'Grow' })
   await sleep(800)
