@@ -45,7 +45,8 @@ cf create-service postgresql-db <plan> db        # skip if the instance "db" alr
 cf cups doc-extractor-config -p '{"DOX_URL":"...","DOX_TOKEN_URL":"...","DOX_CLIENT_ID":"...","DOX_CLIENT_SECRET":"...","LLM_API_KEY":"..."}'
 ```
 
-Then `mbt build` and `cf deploy mta_archives/*.mtar -e prod.mtaext` (or run the GitHub workflow). Check the srv log for
+Then `mbt build` and `cf deploy mta_archives/*.mtar -e prod.mtaext`. (The GitHub workflow does not use `prod.mtaext`: it deploys
+`main` to the company dev space with `company.mtaext`, see "Deploying from GitHub" below.) Check the srv log for
 `settings from service doc-extractor-config` and that there is no "MOCK mode" warning.
 To change a value: `cf uups doc-extractor-config -p '{...}'`, then `cf restart doc-extractor-srv`.
 
@@ -122,6 +123,26 @@ cf deploy mta_archives/doc-extractor_0.1.0.mtar -e company.mtaext -f
 - `STRICT_MODE=true`: nothing is faked. No DOX settings = extraction refuses; no SAP settings = submit refuses; no `LLM_API_KEY` =
   Ask AI is off. Leave `LLM_API_KEY` out until the company has approved an AI provider for its documents.
 - Add the `S4_GROW_*` / `S4_RISE_*` settings only after `npm run check:s4` passes against that system. Start with `park`.
+
+
+### Deploying from GitHub
+
+Actions > deploy > Run workflow, on branch `main`. It runs the tests, builds the archive on Node 24 and deploys it to the
+company dev space with `company.mtaext`. A run on any other branch only tests; pushes and pull requests never deploy.
+
+The workflow reads five repository secrets (Settings > Secrets and variables > Actions) and stops before the build if one is missing:
+
+| Secret | What it is |
+|---|---|
+| `CF_API` | the Cloud Foundry API endpoint of the company region |
+| `CF_USER` | the technical user (see below) |
+| `CF_PASS` | that technical user's password |
+| `CF_ORG` | the company org |
+| `CF_SPACE` | the dev space |
+
+`CF_USER` must be a technical user created for this pipeline, with the Space Developer role in the dev space only: no other
+space, no org roles. Never put a person's own login here. The workflow logs in with a user name and password, which a
+personal SSO account cannot do, and a deploy must not depend on, or act as, one person.
 
 ## SAP behind the firewall: BTP Destination and Cloud Connector
 
