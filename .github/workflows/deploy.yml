@@ -53,6 +53,14 @@ jobs:
           for i in $(seq 1 30); do curl -sf localhost:4006/odata/v4/review/ >/dev/null && break; sleep 1; done
           BASE=http://localhost:4006/odata/v4/review npm run test:submit-failure
 
+      # Last, because the build reinstalls node_modules. mbt runs the before-all commands of mta.yaml, which end with
+      # check:bundle (no .cds files in gen/srv); then the model is loaded from gen/srv the way production loads it.
+      - name: Production build check (the bundle that would be deployed)
+        run: |
+          npm i -g mbt
+          mbt build -t mta_archives
+          npm run test:prodmodel
+
   deploy:
     if: github.event_name == 'workflow_dispatch'
     needs: test
