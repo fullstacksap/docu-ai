@@ -130,7 +130,7 @@ async function answer (srv, question, now = new Date()) {
       const total = r.rows.reduce((s, x) => s + x.documents, 0)
       if (!total) return done('There are no documents yet.')
       const waiting = r.rows.find(x => x.group === 'Extracted')?.documents || 0
-      return done(`There are **${total}** documents.${waiting ? ` **${waiting}** are waiting to be reviewed.` : ''}\n\n${table(['Status', 'Documents'], r.rows.map(x => [x.group, x.documents]))}`)
+      return done(`There ${total === 1 ? 'is' : 'are'} **${total}** ${total === 1 ? 'document' : 'documents'}.${waiting ? ` **${waiting}** ${waiting === 1 ? 'is' : 'are'} waiting to be reviewed.` : ''}\n\n${table(['Status', 'Documents'], r.rows.map(x => [x.group, x.documents]))}`)
     }
     const r = await call('searchDocuments', { ...filter, limit: 1 })
     return done(`**${r.total}** ${r.total === 1 ? 'document' : 'documents'}${what}${who}${when}.${r.scanned >= 500 ? ' (Only the latest 500 were looked at.)' : ''}`)
