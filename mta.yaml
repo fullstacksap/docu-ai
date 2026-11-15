@@ -17,6 +17,8 @@ build-parameters:
         # DOX_MODE=replay reads the recorded extractions of the sample files from test-data/dox-replay
         - node -e "require('fs').cpSync('test-data/sample-dox-job.json','gen/srv/test-data/sample-dox-job.json')"
         - node -e "require('fs').cpSync('test-data/dox-replay','gen/srv/test-data/dox-replay',{recursive:true})"
+        # stop the build if a .cds source got into the srv bundle: production must load srv/csn.json only
+        - npm run check:bundle
 
 modules:
   - name: doc-extractor-srv

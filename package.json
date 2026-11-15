@@ -38,7 +38,8 @@
     "check:schemas": "node test/dox-schemas.js",
     "test:headermap": "node test/header-map.js",
     "test:doxlabels": "node test/dox-label.js",
-    "test:classifystep": "node test/classify-step.js"
+    "test:classifystep": "node test/classify-step.js",
+    "check:bundle": "node test/bundle-check.js"
   },
   "dependencies": {
     "@cap-js/postgres": "^3",
