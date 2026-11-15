@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - name: Create the local database (db.sqlite is not in Git, and CAP only creates tables by itself in memory)
+        run: npx cds deploy
       - name: Smoke test (mock mode)
         run: |
           npm start &
