@@ -21,6 +21,7 @@
  * Tools use { type: 'function', function: { name, description, parameters } }.
  */
 const cds = require('@sap/cds')
+const strict = require('./strict')
 const env = process.env
 
 const apiKey = () => env.LLM_API_KEY || env.OPENROUTER_API_KEY
@@ -89,6 +90,8 @@ async function realChat ({ messages, tools }) {
 }
 
 async function chat (params) {
+  // an LlmError, so ask.js shows this reason to the user instead of a general failure
+  if (mode() === 'mock' && strict.on()) throw new LlmError('Ask AI is not switched on for this system: no AI key is set, and STRICT_MODE does not allow sample answers. Ask the administrator.')
   return mode() === 'mock' ? mockChat(params) : realChat(params)
 }
 

@@ -1,11 +1,11 @@
 'use strict'
 /**
- * Access test: documents are shared (everyone reads and edits all), but only the creator or an admin can
- * delete a document or replace its file. Notifications stay private.
- * The default dev login cannot tell users apart, so this needs the "multiuser" profile
+ * Access test: documents are shared (everyone reads, edits and deletes all, until submitted), but only the creator
+ * or an admin can replace a document's file. Notifications stay private. * The default dev login cannot tell users apart, so this needs the "multiuser" profile
  * (mock users ana, ben and ceo=admin, see package.json; not alice or bob: CAP gives those built-in roles):
  *
- *   NODE_ENV=multiuser npm start                          (one terminal)
+ *   LLM_MOCK=true NODE_ENV=multiuser npm start            (one terminal; LLM_MOCK: Ask AI must not call a real model,
+ *                                                          whose rate limit would fail the Ask AI checks)
  *   npm run test:access                                   (another terminal)
  */
 const BASE = process.env.BASE || 'http://localhost:4004/odata/v4/review'
@@ -34,7 +34,7 @@ const denied = status => status === 403 || status === 404
 
 async function upload (user, name) {
   const pdf = Buffer.from(`%PDF-1.4\n% ${name} ${Math.random()}\n%%EOF\n`)
-  const created = await call(user, 'POST', '/Documents', { fileName: name, mimeType: 'application/pdf', folder: 'Access' })
+ const created = await call(user, 'POST', '/Documents', { fileName: name, mimeType: 'application/pdf', folder: 'Access', docType: 'invoice' })
   const ID = created.json.ID
   await call(user, 'PUT', `/Documents(${ID})/content`, pdf, { 'Content-Type': 'application/pdf' })
   return { ID, status: created.status }
@@ -95,11 +95,13 @@ async function waitExtracted (user, ID) {
   check('ben can run Extract on ana\'s document', ex.status === 200 && ex.json.status === 'Extracted', `status ${ex.status} ${ex.json.status}`)
   const swap = await call('ben', 'PUT', `/Documents(${a.ID})/content`, Buffer.from('%PDF-1.4 replaced'), { 'Content-Type': 'application/pdf' })
   check('ben cannot replace ana\'s file', denied(swap.status), 'status ' + swap.status)
-  const del = await call('ben', 'DELETE', `/Documents(${a.ID})`)
-  check('ben cannot delete ana\'s document', denied(del.status), 'status ' + del.status)
+    // delete is shared too (decided 27 Oct): anyone may delete an unsubmitted document, so use a throwaway one
+  const spare = await upload('ana', 'ana-spare.pdf')
+  await waitExtracted('ana', spare.ID)
+  const del = await call('ben', 'DELETE', `/Documents(${spare.ID})`)
+  check('ben can delete ana\'s unsubmitted document', del.status === 204, 'status ' + del.status)
   const still = await call('ana', 'GET', `/Documents(${a.ID})`)
-  check('ana\'s document is untouched', still.status === 200 && still.json.status !== 'Failed', `${still.status} ${still.json.status}`)
-
+  check('ana\'s other document is untouched', still.status === 200 && still.json.status !== 'Failed', `${still.status} ${still.json.status}`)
   // the SAP connection check is for admins only
   const chkAna = await call('ana', 'GET', '/checkSap()')
   check('ana cannot run the SAP connection check', chkAna.status === 403, 'status ' + chkAna.status)
@@ -109,10 +111,12 @@ async function waitExtracted (user, ID) {
   // Ask AI reads through the service, so it sees every user's documents (mock mode lists documents and cites them)
   const askB = await call('ben', 'POST', '/ask', { question: 'List my documents' })
   const citedB = (askB.json.citations || []).map(c => c.documentId)
-  check('Ask AI as ben cites both documents', askB.status === 200 && citedB.includes(b.ID) && citedB.includes(a.ID), `status ${askB.status}, cited ${citedB.length}`)
+  // ask() answers 200 with error: true when the AI service fails (e.g. a real model's 429): show that reason, not "cited 0"
+  const askWhy = (r, cited) => r.json.error ? `AI error: ${r.json.answer}` : `status ${r.status}, cited ${cited.length}`
+  check('Ask AI as ben cites both documents', askB.status === 200 && !askB.json.error && citedB.includes(b.ID) && citedB.includes(a.ID), askWhy(askB, citedB))
   const askA = await call('ana', 'POST', '/ask', { question: 'List my documents' })
   const citedA = (askA.json.citations || []).map(c => c.documentId)
-  check('Ask AI as ana cites both documents', askA.status === 200 && citedA.includes(a.ID) && citedA.includes(b.ID), `status ${askA.status}, cited ${citedA.length}`)
+  check('Ask AI as ana cites both documents', askA.status === 200 && !askA.json.error && citedA.includes(a.ID) && citedA.includes(b.ID), askWhy(askA, citedA))
 
   // notifications are private (even from the admin)
   const notesOf = async u => (await call(u, 'GET', '/Notifications?$top=100')).json.value || []

@@ -138,7 +138,14 @@ async function extract (buffer, meta) {
   if (mode() === 'replay') {
     await sleep(800)
     const rec = replayOf(meta.fileName)
-    return { ...rec, id: 'REPLAY - recorded extraction, no DOX call', fileName: meta.fileName }
+    const chosen = pickSchema(meta)   // the same answer as a real extraction: the schema stays on the document
+    return {
+      ...rec,
+      id: 'REPLAY - recorded extraction, no DOX call',
+      fileName: meta.fileName,
+      schemaName: rec.schemaName || chosen.schemaName,
+      schemaVersion: rec.schemaVersion || chosen.schemaVersion
+    }
   }
   if (mode() === 'mock') {
     await sleep(1500) // pretend the robot is thinking

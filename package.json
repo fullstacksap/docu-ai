@@ -7,6 +7,7 @@
     "start": "cds-serve",
     "watch": "cds watch",
     "test": "node test/smoke.js",
+    "test:integration": "node --test --test-concurrency=1 \"test/integration/*.test.js\"",
     "check:dox": "node test/dox-check.js",
     "sample:large": "node test/make-large-sample.js",
     "check:llm": "node test/llm-check.js",
@@ -46,9 +47,13 @@
     "@sap/xssec": "^4",
     "express": "^4.21.0",
     "pdfjs-dist": "4.10.38",
-    "undici": "^7.0.0"
+    "undici": "^7.0.0",
+    "@sap-cloud-sdk/connectivity": "^4",
+    "@sap-cloud-sdk/http-client": "^4",
+    "@sap-cloud-sdk/resilience": "^4"
   },
   "devDependencies": {
+    "@cap-js/cds-test": "^1.0.2",
     "@cap-js/sqlite": "^3.1.1",
     "@sap/cds-dk": "^10.1.0"
   },
@@ -75,10 +80,12 @@
           "kind": "mocked",
           "users": {
             "ana": {
-              "password": "ana"
-            },
+                    "password": "ana",
+                    "roles": ["user"]
+                  },
             "ben": {
-              "password": "ben"
+                    "password": "ben",
+                    "roles": ["user"]
             },
             "ceo": {
               "password": "ceo",
@@ -94,6 +101,26 @@
             "url": "db.sqlite"
           }
         }
+      },
+      "API_SUPPLIERINVOICE_PROCESS_SRV": {
+        "kind": "odata-v2",
+        "model": "srv/external/API_SUPPLIERINVOICE_PROCESS_SRV"
+      },
+      "API_PURCHASEORDER_PROCESS_SRV": {
+        "kind": "odata-v2",
+        "model": "srv/external/API_PURCHASEORDER_PROCESS_SRV"
+      },
+      "API_SALES_ORDER_SRV": {
+        "kind": "odata-v2",
+        "model": "srv/external/API_SALES_ORDER_SRV"
+      },
+      "API_BILLING_DOCUMENT_SRV": {
+        "kind": "odata-v2",
+        "model": "srv/external/API_BILLING_DOCUMENT_SRV"
+      },
+      "API_BUSINESS_PARTNER": {
+        "kind": "odata-v2",
+        "model": "srv/external/API_BUSINESS_PARTNER"
       }
     }
   }

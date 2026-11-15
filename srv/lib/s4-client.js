@@ -1,6 +1,7 @@
 'use strict'
 /**
- * Small OData V2 client for SAP S/4HANA (Grow = public cloud, RISE = private cloud). No library, just fetch.
+ * Small OData V2 client for SAP S/4HANA (Grow = public cloud, RISE = private cloud).
+ * APIs listed in REMOTE go through CAP remote services; the others still use fetch while they are moved one at a time.
  * Handles: basic or OAuth client-credentials login, the CSRF token POST needs, JSON, timeouts, and SAP's error format.
  * Also handled: BTP Destination and Cloud Connector (srv/lib/destination.js), for a system that is not reachable from the internet.
  */
@@ -12,6 +13,7 @@ const SERVICES = {
   billing: '/sap/opu/odata/sap/API_BILLING_DOCUMENT_SRV'
 }
 
+const cds = require('@sap/cds')
 const { S4Error } = require('./errors')
 const destination = require('./destination')
 
@@ -40,21 +42,21 @@ async function authorization (cfg) {
 }
 
 // SAP's error body: { error: { message: { value }, innererror: { errordetails: [{ message, severity }] } } }
+function failureFrom (status, json) {
+  let message = json?.error?.message?.value || ''
+  const details = (json?.error?.innererror?.errordetails || [])
+    .filter(d => d.message && d.message !== message && (d.severity === 'error' || !d.severity))
+    .map(d => d.message)
+  if (details.length) message += ' ' + [...new Set(details)].slice(0, 3).join(' ')
+  if (status === 401) message = 'SAP did not accept the login. Check the communication user or client credentials.'
+  else if (status === 403) message = 'SAP refused access. Check that the communication arrangement includes this API and the user may use it.'
+  return new S4Error((message || `SAP answered ${status}`).trim(), { status, code: json?.error?.code })
+}
+
 async function failure (res) {
-  let message = ''
-  let code
-  try {
-    const json = await res.json()
-    message = json?.error?.message?.value || ''
-    code = json?.error?.code
-    const details = (json?.error?.innererror?.errordetails || [])
-      .filter(d => d.message && d.message !== message && (d.severity === 'error' || !d.severity))
-      .map(d => d.message)
-    if (details.length) message += ' ' + [...new Set(details)].slice(0, 3).join(' ')
-  } catch { /* not JSON */ }
-  if (res.status === 401) message = 'SAP did not accept the login. Check the communication user or client credentials.'
-  else if (res.status === 403) message = 'SAP refused access. Check that the communication arrangement includes this API and the user may use it.'
-  return new S4Error((message || `SAP answered ${res.status}`).trim(), { status: res.status, code })
+  let json
+  try { json = await res.json() } catch { /* not JSON */ }
+  return failureFrom(res.status, json)
 }
 
 // Where to connect and how to log in: from a BTP destination (S4_<target>_DESTINATION) or from the plain settings.
@@ -84,10 +86,64 @@ async function send (cfg, method, url, { headers = {}, body } = {}) {
   }
 }
 
+// ---- CAP remote services ------------------------------------------------------------------------
+// Each target keeps its own connection, so the system still comes from cfg, as before.
+// Targets with a URL and basic login, and destination targets (through the SAP Cloud SDK), use them. OAuth targets
+// (cfg.tokenUrl) stay on fetch.
+const REMOTE = { order: 'API_PURCHASEORDER_PROCESS_SRV', billing: 'API_BILLING_DOCUMENT_SRV', salesOrder: 'API_SALES_ORDER_SRV', partner: 'API_BUSINESS_PARTNER', invoice: 'API_SUPPLIERINVOICE_PROCESS_SRV' }
+const remotes = new Map()
+const viaRemote = (cfg, service) => !!REMOTE[service] && !cfg.tokenUrl
+// SAP is always called as the destination's technical user, never with the logged-in user's token (see destination.js)
+const AS_TECHNICAL_USER = { jwt: null, selectionStrategy: 'alwaysProvider', useCache: true }
+
+function remote (cfg, service) {
+  // changed connection settings (a new password, another URL) make a new connection
+  const key = JSON.stringify([cfg.target, service, cfg.destination, cfg.url, cfg.user, cfg.password, cfg.timeoutMs])
+  if (!remotes.has(key)) {
+    const where = cfg.destination
+      ? { destination: cfg.destination, path: SERVICES[service] }
+      : { url: cfg.url + SERVICES[service], authentication: 'BasicAuthentication', username: cfg.user, password: cfg.password }
+    remotes.set(key, cds.connect.to(REMOTE[service], {
+      kind: 'odata-v2',
+      credentials: { ...where, requestTimeout: cfg.timeoutMs },
+      ...(cfg.destination ? { destinationOptions: AS_TECHNICAL_USER } : {})
+    }))
+  }
+  return remotes.get(key)
+}
+
+async function sendViaRemote (cfg, service, method, path, { data, headers = {}, allowNotFound = false } = {}) {
+  const sep = path.includes('?') ? '&' : '?'
+  // destination.js still looks at the destination first: its plain-language problems (does not exist, unsupported login,
+  // no connectivity service) and the destination's sap-client stay as they were. Cached, so this is no extra call.
+  const resolved = cfg.destination ? await destination.resolve(cfg) : null
+  const sapClient = cfg.sapClient || resolved?.sapClient
+  const full = path + (sapClient ? `${sep}sap-client=${encodeURIComponent(sapClient)}` : '')
+  // A write uses the query form on purpose: with { path } CAP finds the imported entity and "converts" the body,
+  // which turns the /Date(ms)/ values the mappers already wrote into /Date(NaN)/.
+  const request = data ? { query: `${method} ${full}`, data } : { method, path: full }
+  try {
+    const srv = await remote(cfg, service)
+    // the Cloud SDK also sends the destination's sap-client as a header: it must agree with the URL
+    const client = cfg.destination && sapClient ? { 'sap-client': sapClient } : {}
+    return await srv.send({ ...request, headers: { accept: 'application/json', ...client, ...headers } })
+  } catch (e) {
+    const res = e.reason?.response
+    if (!res?.status) {
+      // same words as the fetch client, and the SDK's own timeout text would show the SAP URL to the user
+      const why = /ran into a timeout/.test(e.message) ? 'The operation was aborted due to timeout' : e.reason?.code || e.code || e.message
+      throw new S4Error(`Could not reach SAP (${cfg.target}): ${why}`)
+    }
+    if (res.status === 404 && allowNotFound) return null
+    throw failureFrom(res.status, res.body)
+  }
+}
+
 const unwrap = json => json?.d?.results ?? json?.d ?? json
 
 /** GET. Returns the rows (array) or the single entity; null for 404 when allowNotFound. */
 async function get (cfg, service, path, { allowNotFound = false } = {}) {
+  if (viaRemote(cfg, service)) return sendViaRemote(cfg, service, 'GET', path, { allowNotFound })
   const res = await send(cfg, 'GET', SERVICES[service] + path)
   if (res.status === 404 && allowNotFound) return null
   if (!res.ok) throw await failure(res)
@@ -101,10 +157,9 @@ async function post (cfg, service, path, data) {
   if (!head.ok) throw await failure(head)
   const token = head.headers.get('x-csrf-token')
   const cookie = (head.headers.getSetCookie ? head.headers.getSetCookie() : []).map(c => c.split(';')[0]).join('; ')
-  const res = await send(cfg, 'POST', base + path, {
-    headers: { 'Content-Type': 'application/json', ...(token ? { 'x-csrf-token': token } : {}), ...(cookie ? { Cookie: cookie } : {}) },
-    body: JSON.stringify(data)
-  })
+  const headers = { 'Content-Type': 'application/json', ...(token ? { 'x-csrf-token': token } : {}), ...(cookie ? { Cookie: cookie } : {}) }
+  if (viaRemote(cfg, service)) return sendViaRemote(cfg, service, 'POST', path, { data, headers })
+  const res = await send(cfg, 'POST', base + path, { headers, body: JSON.stringify(data) })
   if (!res.ok) throw await failure(res)
   return unwrap(await res.json())
 }

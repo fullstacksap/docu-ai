@@ -1,0 +1,149 @@
+{
+  "_version": "1.59.0",
+  "sap.app": {
+    "id": "doccap.documents",
+    "type": "application",
+    "i18n": "i18n/i18n.properties",
+    "applicationVersion": {
+      "version": "0.1.0"
+    },
+    "title": "{{appTitle}}",
+    "description": "{{appDescription}}",
+    "dataSources": {
+      "mainService": {
+        "uri": "/odata/v4/review/",
+        "type": "OData",
+        "settings": {
+          "odataVersion": "4.0"
+        }
+      }
+    }
+  },
+  "sap.ui": {
+    "technology": "UI5",
+    "deviceTypes": {
+      "desktop": true,
+      "tablet": true,
+      "phone": true
+    }
+  },
+  "sap.ui5": {
+    "flexEnabled": false,
+    "dependencies": {
+      "minUI5Version": "1.120.0",
+      "libs": {
+        "sap.m": {},
+        "sap.ui.core": {},
+        "sap.fe.templates": {}
+      }
+    },
+    "contentDensities": {
+      "compact": true,
+      "cozy": true
+    },
+    "models": {
+      "i18n": {
+        "type": "sap.ui.model.resource.ResourceModel",
+        "settings": {
+          "bundleName": "doccap.documents.i18n.i18n"
+        }
+      },
+      "": {
+        "dataSource": "mainService",
+        "preload": true,
+        "settings": {
+          "operationMode": "Server",
+          "autoExpandSelect": true,
+          "earlyRequests": true
+        }
+      }
+    },
+    "routing": {
+      "config": {},
+      "routes": [
+        {
+          "pattern": ":?query:",
+          "name": "DocumentsList",
+          "target": "DocumentsList"
+        },
+        {
+          "pattern": "Documents({key}):?query:",
+          "name": "DocumentsObjectPage",
+          "target": "DocumentsObjectPage"
+        }
+      ],
+      "targets": {
+        "DocumentsList": {
+          "type": "Component",
+          "id": "DocumentsList",
+          "name": "sap.fe.templates.ListReport",
+          "options": {
+            "settings": {
+              "contextPath": "/Documents",
+              "variantManagement": "Page",
+              "initialLoad": "Enabled",
+              "navigation": {
+                "Documents": {
+                  "detail": {
+                    "route": "DocumentsObjectPage"
+                  }
+                }
+              },
+              "controlConfiguration": {
+                "@com.sap.vocabularies.UI.v1.LineItem": {
+                  "tableSettings": {
+                    "type": "ResponsiveTable"
+                  },
+                  "actions": {
+                    "upload": {
+                      "text": "{i18n>upload}",
+                      "press": "doccap.documents.ext.upload.Upload.open",
+                      "requiresSelection": false,
+                      "visible": true,
+                      "enabled": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "DocumentsObjectPage": {
+          "type": "Component",
+          "id": "DocumentsObjectPage",
+          "name": "sap.fe.templates.ObjectPage",
+          "options": {
+            "settings": {
+              "contextPath": "/Documents",
+              "editableHeaderContent": false,
+              "content": {
+                "header": {
+                  "actions": {
+                    "validate": {
+                      "text": "{i18n>validate}",
+                      "press": "doccap.documents.ext.actions.DocumentActions.validate",
+                      "visible": "{= ${submitted} !== true}",
+                      "enabled": true
+                    },
+                    "submit": {
+                      "text": "{i18n>submit}",
+                      "press": "doccap.documents.ext.actions.DocumentActions.submit",
+                      "visible": "{= ${submitted} !== true}",
+                      "enabled": true
+                    },
+                    "openReview": {
+                      "text": "{i18n>openReview}",
+                      "press": "doccap.documents.ext.review.OpenReview.open",
+                      "visible": true,
+                      "enabled": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

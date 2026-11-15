@@ -25,7 +25,11 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
          when d.validationStatus = 'Invalid' then 'review'
          when (select c.flaggedCount from docx.DocumentCounts as c where c.ID = d.ID) > 0 then 'review'
          else 'ready'
-    end as stage : String(10)
+    end as stage : String(10),
+    // for the Fiori app, set in srv/handlers/fiori.js: the colour of the stage, and readable names for the codes
+    virtual stageCriticality : Integer,
+    virtual stageName        : String(30),
+    virtual docTypeName      : String(60)
   } actions {
     action extract() returns Documents;
     // target (Grow | RISE) is sent by the UI; routing by target is still to do (see s4.js)
@@ -57,6 +61,11 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   type UploadTypes { mimeTypes : many String; maxMb : Integer; source : String; }
   function uploadTypes() returns UploadTypes;
 
+  // Fixed value lists for the filters of the Fiori app (srv/handlers/fiori.js). No table behind them.
+  @cds.persistence.skip @readonly entity DocTypeValues { key code : String(30); name : String(60); }
+  @cds.persistence.skip @readonly entity StatusValues  { key code : String(20); }
+  @cds.persistence.skip @readonly entity StageValues   { key code : String(10); name : String(30); }
+
   // History on the review screen. Written by the server only.
   entity History as projection on docx.DocumentHistory;
 
@@ -87,6 +96,11 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   type SchemaSyncResult { fetched : Integer; upserted : Integer; custom : Integer; note : String; }
   @requires: 'admin'
   function syncSchemas() returns SchemaSyncResult;
+
+  // "Check SAP connection" on the Settings screen. Admin only. Reads $metadata, changes nothing in SAP (srv/lib/sap-check.js).
+  type SapCheckLine { target : String; ok : Boolean; text : String; }
+  @requires: 'admin'
+  function checkSap() returns many SapCheckLine;
 
   // Ask AI: the AI reads documents through read-only tools, as the logged-in user (srv/lib/ask.js).
   // history is a JSON string: [{ "role": "user" | "assistant", "content": "..." }]
