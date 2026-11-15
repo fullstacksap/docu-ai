@@ -17,9 +17,8 @@ modules:
 resources:
   - name: doc-extractor-postgres
     parameters:
-      # Shared instance: no free Postgres entitlement is left for a dedicated one, so this app uses the team's doc-extractor-db
-      # with the owner's agreement. CAP keeps its model history (table cds_model) per database, so check with the
-      # owner before changing the model or using any auto-undeploy option.
+      # doc-extractor-db is dedicated to doc-extractor: no other app uses this database, so a model change needs nobody else's
+      # agreement. CAP keeps its model history (table cds_model) in it.
       service-name: doc-extractor-db
   - name: doc-extractor-auth
     parameters:
