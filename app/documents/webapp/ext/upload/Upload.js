@@ -5,7 +5,9 @@ sap.ui.define([
   'use strict'
   // "Upload": several files, each with a type (Auto = the classifier decides). One file at a time, so a batch never
   // hits Document AI all at once. The server finds duplicates while it stores the file; a duplicate row is removed here.
-  const SERVICE = '/odata/v4/review'
+  // The service sits next to the app's own files (data source "odata/v4/review/" in manifest.json), wherever the app
+  // is served from: CAP locally, the approuter with the HTML5 repository, or Work Zone. Never an absolute "/odata".
+  const SERVICE = sap.ui.require.toUrl('doccap/documents/odata/v4/review')
   const MIME_BY_EXT = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', tif: 'image/tiff', tiff: 'image/tiff' }
   const mimeOf = function (file) { return file.type || MIME_BY_EXT[file.name.split('.').pop().toLowerCase()] || 'application/octet-stream' }
 
