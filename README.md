@@ -120,8 +120,10 @@ cf deploy mta_archives/doc-extractor_0.1.0.mtar -e company.mtaext -f
 ```
 
 - Edit the route in `company.mtaext` first (`docu-ai-CHANGE-ME`, in two places).
-- `STRICT_MODE=true`: nothing is faked. No DOX settings = extraction refuses; no SAP settings = submit refuses; no `LLM_API_KEY` =
-  Ask AI is off. Leave `LLM_API_KEY` out until the company has approved an AI provider for its documents.
+- `STRICT_MODE=true`: sample or fake data is never shown. No DOX settings = extraction refuses; no SAP settings = submit refuses.
+  No `LLM_API_KEY` = Ask AI still works, without an AI model: it answers a fixed set of questions (counts, lists, totals per
+  currency or supplier) from the real documents, and nothing leaves the system (`srv/lib/ask-rules.js`). Leave `LLM_API_KEY` out
+  until the company has approved an AI provider for its documents.
 - Add the `S4_GROW_*` / `S4_RISE_*` settings only after `npm run check:s4` passes against that system. Start with `park`.
 
 
