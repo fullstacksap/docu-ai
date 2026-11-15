@@ -52,6 +52,8 @@ jobs:
           S4_MOCK_FAIL=true PORT=4006 npm start &
           for i in $(seq 1 30); do curl -sf localhost:4006/odata/v4/review/ >/dev/null && break; sleep 1; done
           BASE=http://localhost:4006/odata/v4/review npm run test:submit-failure
+      - name: Integration tests in one process (cds.test), with Ask AI in strict mode without an AI key
+        run: npm run test:integration
       # Last, because the build reinstalls node_modules. mbt runs the before-all commands of mta.yaml, which end with
       # check:bundle (no .cds files in gen/srv); then the model is loaded from gen/srv the way production loads it.
       - name: Production build check (the bundle that would be deployed)
