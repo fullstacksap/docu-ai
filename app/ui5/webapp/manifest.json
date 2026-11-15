@@ -10,6 +10,13 @@
       "bundleUrl": "i18n/i18n.properties",
       "supportedLocales": [""],
       "fallbackLocale": ""
+    },
+    "dataSources": {
+      "mainService": {
+        "uri": "odata/v4/review/",
+        "type": "OData",
+        "settings": { "odataVersion": "4.0" }
+      }
     }
   },
   "sap.ui": {

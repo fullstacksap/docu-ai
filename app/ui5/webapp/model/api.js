@@ -21,7 +21,10 @@ sap.ui.define([
   "use strict";
 
   const CONFIG = {
-    service: "/odata/v4/review",            // base path of the CAP service (ReviewService in srv/review-service.cds)
+    // Base URL of the CAP service (ReviewService in srv/review-service.cds). It sits next to the app's own files, the
+    // same place as data source "mainService" in manifest.json ("odata/v4/review/"), so it works wherever the app is
+    // served from: CAP locally, the approuter with the HTML5 repository, or Work Zone. Never an absolute "/odata".
+    service: sap.ui.require.toUrl("doccap/ui5/odata/v4/review"),
     documents: "Documents",
     fields: "ExtractedFields",
     lineItems: "LineItems",
