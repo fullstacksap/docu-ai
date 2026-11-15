@@ -22,7 +22,8 @@ jobs:
         run: npx cds deploy
       - name: Smoke test (mock mode)
         run: |
-          npm start &
+          # the two tests ask 10 questions within a minute, exactly the default limit per user: leave room
+          ASK_LIMIT_PER_MIN=100 npm start &
           for i in $(seq 1 30); do curl -sf localhost:4004/odata/v4/review/ >/dev/null && break; sleep 1; done
           npm test
           npm run test:askrules
