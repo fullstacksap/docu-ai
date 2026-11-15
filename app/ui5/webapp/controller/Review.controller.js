@@ -8,8 +8,9 @@ sap.ui.define([
   "../model/stage",
   "../model/summary",
   "../model/history",
-  "../model/validation"
-], function (Controller, JSONModel, History, MessageBox, MessageToast, api, stage, summary, history, validation) {
+  "../model/validation",
+  "../model/pdfjs"
+], function (Controller, JSONModel, History, MessageBox, MessageToast, api, stage, summary, history, validation, pdfjs) {
   "use strict";
 
   const THUMB_WIDTH = 84;
@@ -869,12 +870,12 @@ sap.ui.define([
     },
 
     _openPdf: async function (source) {
-      if (!window.pdfjsLib) { throw new Error("PDF.js is not loaded (check lib/pdfjs in index.html)"); }
+      const pdfjsLib = await pdfjs.ready();
       if (this._pdf) {
         try { this._pdf.destroy(); } catch (e) { /* ignore */ }
         this._pdf = null;
       }
-      this._pdf = await window.pdfjsLib.getDocument(source).promise;
+      this._pdf = await pdfjsLib.getDocument(source).promise;
       this._page = 1;
       this._zoom = 1;
       await this._renderPage();
