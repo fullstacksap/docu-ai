@@ -56,9 +56,15 @@ async function check (documentType, fields, options = {}) {
   if (gross !== null && gross < 0) add('grossAmount', 'credit-note', 'Credit notes are not supported yet. Create this one in SAP.', 'Mapping')
   if (gross !== null && netTotal(header) === null) add('netAmount', 'net-missing', 'The net amount is needed to create the invoice lines.', 'Mapping')
 
-  // vendor
+  // vendor: the one picked on the review screen (or proposed by the agent) wins, as at submit; else by the printed name
   let vendor = null
-  if (header.senderName) {
+  if (options.party) {
+    const picked = await lookup.getParty(cfg, 'supplier', options.party)
+    facts.vendorMatches = picked ? [{ ...picked, how: 'picked' }] : []
+    if (!picked) add('senderName', 'vendor', `Supplier ${options.party}, picked for this invoice, was not found in ${cfg.target}. Pick the supplier again.`)
+    else if (picked.blocked) add('senderName', 'vendor-blocked', `Supplier ${picked.name} (${picked.supplier}), picked for this invoice, is blocked for posting in ${cfg.target}.`)
+    else vendor = { ...picked, how: 'picked' }
+  } else if (header.senderName) {
     const found = await lookup.findVendors(cfg, header.senderName)
     facts.vendorMatches = found
     if (!found.length) add('senderName', 'vendor', `Vendor "${header.senderName}" was not found in ${cfg.target}. Check the spelling, or ask master data to create the vendor.`)
