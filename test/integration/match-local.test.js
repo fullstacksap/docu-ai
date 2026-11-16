@@ -113,13 +113,16 @@ describe('duplicate-local', () => {
   })
 
   it('the same invoice number from another supplier is not a duplicate', async () => {
-    const other = await upload('other-supplier.pdf', Buffer.concat([pdf(FIRST), Buffer.from('\n% other supplier')]))
+    // replay finds the recording by file name: the sample's name, with other bytes so the file-hash check lets it through
+    const other = await upload(FIRST, Buffer.concat([pdf(FIRST), Buffer.from('\n% other supplier')]))
+    assert.equal(other.status, 'Extracted', other.errorText)
     const { json } = await call('GET', `/ExtractedFields?$filter=document_ID eq ${other.ID} and lineNo eq 0 and name eq 'senderName'`)
     assert.equal((await call('PATCH', `/ExtractedFields(${json.value[0].ID})`, { value: 'Other Vendor' })).status, 200)
     const r = await validate(other.ID)
     assert.equal(local(r).length, 0, JSON.stringify(r.errors))
-    // ...and the two real copies are not told about it either
+    // ...and the two real copies are not told about it either: still one other document each
     const back = await validate(first.ID)
-    assert.ok(!local(back)[0].message.includes('other-supplier.pdf'), local(back)[0].message)
+    assert.equal(local(back).length, 1)
+    assert.match(local(back)[0].message, /^Another document in Docu AI/, local(back)[0].message)
   })
 })

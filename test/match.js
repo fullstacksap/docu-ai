@@ -52,7 +52,7 @@ const line = (quantity, unitPrice, unitOfMeasure = 'PC', extra = {}) => ({ quant
 
     const poItem = { item: '10', quantity: 1000, unit: 'PC', orderPriceUnit: 'PC', netPrice: 1.25, priceAmount: 125, priceQuantity: 100, material: 'TG11' }
     const run = (l, opts = {}) => match.checkLines([{ poItem: opts.poItem || poItem, line: l, index: 0 }], { purchaseOrder: '4100000600', currency: opts.currency || 'MYR', mode: opts.mode || 'park', tolerance: { pricePct: 0, priceAbs: 0, qtyPct: 0, ...opts.tolerance } })
-    const codes = issues => issues.map(i => `${i.code}:${i.severity}`).join()
+    const codes = issues => issues.map(i => `${i.code}:${i.severity}`).sort().join()
     check('same price and quantity: nothing to say', run(line(1000, '1.25')).length === 0, codes(run(line(1000, '1.25'))))
     check('price 1.26 against 1.25 (exact by default): po-price, a warning when parking', codes(run(line(1000, '1.26'))) === 'po-price:warning', codes(run(line(1000, '1.26'))))
     check('...an error when posting', codes(run(line(1000, '1.26'), { mode: 'post' })) === 'po-price:error')
