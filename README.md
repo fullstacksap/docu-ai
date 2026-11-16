@@ -55,6 +55,31 @@ in the BTP cockpit that contains the role `admin` of this app and assign it to t
 
 A lost extraction (restart while it ran) is found again within a minute and re-run, at most `EXTRACT_MAX_ATTEMPTS` (3) times.
 
+### Where the web apps come from (HTML5 application repository)
+
+Both apps are built with UI5 Tooling (`npm run build` in `app/ui5` and `app/documents`, run by `mbt build`) and deployed
+to the HTML5 application repository: `doc-extractor-html5-repo-host` (plan app-host) stores them, and
+`doc-extractor-html5-runtime` (plan app-runtime) lets our approuter serve them. Work Zone lists them from the app-host
+instance (business solution `doc-extractor`).
+
+| Address on the approuter | App | Served by |
+|---|---|---|
+| `/` → `/doccapui5/index.html` | Document AI (`app/ui5`) | HTML5 repository |
+| `/doccapdocuments/index.html` | Documents (`app/documents`) | HTML5 repository |
+| `/ui5/webapp/index.html`, `/documents/webapp/index.html` | the same two apps | CAP service (fallback, to be removed later) |
+
+Each app asks for its data next to its own files (`<app>/odata/v4/review/...`); its `xs-app.json` sends that to the
+destination `srv-api`. Launchpad intents: `DocumentExtraction-review` (Document AI), `DocumentExtraction-manage` (Documents).
+
+Check both apps through the real approuter, locally, before deploying (headless Chromium, SAP's HTML5 repository mock,
+no login, mock DOX/SAP/LLM; UI5 still loads from ui5.sap.com):
+
+```bash
+npm ci && (cd .deploy/app-router && npm ci)
+npx playwright-core install chromium    # once
+npm run test:approuter
+```
+
 ## Connecting SAP Grow or RISE
 
 Without settings the app runs in demo mode (fake vendors/POs, fake `MOCK-...` submit). To go real, add the `S4_GROW_*`

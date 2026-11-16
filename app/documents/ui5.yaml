@@ -1,0 +1,14 @@
+# UI5 build of the Documents app for the HTML5 application repository:  npm run build  ->  dist/doccapdocuments.zip
+# The tools come from the project root (npm ci there); see the html5 modules in mta.yaml.
+specVersion: "4.0"
+metadata:
+  name: doccap.documents
+type: application
+builder:
+  customTasks:
+    - name: ui5-task-zipper
+      afterTask: generateCachebusterInfo
+      configuration:
+        archiveName: doccapdocuments   # sap.app.id without dots: the app's name in the HTML5 repository
+        additionalFiles:
+          - xs-app.json

@@ -10,6 +10,25 @@
       "bundleUrl": "i18n/i18n.properties",
       "supportedLocales": [""],
       "fallbackLocale": ""
+    },
+    "dataSources": {
+      "mainService": {
+        "uri": "odata/v4/review/",
+        "type": "OData",
+        "settings": { "odataVersion": "4.0" }
+      }
+    },
+    "crossNavigation": {
+      "inbounds": {
+        "DocumentExtraction-review": {
+          "semanticObject": "DocumentExtraction",
+          "action": "review",
+          "title": "Document AI",
+          "subTitle": "Review and submit",
+          "icon": "sap-icon://document-text",
+          "signature": { "parameters": {}, "additionalParameters": "allowed" }
+        }
+      }
     }
   },
   "sap.ui": {
@@ -70,5 +89,9 @@
         "review": { "viewName": "Review", "viewId": "review" }
       }
     }
+  },
+  "sap.cloud": {
+    "public": true,
+    "service": "doc-extractor"
   }
 }

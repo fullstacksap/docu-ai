@@ -11,7 +11,9 @@ build-parameters:
         - npm ci
         - npx cds build --production
         # CAP serves the web pages (app/) from the srv module, so copy them next to it
-        - node -e "require('fs').cpSync('app/ui5','gen/srv/app/ui5',{recursive:true})"
+        # (fallback while the HTML5 repository is new: the apps stay reachable at /ui5/webapp/ and /documents/webapp/;
+        # only the webapp folders, so no build tools or build output of the apps get into the srv bundle)
+        - node -e "require('fs').cpSync('app/ui5/webapp','gen/srv/app/ui5/webapp',{recursive:true})"
         - node -e "require('fs').cpSync('app/documents/webapp','gen/srv/app/documents/webapp',{recursive:true})"
         # the mock DOX reads its sample from test-data/ (only used when no DOX credentials are set), and
         # DOX_MODE=replay reads the recorded extractions of the sample files from test-data/dox-replay
@@ -77,11 +79,87 @@ modules:
           url: ~{srv-url}
           forwardAuthToken: true
       - name: doc-extractor-auth
+      - name: doc-extractor-html5-runtime   # serves /doccapui5/ and /doccapdocuments/ from the HTML5 repository
     provides:
       - name: app-api
         properties:
           app-protocol: ${protocol}
           app-uri: ${default-uri}
+
+  # The two web apps, built with UI5 Tooling into one zip each (dist/<app id without dots>.zip).
+  # The tools are dev dependencies of the root project, installed by "npm ci" in before-all above.
+  - name: doccapui5
+    type: html5
+    path: app/ui5
+    build-parameters:
+      builder: custom
+      commands:
+        - npm run build
+      build-result: dist
+      supported-platforms: []
+
+  - name: doccapdocuments
+    type: html5
+    path: app/documents
+    build-parameters:
+      builder: custom
+      commands:
+        - npm run build
+      build-result: dist
+      supported-platforms: []
+
+  # The destinations Work Zone's own router needs to find the apps, log the user in and reach the service. Our approuter
+  # does not use them (it has its bindings). All three are tagged with the business solution of the manifests.
+  - name: doc-extractor-destination-content
+    type: com.sap.application.content
+    build-parameters:
+      no-source: true
+    requires:
+      - name: doc-extractor-destination
+        parameters:
+          content-target: true
+      - name: doc-extractor-html5-repo-host
+        parameters:
+          service-key:
+            name: doc-extractor-html5-repo-host-key
+      - name: doc-extractor-auth
+        parameters:
+          service-key:
+            name: doc-extractor-auth-key
+    parameters:
+      content:
+        instance:
+          existing_destinations_policy: update
+          destinations:
+            - Name: doc-extractor-html5-repository     # where the apps are stored
+              ServiceInstanceName: doc-extractor-html5-repo-host
+              ServiceKeyName: doc-extractor-html5-repo-host-key
+              sap.cloud.service: doc-extractor
+            - Name: doc-extractor-auth                 # the login of this app (the user's Work Zone token is exchanged)
+              Authentication: OAuth2UserTokenExchange
+              ServiceInstanceName: doc-extractor-auth
+              ServiceKeyName: doc-extractor-auth-key
+              sap.cloud.service: doc-extractor
+
+  # Uploads the two zips to the HTML5 repository. Not an app: nothing runs after the deploy.
+  - name: doc-extractor-app-deployer
+    type: com.sap.application.content
+    path: gen
+    build-parameters:
+      build-result: app/
+      requires:
+        - name: doccapui5
+          artifacts:
+            - doccapui5.zip
+          target-path: app/
+        - name: doccapdocuments
+          artifacts:
+            - doccapdocuments.zip
+          target-path: app/
+    requires:
+      - name: doc-extractor-html5-repo-host
+        parameters:
+          content-target: true
 
 resources:
   - name: doc-extractor-postgres
@@ -101,12 +179,45 @@ resources:
     parameters:
       service: destination
       service-plan: lite
+      config:
+        HTML5Runtime_enabled: true   # Work Zone's router may read the destinations of this instance
+        version: 1.0.0
+        init_data:
+          instance:
+            existing_destinations_policy: update
+            destinations:
+              # what each app's xs-app.json calls "srv-api", when Work Zone serves the app (named like our approuter's)
+              - Name: srv-api
+                URL: ~{srv-api/srv-url}
+                Type: HTTP
+                ProxyType: Internet
+                Authentication: NoAuthentication
+                HTML5.ForwardAuthToken: true
+                HTML5.Timeout: 300000   # extraction calls can be slow
+    requires:
+      - name: srv-api
 
   - name: doc-extractor-connectivity
     type: org.cloudfoundry.managed-service
     parameters:
       service: connectivity
       service-plan: lite
+
+  # HTML5 application repository, same pair as the other CAP apps in the space (bookshop_2, incident):
+  # app-host stores the apps (and is what Work Zone lists), app-runtime lets our approuter serve them.
+  - name: doc-extractor-html5-repo-host
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: html5-apps-repo
+      service-plan: app-host
+      config:
+        sizeLimit: 10   # MB for all apps of this instance; the default of 2 is too small for Document AI with PDF.js
+
+  - name: doc-extractor-html5-runtime
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: html5-apps-repo
+      service-plan: app-runtime
 
   - name: doc-extractor-auth
     type: org.cloudfoundry.managed-service

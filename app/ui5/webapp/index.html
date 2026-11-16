@@ -5,13 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Document AI</title>
 
-  <!-- PDF.js (vendored in lib/pdfjs). Swap for your existing copy if you prefer. -->
-  <script src="lib/pdfjs/pdf.min.js"></script>
-  <script>
-    if (window.pdfjsLib) {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc = "lib/pdfjs/pdf.worker.min.js";
-    }
-  </script>
+  <!-- PDF.js (vendored in lib/pdfjs) is loaded by the app itself: model/pdfjs.js -->
 
   <script
     id="sap-ui-bootstrap"

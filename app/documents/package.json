@@ -1,0 +1,13 @@
+{
+  "name": "doccap-documents",
+  "version": "0.1.0",
+  "description": "Documents (Fiori elements): build for the HTML5 application repository",
+  "private": true,
+  "scripts": {
+    "build": "ui5 build preload --clean-dest --include-task=generateCachebusterInfo"
+  },
+  "devDependencies": {
+    "@ui5/cli": "^4.0.0",
+    "ui5-task-zipper": "^3.4.0"
+  }
+}

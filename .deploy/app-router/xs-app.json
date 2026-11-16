@@ -1,6 +1,12 @@
 {
-  "welcomeFile": "/ui5/webapp/index.html",
+  "welcomeFile": "/doccapui5/index.html",
   "routes": [
+    {
+      "source": "^/(ui5|documents)/webapp/odata/(.*)$",
+      "target": "/odata/$2",
+      "destination": "srv-api",
+      "csrfProtection": true
+    },
     {
       "source": "^/(.*)$",
       "target": "$1",
