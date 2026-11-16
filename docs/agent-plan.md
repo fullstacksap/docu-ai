@@ -933,8 +933,16 @@ Steps 1 to 4 are useful even if the agent is never switched on. Steps 1 to 7 nee
 - **Step 1** (PR #9, merged 16 Nov): the Ask rules answer only when they understand the whole question, and
   `answer()` returns `understood: false` otherwise. The `source` field in the answer moved to step 3, where the model
   tier is put behind the rules.
+- **Step 2** (PR #11, merged 16 Nov): pluggable providers in `llm-client.js` (AI Core on the assumed shape, external
+  key, scripted model), only AI Core in `STRICT_MODE`, the classifier through the client.
+- **Step 3** (this branch): rules in front of the model in `ask.js`; follow-ups go to the model, and without one get
+  "Follow-up questions need the AI model. Please ask the full question ..." plus the help text; a model that cannot be
+  reached, is stopped or too slow gives the rules' reply with one line saying so and is left alone for 5 minutes
+  (`ASK_MODEL_PAUSE_MS`); the daily limit counts only model answers; `source` (`rules` | `ai`) in the answer, not
+  shown in the old UI (decided 16 Nov). `LlmError` got a `kind`. The pause lives in `ask.js` for now; the agent
+  (step 5) needs the same, and it moves into `llm-client.js` then, so both share one pause.
 
-### Backlog from step 1 (not built, not scheduled)
+### Backlog from steps 1 and 3 (not built, not scheduled)
 
 PR #9 made the rules decline what they do not understand. Two kinds of question are now declined that people ask
 often and that the rules could answer exactly. Both are safe as they are (the reply says which part was not
@@ -944,6 +952,7 @@ understood); they are improvements, not fixes.
 |---|---|---|---|---|
 | B1 | **Document type as a rules filter**: invoice / purchase order / payment advice. "How many purchase orders are there?", "List the payment advices from today". | Declined ("purchase orders" is not understood). "Invoice" is still read as "any document", whatever its type, because "largest invoice" is a pinned answer. | A `docType` filter in `searchDocuments` and `aggregateFields` (`ask-tools.js`), built with `withFilters` like the others; the rules read the three type names (and their plurals) and pass the filter. **Decided 16 Nov: "invoice" will mean documents of type invoice only**, not "any document". "Documents" stays the word for all types. The pinned "largest invoice" answers (`test/ask-rules.js`, `ask-partial.test.js`, `ask-strict.test.js`) are updated when this item is built, not before. | The declined cases in `ask-partial.test.js` move to "answered"; every filter combination with `docType` in `ask-filters.test.js`; a mixed set of document types, in which "invoices" and "documents" give different counts and "largest invoice" ignores a larger purchase order. |
 | B2 | **The periods "last month" and "in <month>"**: "How many documents last month?", "How many documents in October?". | Declined (unknown period). Known today: today, yesterday, this week, this month, last 7 days. | Two more entries in `findPeriod` (`ask-rules.js`). "In October" with no year: the most recent October that has started, and the answer says the year ("in October 2026"), so the assumption is visible. "In October 2025" with a year is taken as written. No change in the tools: they already take `dateFrom` and `dateTo`. | The two declined cases move to "answered"; month boundaries (28, 29, 30 and 31 days), January ("last month" is December of the year before), a month later than the current one, and a fixed `now` so the tests do not depend on the day they run. |
+| B3 | **Cards for rule answers** (from step 3, decided 16 Nov to leave out): list answers from the rules show document cards with an Open button, like the model's answers, instead of a Markdown table. | Rule answers are a Markdown table with document links; model answers are a sentence plus cards. Both work; they look different. | `ask-rules.js` returns the listed documents as cards (built from tool results, as `ask.js` does with `remember`), and the answer text becomes one sentence with the count. Changes what production users see today, so it goes with a UI review. | The list cases in `ask-partial.test.js` and `ask-strict.test.js` check cards instead of `[doc:...]` links in a table; `test/access.js` ("List my documents") checks cards. |
 
-Still declined after both, on purpose: who did something, a negation, two statuses, an amount condition, two
+Still declined after B1 and B2, on purpose: who did something, a negation, two statuses, an amount condition, two
 calculations at once. Those need the model tier (step 3) or a real design, not one more rule.

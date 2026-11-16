@@ -111,7 +111,8 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   // the click calls the normal action (submit / validate / DELETE), which checks everything again.
   type AskAction { action : String; documentId : UUID; fileName : String; status : String; note : String; }
   // error = true: the AI could not answer and `answer` says why (sent as an answer, not a 5xx, so the reason is not hidden)
-  type AskResult { answer : String; citations : many Citation; cards : many AskCard; actions : many AskAction; error : Boolean; }
+  // source: 'rules' = answered by the fixed rules (srv/lib/ask-rules.js), 'ai' = by the AI model
+  type AskResult { answer : String; citations : many Citation; cards : many AskCard; actions : many AskAction; error : Boolean; source : String; }
   action ask(question : String(2000), history : LargeString) returns AskResult;
 }
 
