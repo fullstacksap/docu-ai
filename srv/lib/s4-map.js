@@ -66,13 +66,13 @@ function matchByContent (lines, poItems) {
     const amount = lineAmount(line)
     if (top.length !== 1 || used.has(top[0].poItem.item) || amount === null) return null
     used.add(top[0].poItem.item)
-    pairs.push({ poItem: top[0].poItem, amount, quantity: parseAmount(line.quantity) })
+    pairs.push({ poItem: top[0].poItem, amount, quantity: parseAmount(line.quantity), line, index: lines.indexOf(line) })
   }
   return pairs
 }
 
 /**
- * Which purchase-order item each invoice line goes to.
+ * Which purchase-order item each invoice line goes to. Each pair keeps its invoice line (line, index) when it has one.
  *  - the order has ONE open item: the whole net amount goes there
  *  - every line fits exactly one open item by material code, or by quantity and unit price (an invoice may bill only some items)
  *  - as many invoice lines as open items, all with an amount: line n goes to item n
@@ -82,7 +82,9 @@ function planPurchaseOrder (header, lines, poItems) {
   const net = netTotal(header)
   if (!poItems.length) return { ok: false, reason: 'No item of this purchase order can still be invoiced.' }
   if (poItems.length === 1) {
-    return { ok: true, pairs: [{ poItem: poItems[0], amount: net, quantity: lines.length === 1 ? parseAmount(lines[0].quantity) : null }] }
+    // one invoice line: it is that item's line (match-rules.js compares it); several: the whole invoice goes on the item
+    const one = lines.length === 1
+    return { ok: true, pairs: [{ poItem: poItems[0], amount: net, quantity: one ? parseAmount(lines[0].quantity) : null, line: one ? lines[0] : null, index: one ? 0 : null }] }
   }
   if (lines.length) {
     const pairs = matchByContent(lines, poItems)
@@ -90,7 +92,7 @@ function planPurchaseOrder (header, lines, poItems) {
   }
   const amounts = lines.map(l => (l.netAmount ? parseAmount(l.netAmount) : null))
   if (lines.length === poItems.length && amounts.every(a => a !== null)) {
-    return { ok: true, pairs: poItems.map((poItem, i) => ({ poItem, amount: amounts[i], quantity: parseAmount(lines[i].quantity) })) }
+    return { ok: true, pairs: poItems.map((poItem, i) => ({ poItem, amount: amounts[i], quantity: parseAmount(lines[i].quantity), line: lines[i], index: i })) }
   }
   return { ok: false, reason: `The purchase order has ${poItems.length} open items and the invoice has ${lines.length} line(s), so they cannot be matched automatically (no line fits one item by material code, or by quantity and unit price).` }
 }

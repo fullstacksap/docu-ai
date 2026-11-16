@@ -223,13 +223,19 @@ describe('submit to SAP (fake Grow)', () => {
     assert.equal(put.status, 409)
   })
 
-  it('refuses to post the same invoice number from the same vendor twice (424)', async () => {
+  // Since build step 4 the SAP duplicate is found by the check (validation.js), when the document arrives, so submit
+  // refuses it before calling SAP (422, like any invalid document). Before, it was found only inside the SAP call (424).
+  it('refuses to post the same invoice number from the same vendor twice: invalid from extraction on, 422 at submit', async () => {
     const again = await upload(SAMPLE, Buffer.concat([PDF, Buffer.from('\n% second copy')]), { docType: 'invoice' })
     await waitFor(again)
+    let d = await get(again)
+    for (let i = 0; i < 25 && !d.validationStatus; i++) { await sleep(200); d = await get(again) }
+    assert.equal(d.validationStatus, 'Invalid')
+    assert.ok(JSON.parse(d.validationIssues).some(i => i.code === 'duplicate' && i.severity === 'error'), d.validationIssues)
     const posts = sap.state.posts.length
     const r = await action(again, 'submit', { target: 'Grow' })
-    assert.equal(r.status, 424)
-    assert.match(r.json.error.message, /SAP already has an invoice DMS1-INV-26-1021/)
+    assert.equal(r.status, 422)
+    assert.match(r.json.error.message, /SAP already has invoice DMS1-INV-26-1021 from this vendor/)
     assert.equal(sap.state.posts.length, posts)
     assert.equal((await remove(again)).status, 204)
   })

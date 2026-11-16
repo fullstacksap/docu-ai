@@ -186,10 +186,14 @@ async function getPurchaseOrder (cfg, number) {
       .map(i => ({
         item: i.PurchaseOrderItem,
         quantity: Number(i.OrderQuantity),
-        unit: i.PurchaseOrderQuantityUnit,
+        unit: i.PurchaseOrderQuantityUnit,          // the order unit
         material: i.Material,
         // price per single unit (the API gives the price for NetPriceQuantity units)
-        netPrice: Number(i.NetPriceAmount) / (Number(i.NetPriceQuantity) || 1)
+        netPrice: Number(i.NetPriceAmount) / (Number(i.NetPriceQuantity) || 1),
+        // as SAP stores it: priceAmount for priceQuantity units of orderPriceUnit (e.g. 125.00 per 100 PC)
+        priceAmount: i.NetPriceAmount == null || i.NetPriceAmount === '' ? null : Number(i.NetPriceAmount),
+        priceQuantity: Number(i.NetPriceQuantity) || 1,
+        orderPriceUnit: i.OrderPriceUnit || i.PurchaseOrderQuantityUnit
       }))
   }
 }

@@ -158,6 +158,12 @@ cf deploy mta_archives/doc-extractor_0.1.0.mtar -e company.mtaext -f
   The AI Core request shape is an assumption until a model is deployed (`docs/agent-plan.md`, section 7):
   check it with `npm run check:llm`.
 - Add the `S4_GROW_*` / `S4_RISE_*` settings only after `npm run check:s4` passes against that system. Start with `park`.
+- With a SAP system connected, invoices are also checked against their purchase order (`srv/lib/match-rules.js`): unit
+  price per unit (SAP's price per price unit, rounded to the currency) and quantity per line, a duplicate in SAP, and the
+  same invoice in another Docu AI document. A price or quantity difference is an error when invoices are posted
+  (`S4_<TARGET>_SUBMIT_MODE=post`) and a warning when they are parked. Settings, all optional:
+  `MATCH_PRICE_TOLERANCE_PCT`, `MATCH_PRICE_TOLERANCE_ABS`, `MATCH_QTY_TOLERANCE_PCT` (default 0: exact), and
+  `MATCH_PO_REQUIRED=true` to refuse invoices without a purchase order number (default: a warning).
 
 
 ### Deploying from GitHub

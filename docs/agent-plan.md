@@ -943,6 +943,16 @@ Steps 1 to 4 are useful even if the agent is never switched on. Steps 1 to 7 nee
   (`ASK_MODEL_PAUSE_MS`); the daily limit counts only model answers; `source` (`rules` | `ai`) in the answer, not
   shown in the old UI (decided 16 Nov). `LlmError` got a `kind`. The pause lives in `ask.js` for now; the agent
   (step 5) needs the same, and it moves into `llm-client.js` then, so both share one pause.
+- **Step 4** (this branch): `srv/lib/match-rules.js`, called from `check()` for invoices against a real SAP system only
+  (not in demo mode, decided 16 Nov). `po-price` and `po-quantity` per line against its PO item: the PO price is
+  NetPriceAmount per NetPriceQuantity, compared per unit in the PO's order unit (`PurchaseOrderQuantityUnit`; the
+  API has no `OrderQuantityUnit`), both rounded to the currency's decimals. An invoice unit with a known conversion
+  is converted (G to KG, a dozen to pieces); an unknown one (BOX to PC), or a PO priced in another unit than it orders
+  in, gives a `po-unit` warning and no price check. `po-absent`, the SAP `duplicate` at validation (submit now refuses
+  it with 422 before calling SAP, instead of 424 from the SAP call), and `duplicate-local` (warning, decided 16 Nov).
+  `check()` returns `facts` for the agent. Not built: the PO's own unit conversion
+  (`OrderPriceUnitToOrderUnitNmrtr` / `OrdPriceUnitToOrderUnitDnmntr`), because its direction is not verified;
+  currency decimals follow ISO 4217, and a tenant's own TCURX entries are not read.
 
 ### Backlog from steps 1 and 3 (not built, not scheduled)
 

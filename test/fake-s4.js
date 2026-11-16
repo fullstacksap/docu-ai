@@ -62,7 +62,9 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
     posts: [],
     salesOrderPosts: [],
     invoices: [      // { SupplierInvoice, FiscalYear, SupplierInvoiceStatus, DocumentHeaderText, SupplierInvoiceIDByInvcgParty, InvoicingParty, CompanyCode, ... }
-      { SupplierInvoice: '5105609999', FiscalYear: '2026', SupplierInvoiceStatus: '5', DocumentHeaderText: '', SupplierInvoiceIDByInvcgParty: 'SEEDED-1', InvoicingParty: '100005', CompanyCode: '1710', InvoiceGrossAmount: '1234.50', DocumentCurrency: 'MYR', PostingDate: day(2026, 10, 19), ReverseDocument: '', ReverseDocumentFiscalYear: '' }
+      { SupplierInvoice: '5105609999', FiscalYear: '2026', SupplierInvoiceStatus: '5', DocumentHeaderText: '', SupplierInvoiceIDByInvcgParty: 'SEEDED-1', InvoicingParty: '100005', CompanyCode: '1710', InvoiceGrossAmount: '1234.50', DocumentCurrency: 'MYR', PostingDate: day(2026, 10, 19), ReverseDocument: '', ReverseDocumentFiscalYear: '' },
+      // posted by Docu AI for document "doc-own-1" (its retry marker in the header text), whose answer was lost
+      { SupplierInvoice: '5105609998', FiscalYear: '2026', SupplierInvoiceStatus: 'A', DocumentHeaderText: 'DOX-docown1', SupplierInvoiceIDByInvcgParty: 'OWN-1', InvoicingParty: '100001', CompanyCode: '1710', InvoiceGrossAmount: '1250.00', DocumentCurrency: 'MYR', PostingDate: day(2026, 10, 19), ReverseDocument: '', ReverseDocumentFiscalYear: '' }
     ],
     vendors: [
       { Supplier: '100001', SupplierName: 'TS SUPPLY ENTERPRISE', PostingIsBlocked: false },
@@ -85,7 +87,17 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
       4100000200: { PurchaseOrder: '4100000200', Supplier: '100002', DocumentCurrency: 'MYR', CompanyCode: '1710', to_PurchaseOrderItem: { results: [{ PurchaseOrderItem: '10', OrderQuantity: '1', PurchaseOrderQuantityUnit: 'PC' }] } },
       4100000300: { PurchaseOrder: '4100000300', Supplier: '100001', DocumentCurrency: 'EUR', CompanyCode: '1710', to_PurchaseOrderItem: { results: [{ PurchaseOrderItem: '10', OrderQuantity: '1', PurchaseOrderQuantityUnit: 'PC' }] } },
       4100000400: { PurchaseOrder: '4100000400', Supplier: '100001', DocumentCurrency: 'MYR', CompanyCode: '1710', to_PurchaseOrderItem: { results: [{ PurchaseOrderItem: '10', OrderQuantity: '1', PurchaseOrderQuantityUnit: 'PC' }, { PurchaseOrderItem: '20', OrderQuantity: '2', PurchaseOrderQuantityUnit: 'PC' }, { PurchaseOrderItem: '30', OrderQuantity: '3', PurchaseOrderQuantityUnit: 'PC' }] } },
-      4100000500: { PurchaseOrder: '4100000500', Supplier: '100001', DocumentCurrency: 'MYR', CompanyCode: '1710', PurchasingDocumentDeletionCode: 'L', to_PurchaseOrderItem: { results: [] } }
+      4100000500: { PurchaseOrder: '4100000500', Supplier: '100001', DocumentCurrency: 'MYR', CompanyCode: '1710', PurchasingDocumentDeletionCode: 'L', to_PurchaseOrderItem: { results: [] } },
+      // Prices as SAP stores them: NetPriceAmount is the price for NetPriceQuantity units of OrderPriceUnit; the order
+      // unit is PurchaseOrderQuantityUnit. (Decimals are strings in OData V2.)
+      // 1000 PC at 125.00 per 100 PC = 1.25 per PC
+      4100000600: { PurchaseOrder: '4100000600', Supplier: '100001', DocumentCurrency: 'MYR', CompanyCode: '1710', to_PurchaseOrderItem: { results: [{ PurchaseOrderItem: '10', OrderQuantity: '1000', PurchaseOrderQuantityUnit: 'PC', OrderPriceUnit: 'PC', NetPriceAmount: '125.00', NetPriceQuantity: '100', Material: 'TG11' }] } },
+      // 2 KG at 10.00 per KG (an invoice in G must be converted)
+      4100000700: { PurchaseOrder: '4100000700', Supplier: '100001', DocumentCurrency: 'MYR', CompanyCode: '1710', to_PurchaseOrderItem: { results: [{ PurchaseOrderItem: '10', OrderQuantity: '2', PurchaseOrderQuantityUnit: 'KG', OrderPriceUnit: 'KG', NetPriceAmount: '10.00', NetPriceQuantity: '1', Material: 'RAW1' }] } },
+      // ordered in PC, priced per KG: the price cannot be compared per piece without SAP's conversion
+      4100000800: { PurchaseOrder: '4100000800', Supplier: '100001', DocumentCurrency: 'MYR', CompanyCode: '1710', to_PurchaseOrderItem: { results: [{ PurchaseOrderItem: '10', OrderQuantity: '5', PurchaseOrderQuantityUnit: 'PC', OrderPriceUnit: 'KG', NetPriceAmount: '7.00', NetPriceQuantity: '1', OrderPriceUnitToOrderUnitNmrtr: '2', OrdPriceUnitToOrderUnitDnmntr: '1', Material: 'COIL1' }] } },
+      // JPY has no decimals: 1000 per 3 PC = 333.33..., 333 in yen
+      4100000900: { PurchaseOrder: '4100000900', Supplier: '100001', DocumentCurrency: 'JPY', CompanyCode: '1710', to_PurchaseOrderItem: { results: [{ PurchaseOrderItem: '10', OrderQuantity: '3', PurchaseOrderQuantityUnit: 'PC', OrderPriceUnit: 'PC', NetPriceAmount: '1000', NetPriceQuantity: '3', Material: 'TG12' }] } }
     },
     // API_SALES_ORDER_SRV A_SalesOrder with to_Item (A_SalesOrderItem)
     salesOrders: [

@@ -6,6 +6,7 @@
  */
 const cds = require('@sap/cds')
 const { check: checkDocument } = require('../lib/validation')
+const { coreName } = require('../lib/s4-lookup')
 const { TARGET_NAMES, isPostable, pickTarget, idOf } = require('./shared')
 
 module.exports = (srv, ctx) => {
@@ -24,10 +25,27 @@ module.exports = (srv, ctx) => {
         validatedAt: new Date().toISOString()
       }
 
+  /**
+   * Other invoices in Docu AI with this supplier and invoice number (duplicate-local). A copy of the same file is
+   * already status Duplicate and is left out. Same supplier = the same SAP supplier when both documents have one,
+   * else the same name apart from case, punctuation and legal suffixes.
+   */
+  const localDuplicatesOf = ID => async ({ number, supplier, name }) => {
+    const rows = await db.run(SELECT.from(Fields).columns('document_ID').where({ lineNo: 0, name: 'documentNumber', value: number }))
+    const ids = [...new Set(rows.map(r => r.document_ID))].filter(id => id !== ID)
+    if (!ids.length) return []
+    const docs = await db.run(SELECT.from(Docs).columns('ID', 'fileName', 'status', 'docType', 'sapSupplier', 'supplierName', 'createdAt')
+      .where({ ID: { in: ids } }).orderBy('createdAt'))
+    return docs
+      .filter(d => d.status !== 'Duplicate' && (d.docType || 'invoice') === 'invoice')
+      .filter(d => supplier && d.sapSupplier ? d.sapSupplier === supplier : !!coreName(name) && coreName(d.supplierName) === coreName(name))
+      .map(d => ({ fileName: d.fileName, status: d.status }))
+  }
+
   const runValidation = async (ID, target) => {
     const doc = await db.run(SELECT.one.from(Docs).columns('docType', 'validationStatus', 'sapSupplier').where({ ID }))
     const fields = await db.run(SELECT.from(Fields).where({ document_ID: ID }))
-    const result = await checkDocument(doc?.docType, fields, { target, party: doc?.sapSupplier || undefined })
+    const result = await checkDocument(doc?.docType, fields, { target, party: doc?.sapSupplier || undefined, documentId: ID, localDuplicates: localDuplicatesOf(ID) })
     await db.run(UPDATE(Docs, ID).with(validationRecord(result, target)))
     // One notification when it turns invalid, not one per re-run. Field LABELS only, never values.
     if (!result.valid && doc?.validationStatus !== 'Invalid') {
