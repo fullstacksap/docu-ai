@@ -43,7 +43,7 @@ module.exports = (srv, ctx) => {
     // and send exactly the payload that was just checked: the one whose hash is stored on the document.
     const target = pickTarget(req.data.target, doc.validationTarget)
     let check
-    try { check = await checkDocument(doc.docType, fields, { target, party: doc.sapSupplier || undefined }) } catch (e) { return req.error(424, 'Could not check this document against SAP: ' + e.message) }
+    try { check = await checkDocument(doc.docType, fields, { target, party: doc.sapSupplier || undefined, documentId: ID }) } catch (e) { return req.error(424, 'Could not check this document against SAP: ' + e.message) }
     if (!check.valid) {
       const problems = check.issues.filter(i => i.severity === 'error')
       return req.error(422, `Cannot submit: SAP would reject this document (${problems.length} problem${problems.length > 1 ? 's' : ''}). ` +

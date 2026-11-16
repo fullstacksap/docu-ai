@@ -44,6 +44,8 @@ jobs:
         run: npm run test:markdown
       - name: Real SAP path against a fake SAP
         run: npm run test:s4
+      - name: Matching rules against the purchase order (fake SAP)
+        run: npm run test:match
       - name: Lost extraction recovery and bound settings test
         run: npm run test:recovery
       - name: Failed submit test (the mock SAP rejects on purpose)
