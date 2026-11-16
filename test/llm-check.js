@@ -22,10 +22,15 @@ const tools = [{
 
 ;(async () => {
   const env = process.env
-  console.log(`mode:  ${llm.mode()}`)
+  console.log(`mode:  ${llm.mode()}   provider: ${llm.provider() || 'none'}`)
   if (llm.mode() === 'mock') { console.log('No key is set (or LLM_MOCK=true), so there is nothing to check. Set LLM_API_KEY in .env.'); process.exit(1) }
-  console.log(`model: ${env.LLM_MODEL || 'openai/gpt-4o-mini'}`)
-  console.log(`url:   ${env.LLM_BASE_URL || 'https://openrouter.ai/api/v1'}\n`)
+  if (llm.provider() === 'aicore') {
+    console.log(`model: ${env.LLM_MODEL || '(LLM_MODEL not set: no model name is sent)'}`)
+    console.log(`SAP AI Core deployment ${env.AICORE_DEPLOYMENT_ID}, resource group ${env.AICORE_RESOURCE_GROUP || 'default'}, path ${env.AICORE_CHAT_PATH || '/v1/chat/completions'}\n`)
+  } else {
+    console.log(`model: ${env.LLM_MODEL || 'openai/gpt-4o-mini'}`)
+    console.log(`url:   ${env.LLM_BASE_URL || 'https://openrouter.ai/api/v1'}\n`)
+  }
 
   const messages = [
     { role: 'system', content: 'Answer only from the tools. Never guess.' },

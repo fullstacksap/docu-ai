@@ -116,18 +116,8 @@ function takeCards (answer, seen) {
   return { text, cards }
 }
 
-// gpt-oss on Groq now and then writes a tool call Groq cannot read and answers 400 "tool_use_failed".
-// Asking again almost always works, so one retry before giving up.
-const RETRYABLE = /tool_use_failed|failed to call a function|failed_generation|output_parse_failed/i
-async function chat (args) {
-  try {
-    return await llm.chat(args)
-  } catch (e) {
-    if (!RETRYABLE.test(String(e && e.message))) throw e
-    log.warn('the model wrote a tool call that could not be read; asking once more')
-    return llm.chat(args)
-  }
-}
+// A tool call the provider could not read (400 "tool_use_failed") is asked once more inside llm-client.js.
+const chat = args => llm.chat(args)
 
 /** No AI model: answer from the documents with fixed rules. Same result shape as the AI path; rules give no cards or buttons. */
 async function askByRules (srv, question, user) {

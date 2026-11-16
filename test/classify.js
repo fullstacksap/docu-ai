@@ -224,6 +224,42 @@ function pdfsIn(folder) {
     check('parseLlmReply rejects non-string', parseLlmReply(undefined) === null && parseLlmReply(42) === null);
   }
 
+  // 4i. The second opinion goes through srv/lib/llm-client.js, so it follows the same provider and the same rules as Ask AI.
+  {
+    const off = async (name, env) => {
+      const f = fakeLlm(json('invoice', 0.99));
+      const r = await classify(UNSURE_INV, { env, fetchImpl: f });
+      check(`LLM off (${name}): fetch not called`, f.calls.length === 0, `${f.calls.length} call(s)`);
+      check(`LLM off (${name}): rules result unchanged`, r.docType === null && r.method === 'rules' && r.reason === 'low_confidence' && r.suggestion === 'invoice', JSON.stringify(r));
+    };
+    // LLM_MOCK=true means "no call leaves the machine": that has to hold for the classifier too
+    await off('LLM_MOCK=true with a key', { ...ENV, LLM_MOCK: 'true' });
+    // decision D27: on a real company system an external key is ignored
+    await off('STRICT_MODE with an external key', { ...ENV, STRICT_MODE: 'true' });
+
+    // our own model on SAP AI Core: a token first, then the deployment. No external key is needed or sent.
+    const llmClient = require('../srv/lib/llm-client');
+    if (llmClient._resetTokens) llmClient._resetTokens();
+    const AICORE = { AICORE_API_URL: 'https://aicore.example', AICORE_AUTH_URL: 'https://auth.example', AICORE_CLIENT_ID: 'cid', AICORE_CLIENT_SECRET: 'sec', AICORE_DEPLOYMENT_ID: 'd1', LLM_MODEL: 'own-model' };
+    const calls = [];
+    const aicore = async (url, init) => {
+      calls.push({ url, init });
+      if (/\/oauth\/token$/.test(url)) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-1', expires_in: 3600 }) };
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: json('invoice', 0.91) } }] }) };
+    };
+    for (const [name, env] of [['AI Core', AICORE], ['AI Core in STRICT_MODE, external key set too', { ...AICORE, ...ENV, LLM_MODEL: 'own-model', STRICT_MODE: 'true' }]]) {
+      calls.length = 0;
+      if (llmClient._resetTokens) llmClient._resetTokens();
+      const r = await classify(UNSURE_INV, { env, fetchImpl: aicore });
+      check(`${name}: the answer is used`, r.docType === 'invoice' && r.method === 'llm' && r.confidence === 0.91, JSON.stringify(r));
+      const chat = calls.find((c) => /deployments/.test(c.url));
+      check(`${name}: asks the deployment, with the token and the resource group`, !!chat && chat.url === 'https://aicore.example/v2/inference/deployments/d1/v1/chat/completions' && chat.init.headers.Authorization === 'Bearer tok-1' && chat.init.headers['AI-Resource-Group'] === 'default', chat && chat.url);
+      const body = chat ? JSON.parse(chat.init.body) : { messages: [{}, { content: '1' }] };
+      check(`${name}: same request as before (model, short answer, digits masked)`, body.model === 'own-model' && body.max_tokens === 60 && body.temperature === 0 && !/[0-8]/.test(body.messages[1].content.replace(/page 1, digits masked/, '')), JSON.stringify(body).slice(0, 160));
+      check(`${name}: the external key goes nowhere`, !calls.some((c) => JSON.stringify(c.init).includes('test-key') || /llm\.example/.test(c.url)));
+    }
+  }
+
   // ---- report ----
   const w = Math.max(...rows.map((r) => r[0].length));
   for (const [label, type, conf, reason, sugg] of rows) {
