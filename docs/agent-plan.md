@@ -1,17 +1,30 @@
 # Docu AI: the checking agent (design, no code yet)
 
-Status: design for review. Written 15 Nov 2026, revised 16 Nov 2026 (rebased on `origin/main` c40dce1; Q1 and Q2
-answered, see section 10). Branch `design/agent`. Nothing in this document is built.
+Status: design, decisions taken. Written 15 Nov 2026, revised 16 Nov 2026 (rebased on `origin/main` c40dce1; all 15
+questions decided, see section 10). Branch `design/agent`. Nothing in this document is built.
 
 ## The one-paragraph version for stakeholders
 
 After a document is extracted, Docu AI checks it against the live SAP system (Grow or RISE, whichever this deployment
 is connected to). Ordinary program rules do the checking: does the purchase order exist, is it this vendor's, are price
-and quantity within tolerance, were the goods received, is the invoice already in SAP. A document that passes never
+and quantity within tolerance, is the invoice already in SAP. (Checking that the goods were received comes later.) A document that passes never
 touches the AI. Only a document with a problem goes to the AI, which looks things up in SAP (read-only), explains the
 problem in plain words and may suggest a fix. A program then re-checks that suggestion against SAP before anyone sees
 it. A person applies the suggestion with one click and presses Submit with a second; the AI has no way to post. The AI
-model is an open-weight model we host ourselves on SAP AI Core, so document data stays inside the company's BTP account.
+model is an open-weight model we host ourselves on SAP AI Core, so document data stays inside the company's BTP account,
+and each customer can switch the AI part off. Version 1 lives inside Docu AI; connecting Joule is phase 2.
+
+## Scope of v1 (decided 16 Nov)
+
+- **"Compare with S/4" means the document against S/4 data**: the vendor or customer, the purchase order and its
+  items (price, quantity, currency, company code), and invoices SAP already has. That is a two-way match.
+- **The three-way match (invoice, purchase order, goods receipt) is not in v1.** It waits for the goods-receipt API
+  (`API_MATERIAL_DOCUMENT_SRV`, being checked on Grow and RISE). Until then nobody should describe v1 as three-way.
+- **The agent runs inside Docu AI only. No Joule in v1.** The backend is kept Joule-ready (section 6a); Joule is
+  phase 2, pending a discussion with stakeholders.
+- **Data:** field values, issue messages and SAP lookup results may go to our self-hosted model on AI Core. Never
+  the PDF. Never an external service.
+- **Each customer can switch the AI checks off** with `AGENT_ENABLED=false`. The rules still run.
 
 ## Contents
 
@@ -20,11 +33,11 @@ model is an open-weight model we host ourselves on SAP AI Core, so document data
 3. Tools
 4. Where the rule engine lives
 5. What is stored per document
-6. How the human confirms
+6. How the human confirms, and 6a. Joule-ready actions (phase 2)
 7. `llm-client.js` changes for AI Core
 8. `ask-rules.js` as the first tier of Ask AI
 9. Test plan
-10. Open questions for Mars
+10. Decisions taken, and what is still to find out
 11. Suggested build order
 
 Every decision is written as **What / Alternatives / Why / For stakeholders**.
@@ -73,7 +86,7 @@ These change the design, so they are listed before it.
      by the search box on the review screen). It has to be on the tool list.
    - Missing PO number: `getPurchaseOrder` needs a number. No lookup lists a vendor's open purchase orders. Without
      one the agent can only test numbers it finds elsewhere in the document (a line text, a misread `45OOOOO174`).
-     One new read lookup, `findOpenPurchaseOrders(supplier)`, on the same PO API closes this (open question Q3).
+     One new read lookup, `findOpenPurchaseOrders(supplier)`, on the same PO API closes this (approved, Q3).
 
 Also noted: `srv/lib/insights/` (the "briefing agent") refers to tables and columns that are not in `db/schema.cds`
 (`ClientProfiles`, `Insights`, `insightStatus`). It is dead code. This design reuses two of its ideas (the LLM is passed
@@ -121,9 +134,15 @@ That matters with a small open-weight model: fewer rounds, fewer chances to go w
 
 **[2] Gate.** The agent runs only when all of these hold:
 
-- `AGENT_ENABLED=true` and a model is available (`llm.mode()` is not `mock`). With no model the agent is simply
-  off, in strict mode or not: there is no pretend model, so nothing canned can reach a real document. Production
-  today has no LLM key, so switching the agent on there is a deliberate step, not a side effect of deploying this.
+- `AGENT_ENABLED` is not `false`. It is a per-deployment setting, **default true**, so a customer can switch the AI
+  checks off. Off means the agent never runs; the rules, Validate and Submit are untouched.
+- The model is our own: `llm.provider()` is `aicore` (or `scripted` in tests). The agent refuses to run on the
+  `openai` provider, because that one points at an external service and the decision is "never an external service"
+  (D25). With no model at all the agent is simply off, in strict mode or not; there is no pretend model.
+  So "default true" does not switch anything on by itself: production today has no model, and the agent starts
+  working on the day an AI Core deployment is configured.
+- The model answered recently, or has not been tried for 5 minutes. After a "deployment stopped / not reachable"
+  failure the agent pauses for 5 minutes instead of making every document wait for a timeout (D5).
 - At least one issue has a code on the agent list (table in section 4). `setup`, `required`, `format`, `length`,
   `total`, `dates` are not on it: their message already is the explanation.
 - The input differs from the last run. Input key = `payloadHash` + sorted issue codes + target. Same key = stored
@@ -178,7 +197,7 @@ a line). Code then:
 
 **D3. The run is a background job, started automatically after validation and on demand**
 - What: `runAgent(ID)` is spawned (`cds.spawn`, as extraction is) after `runValidation` when the gate passes. A bound
-  action `analyse()` starts the same job by hand ("Ask AI about this document" on the review screen). The screen shows
+  action `checkDocument()` starts the same job by hand ("Ask AI about this document" on the review screen). The screen shows
   `agentStatus = Running` and reads the result when it changes, the way it already waits for extraction.
 - Alternatives: (a) run inside the Validate request and make the user wait; (b) on demand only.
 - Why: a self-hosted model can take 10 to 60 seconds, more on a cold start; a request that long times out at the
@@ -198,8 +217,13 @@ a line). Code then:
 - What: rounds, tool calls, time and daily runs are capped in code. Any failure ends as `agentStatus = Failed` with a
   one-line reason; review, validate and submit behave exactly as they do today.
 - Alternatives: retry until it works; block submit while the agent is running.
+- When the AI Core deployment is stopped (agreed 16 Nov): the run ends as `Failed` with "The AI model is not
+  running", the rule result stays as it is, and the agent pauses for 5 minutes before trying again, so a batch upload
+  does not queue one timeout per document. The review screen shows the rule issues and "AI check not available".
+  Ask AI answers from the rules, or gives the help text, instead of an error (section 8). When the deployment is
+  back, the next validation or `checkDocument` runs the agent again; nothing has to be reset.
 - Why: the agent is advice on top of rules that already gate submit. If the AI is down, the app must still work.
-- For stakeholders: "If the AI is down, Docu AI works exactly as it does today."
+- For stakeholders: "If the AI is down or switched off to save cost, Docu AI works exactly as it does today."
 
 **D6. Document text and SAP data are data, never instructions**
 - What: the system prompt says so (as `ask.js` does), but the real protection is structural: read-only tools, two
@@ -207,6 +231,19 @@ a line). Code then:
 - Alternatives: rely on the prompt; filter suspicious text.
 - Why: a supplier controls what is printed on an invoice. Prompts are guidance; only code is a limit.
 - For stakeholders: "Even if an invoice contained text written to trick the AI, the worst outcome is a wrong suggestion that fails the SAP re-check."
+
+**D25. Only our self-hosted model on AI Core sees document data from the agent; a setting switches the agent off**
+- What: the agent sends field values, issue messages and SAP lookup results, and nothing else: never the PDF or page
+  text. It runs only on the `aicore` provider. `AGENT_ENABLED` (default true) is the customer's off switch.
+- Alternatives: (a) allow any configured provider; (b) mask names and amounts before sending; (c) default off.
+- Why: (a) would let a key for an external service, set for some other reason, quietly send vendor data outside.
+  Checking the provider in code makes the decision hold without anyone remembering it. (b) is not needed for a model
+  inside the company's own BTP account, and a masked vendor name cannot be matched. (c) was considered; default true
+  was chosen because the agent cannot run without an AI Core deployment anyway, which is itself a deliberate step.
+- Note: Ask AI's model tier and the classifier are older and still accept the `openai` provider. Production has no
+  key, so nothing leaves today. Whether "never an external service" should be enforced there too is listed in
+  section 10 as the one new point to decide.
+- For stakeholders: "Document data only ever goes to the AI model we host ourselves, and each customer has a switch to turn the AI checks off."
 
 ---
 
@@ -245,7 +282,7 @@ Rules for every tool:
 | Tool | Input | Output | Why it is needed |
 |---|---|---|---|
 | `searchParties` | `text` (2 to 100 characters) | `{ hits: [{ number, name, blocked, score }] }`, best first, max 10 | The only source of candidates for a fuzzy name. Exists in `s4-lookup.js` today. |
-| `findOpenPurchaseOrders` | `supplier` | `{ orders: [{ number, currency, openItems, netValue }] }`, max 10 | The only way to find a PO when the invoice has no number. New lookup, same PO API (Q3). |
+| `findOpenPurchaseOrders` | `supplier` | `{ orders: [{ number, currency, openItems, netValue }] }`, max 10 | The only way to find a PO when the invoice has no number. New lookup, same PO API. |
 | `getGoodsReceipts` | `purchaseOrder`, `item` | `{ receivedQuantity, unit, lastPostingDate }` | **Not in v1.** Added together with the goods-receipt rule once the SAP API is confirmed. Listed so the shape is agreed. |
 | `finish` | `explanations: [{ issueCode, text }]`, `proposal: { changes: [{ kind, field?, lineNo?, value?, supplier? }], reason } \| null` | Ends the run | Not a lookup. Validated against its schema; a malformed call is returned to the model once, then the run falls back to explanation only. |
 
@@ -307,8 +344,8 @@ There is no `getDocument` tool: a run is about one document, and its values are 
 | PO currency or company code differs | `po-currency`, `po-company` | yes | error | no |
 | Lines cannot be matched to PO items | `po-lines` | yes | error | yes |
 | Invoice has no PO number | `po-absent` | **new** | warning, or error when `MATCH_PO_REQUIRED=true` | yes |
-| Unit price outside tolerance | `po-price` | **new** | error (Q5) | yes |
-| Quantity above ordered quantity plus tolerance | `po-quantity` | **new** | error (Q5) | yes |
+| Unit price outside tolerance | `po-price` | **new** | error when the deployment posts, warning when it parks | yes |
+| Quantity above ordered quantity plus tolerance | `po-quantity` | **new** | error when the deployment posts, warning when it parks | yes |
 | Goods receipt missing or short | `gr-missing` | **new, off in v1** (decided 16 Nov) | error | yes |
 | SAP already has this invoice | `duplicate` | at submit only, **moves to validation** | error | yes |
 | Another Docu AI document has the same vendor and invoice number | `duplicate-local` | **new** | warning | no |
@@ -448,6 +485,60 @@ Access: both new actions get the same grant as `setSupplier` and `submit` (role 
 
 ---
 
+## 6a. Joule-ready actions (phase 2, not built in v1)
+
+v1 has no Joule skill. What v1 does is shape two service operations so that a Joule skill, or any other caller, can
+use them later without changes to the backend.
+
+| Operation | Kind | Input | Output | What it may do |
+|---|---|---|---|---|
+| `checkDocument` | bound action on `Documents` | none | `DocumentStatus` (below) | Runs the rules on the saved fields and, when the gate passes, starts the agent in the background. Reads from SAP. Writes only Docu AI's own result columns and one History line. Never posts. |
+| `getDocumentStatus` | bound function on `Documents` | none | `DocumentStatus` | Reads only. Nothing is run, nothing is written. |
+
+`DocumentStatus` is one flat, predictable shape, the same from both:
+
+```
+{
+  documentId, fileName, docType, status, stage,          // as on the list
+  target,                                                // Grow | RISE
+  check:   { result: 'Valid' | 'Invalid' | 'NotChecked', checkedAt,
+             problems: [{ code, field, severity, message }] },
+  aiCheck: { status: null | 'Running' | 'Explained' | 'Proposed' | 'Applied' | 'Dismissed' | 'Failed' | 'Off',
+             explanations: [{ issueCode, text }],
+             suggestion: null | { summary, wouldPass: Boolean } },
+  readyToSubmit: Boolean,                                // what Submit would say now
+  sapReference                                           // set once submitted
+}
+```
+
+Rules for these two, so they stay safe to hand to an assistant:
+
+- **Descriptive names and descriptions.** The CDS doc comment of each says in one sentence what it does and that it
+  never posts. An assistant chooses tools by reading exactly that text.
+- **Predictable output.** Always the same fields; `null` or an empty list instead of a missing field; codes that do
+  not change. `aiCheck.status = 'Off'` when `AGENT_ENABLED=false` or no model is configured, so a caller can tell
+  "off" from "found nothing".
+- **Read-only toward SAP, never posting.** Neither can reach the posting code. `checkDocument` is safe to call twice:
+  the same input gives the stored result and no second model call.
+- **Not offered to an assistant in phase 2 without a separate decision:** `applyAgentProposal`, `submit`, `DELETE`.
+  A person confirms those on a Docu AI screen. Whether Joule may ever trigger them, and how the confirmation would
+  look there, is the subject of the phase 2 discussion.
+- They run as the logged-in user with the normal access rules, like every other operation of the service.
+
+`checkDocument` replaces the `analyse()` action of the first draft and sits beside the existing `validate` action,
+which the screens keep using; both call the same `runValidation`.
+
+**D26. Joule is phase 2; v1 only makes the backend ready for it**
+- What: no Joule skill, no Joule Studio work, no extra authentication in v1. Two well-named operations with a fixed
+  output shape, as above.
+- Alternatives: (a) build the Joule skill now; (b) ignore Joule and name the actions for our own screens only.
+- Why: the scenario, the rules and the verifier have to work inside Docu AI first; a Joule skill on top of an
+  unfinished agent would be a demo of the wrapper. (b) would mean renaming and reshaping the operations later, which
+  breaks whatever uses them by then. Getting names and output right now costs almost nothing.
+- For stakeholders: "Version 1 lives inside Docu AI. It is built so that Joule can be connected in phase 2 without rework, once we have agreed what Joule should be allowed to do."
+
+---
+
 ## 7. `llm-client.js` changes for AI Core
 
 ### State on 16 Nov
@@ -512,7 +603,8 @@ how long a cold start takes.
   tests).
 - Alternatives: copy the service key into the `doc-extractor-config` service by hand.
 - Why: a binding means nobody copies a secret, and rotation is a re-bind. The settings path stays for local work.
-  This adds one resource to `mta.yaml` (Q6: is the AI Core instance in the same subaccount and space?).
+  Agreed 16 Nov: support both, start with the settings; the binding (one resource in `mta.yaml`) follows when the
+  instance is known to be in the same subaccount and space.
 - For stakeholders: "The AI Core password is handled by BTP, not pasted into a configuration by a person."
 
 **D21. One model and one deployment for Ask AI, the classifier and the agent in v1**
@@ -606,6 +698,9 @@ Changes around it:
   the LLM tier can answer the same question in other wordings, and `proposeAction` can offer "open" for a document
   with a pending suggestion.
 - The daily question limit counts tier 2 only. The per-minute limit covers both.
+- When the model is configured but not answering (deployment stopped, unreachable, too slow), tier 2 returns the
+  help text with one line saying the AI model is not available right now, marked `source = 'rules'`, not an error.
+  Tier 1 is not affected at all. Same 5-minute pause as the agent.
 
 ### Decisions
 
@@ -669,7 +764,11 @@ connection" says the goods-receipt check is switched off.
 - A clean invoice: `Valid`, `agentStatus` null, **tripwire** script. This is the "clean documents never call the LLM" test.
 - One document per new issue code, each producing exactly that code and the right `facts`.
 - Duplicate is now found by Validate, and submit still refuses it.
-- With `AGENT_ENABLED` off, or no model configured (with and without `STRICT_MODE`): issues as above, `agentStatus` null, tripwire.
+- With `AGENT_ENABLED=false`, with no model configured (with and without `STRICT_MODE`), or with only the external
+  `openai` provider configured: issues as above, `agentStatus` null, tripwire. With the setting absent and a scripted
+  model: the agent runs (default true).
+- Deployment stopped: the first document ends as `Failed` "The AI model is not running"; the second, within 5
+  minutes, makes no model call at all; after the pause the agent runs again.
 
 ### Layer 3: the agent loop with scripted LLM and fake SAP
 
@@ -695,7 +794,7 @@ connection" says the goods-receipt check is switched off.
 | 18 | LLM unreachable | real mode, `LLM_BASE_URL=http://127.0.0.1:1` | `Failed` "could not be reached"; validate and submit work as before |
 | 19 | LLM too slow | script delays past `AGENT_LLM_TIMEOUT_MS` | `Failed` "took too long" |
 | 20 | Same input twice | validate twice without a change | second run makes no LLM call (tripwire on the second) |
-| 21 | Two triggers at once | `analyse()` while a run is in progress | one run only |
+| 21 | Two triggers at once | `checkDocument()` while a run is in progress | one run only |
 
 After **every** scenario: the fake SAP's POST count is 0.
 
@@ -708,9 +807,12 @@ After **every** scenario: the fake SAP's POST count is 0.
 - A changed proposal sent from the browser is impossible by construction (the action takes a hash only); the test
   asserts the action has no other parameter.
 - `dismissAgentProposal`: status and History only.
+- `getDocumentStatus`: the full shape for a document in each state (not checked, valid, invalid, running, proposed,
+  failed, off, submitted); every field present every time; the fake SAP sees no request at all.
+- `checkDocument`: returns the same shape; called twice on the same input it makes one model call; zero POSTs.
 - Static test: no file under the agent module requires `s4.js`, `s4-sales` submit, `s4-payment` submit or uses
   `client.post`. Same style as `test/bundle-check.js`.
-- Access: role `user` may analyse, apply and dismiss; the three columns are read-only through OData.
+- Access: role `user` may call `checkDocument`, `getDocumentStatus`, apply and dismiss; the three columns are read-only through OData.
 
 ### Layer 5: `llm-client.js`
 
@@ -743,40 +845,51 @@ The scripted mock proves the plumbing and the safety rules. It says nothing abou
 right tools or writes a good explanation. That needs a separate, manual evaluation against the real AI Core
 deployment: a `check:agent` script (like `check:llm`) that runs about 20 recorded exception cases and reports, per
 case, tools used, whether the proposal survived verification, and time. It runs by hand, never in CI, and only on
-SAP demo data or fictional companies. Choosing the model (Q7) should be decided by this script, not by a benchmark table.
+SAP demo data or fictional companies. The model is chosen with this script at deployment time, not from a benchmark table.
 It cannot run until a model is deployed; until then the AI Core connection itself is also unproven (section 7).
 
 ---
 
-## 10. Open questions for Mars
+## 10. Decisions taken, and what is still to find out
 
-### Answered on 16 Nov
+All 15 questions of the first draft are decided (16 Nov). Nothing here blocks the build.
 
-| # | Question | Answer | Effect on this design |
+| # | Question | Decision | Where |
 |---|---|---|---|
-| Q1 | What does the AI Core deployment look like? | AI Core is on the standard plan in `SAP_AI_CORE`; no model is deployed yet. Assume BYOM with an OpenAI-compatible `/v1/chat/completions` under `{AI_API_URL}/v2/inference/deployments/{id}`, an OAuth client-credentials bearer token and the `AI-Resource-Group` header. Keep the provider pluggable and build against the scripted model. | Section 7: the shape is marked unverified, D19 and D24. |
-| Q2 | Where do goods-receipt quantities come from? | Goods receipt stays off for now. Mars checks `API_MATERIAL_DOCUMENT_SRV` on Grow and RISE. | `gr-missing` and `getGoodsReceipts` are out of v1 (sections 3, 4, 9, 11). |
+| Q1 | What does the AI Core deployment look like? | No model deployed yet. Assume BYOM: OpenAI-compatible `/v1/chat/completions` under `{AI_API_URL}/v2/inference/deployments/{id}`, OAuth client-credentials token, `AI-Resource-Group` header. Unverified. Provider pluggable; build against the scripted model. | 7, D19, D24 |
+| Q2 | Goods-receipt source? | Off in v1. Mars checks `API_MATERIAL_DOCUMENT_SRV` on Grow and RISE. v1 is document against S/4 data; the three-way match comes with that API. | Scope, 3, 4 |
+| Q3 | `searchParties` and `findOpenPurchaseOrders` as tools? | Yes to both. | 3, D9 |
+| Q4 | Quantity against ordered or open quantity? | Ordered quantity in v1, a stated limitation. | 3, 4 |
+| Q5 | Outside tolerance: block or warn? | Error when the deployment posts, warning when it parks. Tolerance 0 (exact) until the customer's AP lead gives numbers. | 4, D11 |
+| Q6 | Bind the AI Core instance? | Support both; start with the `AICORE_*` settings. | D20 |
+| Q7 | Which model? | Decided at deployment: two candidates with documented tool calling, chosen with `check:agent`. 60 s agent timeout for cold starts. If the deployment is stopped: graceful fallback. | D5, D21, 9 |
+| Q8 | Invoice without a PO number? | Warning (`po-absent`); the agent looks for a PO; `MATCH_PO_REQUIRED=true` makes it an error per deployment. | 4 |
+| Q9 | Agent starts by itself? | Yes, with `AGENT_AUTO=false` available. | D3 |
+| Q10 | Three new columns, merge order? | Columns as designed; merge after the refactor branch. | D13 |
+| Q11 | Joule? | Not in v1. The agent runs inside Docu AI only. Backend Joule-ready (`checkDocument`, `getDocumentStatus`). Joule is phase 2, pending a discussion with stakeholders. | 6a, D26 |
+| Q12 | Which review screen? | The new custom page, built once. | 6 |
+| Q13 | Who sees the lookup trace? | Everyone who can open the document. | D14 |
+| Q14 | Delete `srv/lib/insights/`? | Yes, in a separate commit, not part of this work. | 1 |
+| Q15 | What may go to the model? | Field values, issue messages, SAP lookup results, to our self-hosted model on AI Core only. Never the PDF, never an external service. `AGENT_ENABLED` (default true) switches the AI checks off per deployment; the rules still run. | Scope, D25 |
 
-### Still open: 13 questions, each with a default I will build on unless told otherwise
+### Still to find out (none blocks steps 1 to 7)
 
-| # | Question | Recommended default | Risk if the default is wrong |
-|---|---|---|---|
-| Q3 | May the agent use `searchParties` and a new read lookup `findOpenPurchaseOrders(supplier)`? | Yes to both. Read-only, same SAP APIs the app already calls. | Low. If refused, the agent still explains a fuzzy vendor or a missing PO but can never suggest the fix, which removes most of its value on those two cases. If allowed and it should not have been: one more GET the communication user can make, on data it can already read. |
-| Q4 | Quantity check against the ordered quantity, or the quantity still open to invoice? | Ordered quantity in v1, written down as a limitation. | Medium. A second invoice on a partly invoiced PO passes our check and is stopped (or blocked for payment) by SAP at posting. No wrong posting, but the reviewer hears about it late. Fix later: one more read for the invoiced quantity. |
-| Q5 | Price or quantity outside tolerance: block Submit or only warn? Which tolerance numbers? | Error while the deployment posts, warning while it parks. Tolerance 0 (exact) until the customer's AP lead gives numbers. | Medium. Too strict: reviewers are blocked on invoices SAP would accept, and every such document also costs an agent run. Too loose: over-priced invoices reach SAP, where SAP's own tolerance still blocks payment. Both are a setting, not a rebuild. |
-| Q6 | Can the app be bound to the AI Core instance (same subaccount and space)? | Design for both: read the binding when present, else the `AICORE_*` settings. Start with settings. | Low. With settings, a person copies a secret into `doc-extractor-config` and rotation is manual. No code is wasted either way. |
-| Q7 | Which open-weight model, which GPU, does it scale to zero? | Not decided now. Pick two candidates with documented tool calling when deploying, and choose with `check:agent`. Assume cold starts: 60 s timeout for the agent. | High for quality, low for the code. A model with weak tool calling gives few usable suggestions; the verifier turns that into "explanation only", not into wrong postings. Wrong timeout: runs end as `Failed` on a cold start; one setting. |
-| Q8 | Is an invoice without a PO number normal or an exception? | Warning (`po-absent`); the agent looks for a PO; `MATCH_PO_REQUIRED=true` makes it an error per deployment. | Medium. If non-PO invoices are common (rent, utilities), every one triggers an agent run that finds nothing: cost and noise. If they are never allowed and we only warn, one can be submitted and booked to the G/L account. Check with the customer's AP lead before go-live. |
-| Q9 | Does the agent start by itself after extraction, or only on request? | Automatic, with `AGENT_AUTO=false` available. | Low to medium. Automatic on one small GPU can queue runs during a batch upload; the daily cap and the "same input" key bound it. On request only: the explanation is missing when the reviewer opens the document. One setting. |
-| Q10 | Are three new columns on `Documents` acceptable now, and who merges first with the refactor branch? | Columns, as designed; merge after the refactor branch. | Medium, and it is about timing, not design. Merged first: conflicts in `db/schema.cds` and the service file for the refactor. If no schema change is allowed at all, the fallback is one JSON blob inside `validationIssues`, which changes a shape the UI, Ask AI and tests read. |
-| Q11 | Is Joule in scope for v1? | No. The agent is reachable through OData actions that a Joule skill can call later. | Medium for expectations, low for code. If stakeholders expects a Joule demo, this delivers none; the actions are the right base for one, but a skill, its auth and its texts are extra work not planned here. |
-| Q12 | Which review screen gets the "AI check" panel: the current `app/ui5` one or the new custom page? | The new page, built once. | Low to medium. If the new page slips, the agent has no screen. Mitigation: `agentStatus` and the explanation are readable through Ask AI ("why is this blocked") from step 7, without any panel. |
-| Q13 | Who may see the lookup trace? | Everyone who can open the document. The search box on the review screen already shows the same vendor names. | Low. If it must be admin-only, it is one access annotation and a second read path; the explanation and proposal stay visible to all. |
-| Q14 | Delete the dead `srv/lib/insights/` code? | Yes, in a separate commit, not as part of this work. | Low. If something on another branch still uses it, the deletion conflicts there and is reverted. Leaving it: the next reader finds two "agents" and one of them refers to tables that do not exist. |
-| Q15 | What may be sent to the model? | Header and line values, issue messages, SAP lookup results. Never the PDF, never anything to a model outside the company's BTP account. Written into the README. | High if wrong in the strict direction: if vendor names or amounts may not reach even a self-hosted model, the agent as designed cannot run and needs masking first. Ask before step 5, not after. |
+| What | Who | Needed for |
+|---|---|---|
+| Is `API_MATERIAL_DOCUMENT_SRV` available on Grow and on RISE, and under which communication scenario? | Mars | The goods-receipt rule and the three-way match (step 9) |
+| Does a real BYOM deployment match the assumed shape (path, `model`, tool calls, token lifetime, cold start)? | Mars, on the day a model is deployed | Switching the agent on anywhere (step 8) |
+| Which model and GPU | Mars, with `check:agent` | Step 8 |
+| Tolerance numbers, and whether non-PO invoices are normal | The customer's AP lead | Go-live at that customer; defaults are safe until then |
+| What Joule may be allowed to do, and how a person confirms there | Mars with stakeholders | Phase 2 |
 
-The three I would settle before writing agent code: **Q15** (it can stop the agent), **Q10** (it decides the merge
-order) and **Q3** (it decides whether the agent can suggest or only explain).
+### One new point from this revision
+
+"Never an external service" is enforced for the agent in code (D25). **Ask AI's model tier and the document
+classifier still accept an external OpenAI-compatible key** (`LLM_API_KEY`), as they did before this design.
+Production has no key, so nothing leaves today. My recommended default: with `STRICT_MODE=true` (every real company
+system), those two also accept only the `aicore` provider, and an external key is for local development. Risk if that
+is wrong: a developer who relied on an external key in a strict system loses the Ask AI model tier there and falls
+back to the rules. I will build that default in step 2 unless told otherwise.
 
 ---
 
@@ -790,12 +903,15 @@ Small steps, each with its tests, each shippable on its own. Pure refactors kept
    against the fake. No dependency on a real deployment.
 3. `ask.js`: rules in front of the model (tested with the scripted model).
 4. `match-rules.js` and `facts` in `check()`: tolerance, duplicate at validation, `po-absent`. Fake SAP additions.
-5. The three columns; `agent-tools.js`; the loop with the verifier; `analyse()`. Scripted tests, layer 3.
-   (Needs Q15, Q10, Q3.)
-6. `applyAgentProposal`, `dismissAgentProposal`, the "AI check" panel. (Needs Q12.)
+5. The three columns; `agent-tools.js`; the loop with the verifier; `checkDocument` and `getDocumentStatus`;
+   `AGENT_ENABLED`. Scripted tests, layer 3. Merged after the refactor branch.
+6. `applyAgentProposal`, `dismissAgentProposal`, the "AI check" panel on the new review page.
 7. "Why is this blocked" in `ask-rules.js`; `aiCheck` in `getDocument`.
 8. When a model is deployed: verify the assumed AI Core shape with one manual call, fix the `aicore` provider if
-   needed, then `check:agent` and the model choice (Q7).
-9. When `API_MATERIAL_DOCUMENT_SRV` is confirmed on Grow and RISE: the goods-receipt lookup, rule and tool.
+   needed, then `check:agent` and the model choice.
+9. When `API_MATERIAL_DOCUMENT_SRV` is confirmed on Grow and RISE: the goods-receipt lookup, rule and tool. This is
+   what turns the two-way check into a three-way match.
+
+10. Phase 2, after the discussion with stakeholders: a Joule skill on `checkDocument` and `getDocumentStatus`.
 
 Steps 1 to 4 are useful even if the agent is never switched on. Steps 1 to 7 need no deployed model.
