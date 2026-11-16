@@ -927,3 +927,23 @@ Small steps, each with its tests, each shippable on its own. Pure refactors kept
 10. Phase 2, after the discussion with stakeholders: a Joule skill on `checkDocument` and `getDocumentStatus`.
 
 Steps 1 to 4 are useful even if the agent is never switched on. Steps 1 to 7 need no deployed model.
+
+### Done
+
+- **Step 1** (PR #9, merged 16 Nov): the Ask rules answer only when they understand the whole question, and
+  `answer()` returns `understood: false` otherwise. The `source` field in the answer moved to step 3, where the model
+  tier is put behind the rules.
+
+### Backlog from step 1 (not built, not scheduled)
+
+PR #9 made the rules decline what they do not understand. Two kinds of question are now declined that people ask
+often and that the rules could answer exactly. Both are safe as they are (the reply says which part was not
+understood); they are improvements, not fixes.
+
+| # | Item | Today | What it needs | Tests to add |
+|---|---|---|---|---|
+| B1 | **Document type as a rules filter**: invoice / purchase order / payment advice. "How many purchase orders are there?", "List the payment advices from today". | Declined ("purchase orders" is not understood). "Invoice" is still read as "any document", whatever its type, because "largest invoice" is a pinned answer. | A `docType` filter in `searchDocuments` and `aggregateFields` (`ask-tools.js`), built with `withFilters` like the others; the rules read the three type names (and their plurals) and pass the filter. Decide first what "invoice" means once the filter exists: keep "any document", or only documents of type invoice. The second is more correct and changes the pinned "largest invoice" answer on a system with other types. | The declined cases in `ask-partial.test.js` move to "answered"; every filter combination with `docType` in `ask-filters.test.js`; a mixed set of document types, so "invoices" and "documents" give different counts if that is the decision. |
+| B2 | **The periods "last month" and "in <month>"**: "How many documents last month?", "How many documents in October?". | Declined (unknown period). Known today: today, yesterday, this week, this month, last 7 days. | Two more entries in `findPeriod` (`ask-rules.js`). "In October" with no year: the most recent October that has started, and the answer says the year ("in October 2026"), so the assumption is visible. "In October 2025" with a year is taken as written. No change in the tools: they already take `dateFrom` and `dateTo`. | The two declined cases move to "answered"; month boundaries (28, 29, 30 and 31 days), January ("last month" is December of the year before), a month later than the current one, and a fixed `now` so the tests do not depend on the day they run. |
+
+Still declined after both, on purpose: who did something, a negation, two statuses, an amount condition, two
+calculations at once. Those need the model tier (step 3) or a real design, not one more rule.
