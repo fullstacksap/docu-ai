@@ -108,6 +108,39 @@ modules:
       build-result: dist
       supported-platforms: []
 
+  # The destinations Work Zone's own router needs to find the apps, log the user in and reach the service. Our approuter
+  # does not use them (it has its bindings). All three are tagged with the business solution of the manifests.
+  - name: doc-extractor-destination-content
+    type: com.sap.application.content
+    build-parameters:
+      no-source: true
+    requires:
+      - name: doc-extractor-destination
+        parameters:
+          content-target: true
+      - name: doc-extractor-html5-repo-host
+        parameters:
+          service-key:
+            name: doc-extractor-html5-repo-host-key
+      - name: doc-extractor-auth
+        parameters:
+          service-key:
+            name: doc-extractor-auth-key
+    parameters:
+      content:
+        instance:
+          existing_destinations_policy: update
+          destinations:
+            - Name: doc-extractor-html5-repository     # where the apps are stored
+              ServiceInstanceName: doc-extractor-html5-repo-host
+              ServiceKeyName: doc-extractor-html5-repo-host-key
+              sap.cloud.service: doc-extractor
+            - Name: doc-extractor-auth                 # the login of this app (the user's Work Zone token is exchanged)
+              Authentication: OAuth2UserTokenExchange
+              ServiceInstanceName: doc-extractor-auth
+              ServiceKeyName: doc-extractor-auth-key
+              sap.cloud.service: doc-extractor
+
   # Uploads the two zips to the HTML5 repository. Not an app: nothing runs after the deploy.
   - name: doc-extractor-app-deployer
     type: com.sap.application.content
@@ -146,6 +179,23 @@ resources:
     parameters:
       service: destination
       service-plan: lite
+      config:
+        HTML5Runtime_enabled: true   # Work Zone's router may read the destinations of this instance
+        version: 1.0.0
+        init_data:
+          instance:
+            existing_destinations_policy: update
+            destinations:
+              # what each app's xs-app.json calls "srv-api", when Work Zone serves the app (named like our approuter's)
+              - Name: srv-api
+                URL: ~{srv-api/srv-url}
+                Type: HTTP
+                ProxyType: Internet
+                Authentication: NoAuthentication
+                HTML5.ForwardAuthToken: true
+                HTML5.Timeout: 300000   # extraction calls can be slow
+    requires:
+      - name: srv-api
 
   - name: doc-extractor-connectivity
     type: org.cloudfoundry.managed-service
