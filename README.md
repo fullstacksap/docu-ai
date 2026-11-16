@@ -146,9 +146,14 @@ cf deploy mta_archives/doc-extractor_0.1.0.mtar -e company.mtaext -f
 
 - Edit the route in `company.mtaext` first (`docu-ai-CHANGE-ME`, in two places).
 - `STRICT_MODE=true`: sample or fake data is never shown. No DOX settings = extraction refuses; no SAP settings = submit refuses.
-  No `LLM_API_KEY` = Ask AI still works, without an AI model: it answers a fixed set of questions (counts, lists, totals per
-  currency or supplier) from the real documents, and nothing leaves the system (`srv/lib/ask-rules.js`). Leave `LLM_API_KEY` out
-  until the company has approved an AI provider for its documents.
+  Without an AI model Ask AI still works: it answers a fixed set of questions (counts, lists, totals per currency or
+  supplier) from the real documents, and nothing leaves the system (`srv/lib/ask-rules.js`). The document type is then
+  decided by rules alone; an unsure document waits in "Needs type" for a person.
+  **In strict mode the only AI model used is our own on SAP AI Core** (`AICORE_AUTH_URL`, `AICORE_CLIENT_ID`,
+  `AICORE_CLIENT_SECRET`, `AICORE_API_URL`, `AICORE_DEPLOYMENT_ID`, optional `AICORE_RESOURCE_GROUP` and `LLM_MODEL`).
+  An external `LLM_API_KEY` is ignored there, and the start-up log says so; it is for local development only.
+  The AI Core request shape is an assumption until a model is deployed (`docs/agent-plan.md`, section 7):
+  check it with `npm run check:llm`.
 - Add the `S4_GROW_*` / `S4_RISE_*` settings only after `npm run check:s4` passes against that system. Start with `park`.
 
 

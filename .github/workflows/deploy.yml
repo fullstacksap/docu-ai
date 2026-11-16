@@ -51,6 +51,12 @@ jobs:
           S4_MOCK_FAIL=true PORT=4006 npm start &
           for i in $(seq 1 30); do curl -sf localhost:4006/odata/v4/review/ >/dev/null && break; sleep 1; done
           BASE=http://localhost:4006/odata/v4/review npm run test:submit-failure
+      - name: AI model client (providers, strict mode, scripted model; no AI service is called)
+        run: npm run test:llm
+      - name: SAP AI Core provider against a fake AI Core (assumed request shape)
+        run: npm run test:aicore
+      - name: Document classifier (rules, and the second opinion through the AI model client)
+        run: npm run test:classify
       - name: Integration tests in one process (cds.test), with Ask AI in strict mode without an AI key
         run: npm run test:integration
       # Last, because the build reinstalls node_modules. mbt runs the before-all commands of mta.yaml, which end with

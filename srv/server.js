@@ -16,7 +16,11 @@ cds.on('served', () => {
   if (strict) log.info('STRICT_MODE is on: no sample data, no fake submit.')
   if (require('./lib/dox').mode() === 'replay') log.warn('DOX is in REPLAY mode: no DOX call, only the recorded sample files (test-data/dox-replay) can be extracted. Remove DOX_MODE=replay to use DOX again.')
   if (require('./lib/dox').mode() === 'mock') log.warn('DOX is in MOCK mode: every upload returns the SAP sample invoice. Set DOX_URL, DOX_TOKEN_URL, DOX_CLIENT_ID, DOX_CLIENT_SECRET.')
-  if (require('./lib/llm-client').mode() === 'mock') log.info('Ask AI has no AI model (no LLM_API_KEY): it answers a fixed set of questions from the documents (srv/lib/ask-rules.js).')
+  const llm = require('./lib/llm-client')
+  // the key itself is never logged, only that one is set
+  if (llm.ignoredKey()) log.warn('STRICT_MODE: LLM_API_KEY is set but NOT used. On this system only an AI model on SAP AI Core is used (AICORE_* settings); an external key is for local development.')
+  if (llm.mode() === 'mock') log.info('No AI model is configured: Ask AI answers a fixed set of questions from the documents (srv/lib/ask-rules.js), and the document type is decided by rules alone.')
+  else log.info(`AI model: ${llm.provider() === 'aicore' ? 'SAP AI Core (our own deployment)' : 'an external OpenAI-compatible service (LLM_API_KEY)'}.`)
 })
 
 module.exports = cds.server
