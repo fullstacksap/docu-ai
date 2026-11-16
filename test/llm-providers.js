@@ -32,6 +32,11 @@ function fakeFetch (...replies) {
   return fn
 }
 
+// A test that stops half-way must not look like a pass: the exit code is 1 until the last line is reached.
+// (The timer of AbortSignal.timeout does not keep node alive, so the fake "slow" fetch below needs the interval.)
+process.exitCode = 1
+const alive = setInterval(() => {}, 1000)
+
 ;(async () => {
   if (typeof llm.provider !== 'function') { check('llm-client has provider()', false); console.log('\n1 FAILED'); process.exit(1) }
 
@@ -103,8 +108,8 @@ function fakeFetch (...replies) {
 
   // ---- 5. failures ----------------------------------------------------------------------------------
   f = fakeFetch({ status: 400, text: '{"error":{"code":"tool_use_failed","message":"Failed to call a function"}}' }, { content: 'second try' })
-  r = await failed(llm.chat({ ...hi, tools }, { env: OPENAI, fetchImpl: f }))
-  check('a tool call the provider could not read (400 tool_use_failed) is asked once more', r && r.content === 'second try' && f.calls.length === 2, r instanceof Error ? r.message : `${f.calls.length} call(s)`)
+  r = await llm.chat({ ...hi, tools }, { env: OPENAI, fetchImpl: f }).catch(err => err)
+  check('a tool call the provider could not read (400 tool_use_failed) is asked once more', r.content === 'second try' && f.calls.length === 2, r instanceof Error ? r.message : `${f.calls.length} call(s)`)
   f = fakeFetch({ status: 400, text: 'tool_use_failed' }, { status: 400, text: 'tool_use_failed' }, { content: 'third' })
   e = await failed(llm.chat({ ...hi, tools }, { env: OPENAI, fetchImpl: f }))
   check('...once, not for ever', e instanceof llm.LlmError && f.calls.length === 2, `${f.calls.length} call(s)`)
@@ -144,6 +149,7 @@ function fakeFetch (...replies) {
   llm._setScript(null)
   check('without a script LLM_MOCK=true is "no model" again', llm.provider({ LLM_MOCK: 'true' }) === null && llm.mode({ LLM_MOCK: 'true' }) === 'mock')
 
+  clearInterval(alive)
   console.log(failures ? `\n${failures} FAILED` : '\nAll checks passed')
   process.exit(failures ? 1 : 0)
 })().catch(e => { console.log('FAIL  the test ran to the end  -> ' + (e && e.stack)); process.exit(1) })
