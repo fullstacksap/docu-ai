@@ -135,6 +135,28 @@ const alive = setInterval(() => {}, 1000)
   check('...kind "unreachable"', e && e.kind === 'unreachable', e && e.kind)
   check('an LlmError made without a kind has kind "error"', new llm.LlmError('x').kind === 'error' && new llm.LlmError('x', 'busy').kind === 'busy')
 
+  // ---- 5b. the pause after "model not reachable", shared by Ask AI and the agent (build step 5a) --------
+  llm._resetPause()
+  check('no pause at the start', llm.paused() === false)
+  for (const kind of ['busy', 'refused', 'error', 'tool-text', 'no-model']) check(`a "${kind}" error does not pause`, llm.notePause(new llm.LlmError('x', kind)) === false && llm.paused() === false)
+  check('an error that is not an LlmError does not pause', llm.notePause(new Error('x')) === false && llm.paused() === false)
+  process.env.LLM_PAUSE_MS = '80'
+  for (const kind of ['unreachable', 'timeout', 'not-running']) {
+    llm._resetPause()
+    check(`a "${kind}" error pauses the model`, llm.notePause(new llm.LlmError('x', kind)) === true && llm.paused() === true)
+  }
+  await new Promise(r => setTimeout(r, 120))
+  check('...for LLM_PAUSE_MS, then it is asked again', llm.paused() === false)
+  delete process.env.LLM_PAUSE_MS
+  process.env.ASK_MODEL_PAUSE_MS = '80'
+  llm.notePause(new llm.LlmError('x', 'unreachable'))
+  await new Promise(r => setTimeout(r, 120))
+  check('ASK_MODEL_PAUSE_MS (the earlier name) still works', llm.paused() === false)
+  delete process.env.ASK_MODEL_PAUSE_MS
+  llm.notePause(new llm.LlmError('x', 'unreachable'))
+  check('default: 5 minutes', llm.pausedUntil() - Date.now() > 4.9 * 60 * 1000, String(llm.pausedUntil() - Date.now()))
+  llm._resetPause()
+
   // ---- 6. the scripted model (tests only) -----------------------------------------------------------
   const sent = []
   const script = async params => { sent.push(params); return { content: 'scripted answer', toolCalls: [] } }

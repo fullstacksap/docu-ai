@@ -122,7 +122,8 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
     rejectSalesOrderRef: 'PO-REJECT',
     bearer: null,      // also accept "Authorization: Bearer <this>" (a destination with OAuth2ClientCredentials)
     delayTokenMs: 0,   // how slow the CSRF token fetch and the POST answer (timeout tests)
-    delayPostMs: 0
+    delayPostMs: 0,
+    failNextGets: 0    // answer the next N GET requests with 500 (SAP down in the middle of something)
   }
 
   const send = (res, status, body, headers = {}) => {
@@ -142,6 +143,8 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
       state.requests.push({ method: req.method, path: url.pathname, query: url.search, headers: req.headers })
       const expected = 'Basic ' + Buffer.from(`${user}:${password}`).toString('base64')
       if (req.headers.authorization !== expected && !(state.bearer && req.headers.authorization === `Bearer ${state.bearer}`)) return sapError(res, 401, 'Unauthorized')
+
+      if (req.method === 'GET' && state.failNextGets > 0) { state.failNextGets--; return sapError(res, 500, 'Internal Server Error (fake SAP: failNextGets)') }
 
       const filter = decodeURIComponent(url.searchParams.get('$filter') || '')
       const q = query(url)
@@ -187,6 +190,11 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
       }
 
       // ---- API_PURCHASEORDER_PROCESS_SRV
+      if (path === `${BASE}/API_PURCHASEORDER_PROCESS_SRV/A_PurchaseOrder` && req.method === 'GET') {
+        // a vendor's purchase orders ($filter Supplier / CompanyCode, $orderby, $top); items only when $expand-ed
+        const rows = collection(Object.values(state.orders), { ...q, filter })
+        return send(res, 200, { d: { results: rows.map(o => q.expand.includes('to_PurchaseOrderItem') ? o : { ...o, to_PurchaseOrderItem: { __deferred: {} } }) } })
+      }
       const po = /A_PurchaseOrder\('(\d+)'\)$/.exec(path)
       if (po) {
         const order = state.orders[po[1]]
