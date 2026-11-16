@@ -162,13 +162,12 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
       const P = 'API_BUSINESS_PARTNER'
       if (path === `${BASE}/${P}/A_Supplier`) {
         // tolower(SupplierName) eq '...' (older lookup), SupplierName eq '...' and substringof('...',SupplierName) (s4-lookup.js)
+        // tolower(SupplierName) eq '...' (older lookup); everything else (eq, substringof, joined by and / or, as
+        // s4-lookup.js sends them: the search asks one substringof per spelling, joined by or) with matches()
         const lower = /tolower\(SupplierName\) eq '(.*)'/.exec(filter)
-        const exact = !lower && /^SupplierName eq '(.*)'$/.exec(filter)
-        const part = /substringof\('(.*?)',SupplierName\)/.exec(filter)
         const rows = lower ? state.vendors.filter(v => v.SupplierName.toLowerCase() === un(lower[1]))
-          : exact ? state.vendors.filter(v => v.SupplierName === un(exact[1]))
-            : part ? state.vendors.filter(v => v.SupplierName.includes(un(part[1])))
-              : []
+          : filter ? state.vendors.filter(v => matches(filter, v))
+            : []
         return send(res, 200, { d: { results: rows } })
       }
       let m = new RegExp(`^${BASE}/${P}/A_Supplier\\('(\\w+)'\\)$`).exec(path)
