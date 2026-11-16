@@ -13,12 +13,12 @@
  * Without a model (none configured, or LLM_MOCK=true) the rules' reply stands, and a follow-up gets a line saying it
  * needs the model in front of it. A model that is configured but not answering (cannot be reached, stopped, too slow) is no error
  * for the user: the rules' reply with one line saying the model is not available, and the model is left alone for
- * ASK_MODEL_PAUSE_MS. The answer says which tier wrote it (source: 'rules' | 'ai').
+ * LLM_PAUSE_MS. The answer says which tier wrote it (source: 'rules' | 'ai').
  *
  * Env vars:
  *   ASK_LIMIT_PER_MIN   questions per user per minute, both tiers, default 10
  *   ASK_LIMIT_PER_DAY   questions per user per day that the AI MODEL answers, default 100 (the rules have no daily limit)
- *   ASK_MODEL_PAUSE_MS  how long the model is not asked after it could not be reached, default 300000 (5 minutes)
+ *   LLM_PAUSE_MS        how long the model is not asked after it could not be reached, default 5 minutes (llm-client.js)
  */
 const cds = require('@sap/cds')
 const llm = require('./llm-client')
@@ -91,13 +91,8 @@ function dayLimit (user, now = Date.now()) {
 }
 
 // ---- the model is configured but does not answer ----------------------------------------------------
-// After "could not be reached", "not running" or "too long", the model is not asked again for a while, so every
-// question does not wait for the same timeout. One pause for this app instance, not per user.
-const PAUSE_KINDS = ['unreachable', 'timeout', 'not-running']
-const UNAVAILABLE_KINDS = [...PAUSE_KINDS, 'busy']
-let pausedUntil = 0
-const modelPaused = () => Date.now() < pausedUntil
-const pauseModel = () => { pausedUntil = Date.now() + (Number(process.env.ASK_MODEL_PAUSE_MS) || 5 * 60 * 1000) }
+// The pause after "not reachable" is kept in llm-client.js, shared with the agent (llm.paused / llm.notePause).
+const UNAVAILABLE_KINDS = ['unreachable', 'timeout', 'not-running', 'busy']
 
 const NOT_AVAILABLE = 'The AI model is not available right now, so only the questions below can be answered. Try again in a few minutes.'
 const FOLLOW_UP_EXAMPLE = 'for example "How many documents from TS Supply Enterprise failed this month?"'
@@ -168,7 +163,7 @@ async function ask (srv, req) {
 
   const history = parseHistory(req.data.history)
   const hasModel = llm.mode() !== 'mock'
-  const available = hasModel && !modelPaused()
+  const available = hasModel && !llm.paused()
 
   // ---- tier 1: the rules, always first, also in a chat
   let ruled = null
@@ -240,8 +235,8 @@ async function ask (srv, req) {
   } catch (e) {
     // configured but not answering: not an error for the user. The rules' reply, said why, and a pause.
     if (e instanceof llm.LlmError && UNAVAILABLE_KINDS.includes(e.kind)) {
-      if (PAUSE_KINDS.includes(e.kind)) pauseModel()
-      log.warn(`ask by ${user}: the AI model is not available (${e.kind})${PAUSE_KINDS.includes(e.kind) ? ', paused' : ''}`)
+      const nowPaused = llm.notePause(e)
+      log.warn(`ask by ${user}: the AI model is not available (${e.kind})${nowPaused ? ', paused' : ''}`)
       return rulesReply(`${isFollowUp ? FOLLOW_UP_MODEL_DOWN : NOT_AVAILABLE}\n\n${declined}`)
     }
     log.error('ask failed', e.message)
@@ -255,6 +250,6 @@ async function ask (srv, req) {
 }
 
 /** Tests only: forget the limits and the pause. */
-function _reset () { perMinute.clear(); perDay.clear(); pausedUntil = 0 }
+function _reset () { perMinute.clear(); perDay.clear(); llm._resetPause() }
 
 module.exports = { ask, takeCards, remember, _reset }

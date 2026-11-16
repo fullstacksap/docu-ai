@@ -953,6 +953,15 @@ Steps 1 to 4 are useful even if the agent is never switched on. Steps 1 to 7 nee
   `check()` returns `facts` for the agent. Not built: the PO's own unit conversion
   (`OrderPriceUnitToOrderUnitNmrtr` / `OrdPriceUnitToOrderUnitDnmntr`), because its direction is not verified;
   currency decimals follow ISO 4217, and a tenant's own TCURX entries are not read.
+- **Step 5a** (this branch; step 5 split in two, decided 16 Nov): the columns `agentStatus`, `agentResult`, `agentAt`;
+  `srv/lib/agent-tools.js` (read-only tools, one-line trace entries with the arguments, never SAP's raw answer; new
+  lookup `findOpenPurchaseOrders`); `checkDocument` and `getDocumentStatus` with the fixed `DocumentStatus` shape;
+  `AGENT_ENABLED`; the pause after "not reachable" moved into `llm-client.js` (`LLM_PAUSE_MS`, shared by Ask AI and
+  the agent; the classifier stays out). Added on 16 Nov: a fingerprint of the field values and the SAP supplier
+  (`srv/lib/agent-state.js`) is stored in `agentResult`; when the document no longer matches it, the AI check reads
+  "Outdated" and its proposal is not shown. In 5a nothing writes an AI result yet.
+- **Step 5b** (next): the agent loop, the verifier, the automatic start after validation. How a run survives an app
+  restart is to be decided first.
 
 ### Backlog from steps 1 and 3 (not built, not scheduled)
 

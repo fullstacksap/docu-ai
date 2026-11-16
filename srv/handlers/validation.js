@@ -56,25 +56,35 @@ module.exports = (srv, ctx) => {
     return result
   }
 
-  srv.on('validate', Documents, async req => {
-    const ID = idOf(req)
+  /**
+   * What validate and checkDocument share: the guards, the check, the log and the history line.
+   * Returns { result, target }, or nothing after req.error (the caller then returns nothing as well).
+   */
+  const checkAndRecord = async (req, ID) => {
     const doc = await db.run(SELECT.one.from(Docs).columns('status', 'docType', 'validationTarget').where({ ID }))
-    if (!doc) return req.error(404, 'Document not found')
-    if (doc.status === 'Submitted') return req.error(409, 'Already submitted, it cannot be validated again')
-    if (!isPostable(doc.docType)) return req.error(409, 'This document type is extract and review only. Invoices, purchase orders and payment advices can be validated.')
+    if (!doc) return void req.error(404, 'Document not found')
+    if (doc.status === 'Submitted') return void req.error(409, 'Already submitted, it cannot be validated again')
+    if (!isPostable(doc.docType)) return void req.error(409, 'This document type is extract and review only. Invoices, purchase orders and payment advices can be validated.')
     if (['Uploaded', 'Extracting', 'Duplicate', 'Failed', 'Needs type'].includes(doc.status)) {
-      return req.error(409, doc.status === 'Needs type'
+      return void req.error(409, doc.status === 'Needs type'
         ? 'Choose the document type first. This document has not been extracted yet.'
         : `Nothing to validate in status ${doc.status}`)
     }
     const target = pickTarget(req.data.target, doc.validationTarget)
     let result
-    try { result = await runValidation(ID, target) } catch (e) { return req.error(424, 'Could not check this document against SAP: ' + e.message) }
+    try { result = await runValidation(ID, target) } catch (e) { return void req.error(424, 'Could not check this document against SAP: ' + e.message) }
     const errors = result.issues.filter(i => i.severity === 'error').length
     log.info(`document ${ID}: validated by ${req.user.id} against ${target}: ${result.valid ? 'valid' : errors + ' error(s)'}`)
     await ctx.logHistory(ID, `Validated for ${TARGET_NAMES[target] || target}: ` + (result.valid ? 'passed' : `${errors} problem${errors === 1 ? '' : 's'}`), req.user)
+    return { result, target }
+  }
+
+  srv.on('validate', Documents, async req => {
+    const done = await checkAndRecord(req, idOf(req))
+    if (!done) return
+    const { result } = done
     return { status: result.valid ? 'VALID' : 'INVALID', errors: result.issues, payloadHash: result.payloadHash }
   })
 
-  return { runValidation, validationRecord }
+  return { runValidation, validationRecord, checkAndRecord }
 }

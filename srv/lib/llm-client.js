@@ -36,6 +36,8 @@
  *   LLM_BASE_URL           openai: default https://openrouter.ai/api/v1
  *   LLM_TIMEOUT_MS         default 30000; a call can ask for its own (timeoutMs)
  *   LLM_MOCK               true to switch every model off, even when one is configured
+ *   LLM_PAUSE_MS           how long the model is left alone after it could not be reached, default 300000 (5 minutes)
+ *                          (ASK_MODEL_PAUSE_MS, the earlier name, still works)
  *
  * Messages use the OpenAI shape: { role: system|user|assistant|tool, content, tool_calls?, tool_call_id? }.
  * Tools use { type: 'function', function: { name, description, parameters } }.
@@ -260,6 +262,26 @@ async function chat (params, opts = {}) {
   }
 }
 
+// ---- the pause after "not reachable" -------------------------------------------------------------
+// After "could not be reached", "not running" or "too long" the model is not asked again for a while, so every question
+// and every agent run does not wait for the same timeout. One pause for this app instance, shared by Ask AI and the
+// agent: the callers ask paused() before a call and hand a failure to notePause(). The classifier does not take part:
+// it asks once per upload and falls back to its rules at once.
+const PAUSE_KINDS = ['unreachable', 'timeout', 'not-running']
+let pauseEnd = 0
+const pauseMs = () => Number(process.env.LLM_PAUSE_MS) || Number(process.env.ASK_MODEL_PAUSE_MS) || 5 * 60 * 1000
+/** true while the model is paused. */
+const paused = () => Date.now() < pauseEnd
+/** Pauses the model when this error says it is not there. Returns true when it did. */
+function notePause (e) {
+  if (!(e instanceof LlmError) || !PAUSE_KINDS.includes(e.kind)) return false
+  pauseEnd = Date.now() + pauseMs()
+  log().warn(`the AI model is not available (${e.kind}): not asked again for ${Math.round(pauseMs() / 1000)} s`)
+  return true
+}
+const pausedUntil = () => pauseEnd
+function _resetPause () { pauseEnd = 0 }
+
 /**
  * Tests only. fn(params) -> { content?, toolCalls?: [{ name, arguments }] }, or throws an LlmError; null removes it.
  * It is used only while LLM_MOCK=true, which also switches every real model off: a script cannot reach production
@@ -268,4 +290,4 @@ async function chat (params, opts = {}) {
 function _setScript (fn) { script = typeof fn === 'function' ? fn : null }
 function _resetTokens () { tokens.clear() }
 
-module.exports = { chat, mode, provider, ignoredKey, LlmError, _setScript, _resetTokens }
+module.exports = { chat, mode, provider, ignoredKey, LlmError, paused, notePause, pausedUntil, _setScript, _resetTokens, _resetPause }

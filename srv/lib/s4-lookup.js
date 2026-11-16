@@ -169,10 +169,8 @@ const findVendors = (cfg, name) => findParties(cfg, 'supplier', name)
 const searchVendors = (cfg, text, opts) => searchParties(cfg, 'supplier', text, opts)
 const getVendor = (cfg, supplier) => getParty(cfg, 'supplier', supplier)
 
-/** The purchase order with its items, or null when SAP does not know it. */
-async function getPurchaseOrder (cfg, number) {
-  const po = await client.get(cfg, 'order', `/A_PurchaseOrder('${client.esc(number)}')?$expand=to_PurchaseOrderItem`, { allowNotFound: true })
-  if (!po) return null
+/** A purchase order as SAP sends it (with to_PurchaseOrderItem expanded) -> the shape the app uses. */
+function orderOf (po) {
   const items = po.to_PurchaseOrderItem?.results || po.to_PurchaseOrderItem || []
   return {
     number: po.PurchaseOrder,
@@ -181,7 +179,7 @@ async function getPurchaseOrder (cfg, number) {
     companyCode: po.CompanyCode,
     deleted: !!po.PurchasingDocumentDeletionCode,
     // items that can still be invoiced
-    items: items
+    items: (Array.isArray(items) ? items : [])
       .filter(i => !i.PurchasingDocumentDeletionCode && !i.IsFinallyInvoiced)
       .map(i => ({
         item: i.PurchaseOrderItem,
@@ -196,6 +194,32 @@ async function getPurchaseOrder (cfg, number) {
         orderPriceUnit: i.OrderPriceUnit || i.PurchaseOrderQuantityUnit
       }))
   }
+}
+
+/** The purchase order with its items, or null when SAP does not know it. */
+async function getPurchaseOrder (cfg, number) {
+  const po = await client.get(cfg, 'order', `/A_PurchaseOrder('${client.esc(number)}')?$expand=to_PurchaseOrderItem`, { allowNotFound: true })
+  return po ? orderOf(po) : null
+}
+
+/**
+ * A supplier's purchase orders that can still be invoiced, newest first, in this system's company code:
+ * [{ number, currency, openItems, netValue, items }]. For the agent, when an invoice names no purchase order.
+ * Read only. netValue = ordered quantity x price of the open items (null when SAP gives no price).
+ */
+async function findOpenPurchaseOrders (cfg, supplier, { top = 10 } = {}) {
+  const filter = `Supplier eq '${client.esc(supplier)}'` + (cfg.companyCode ? ` and CompanyCode eq '${client.esc(cfg.companyCode)}'` : '')
+  const rows = await client.get(cfg, 'order',
+    `/A_PurchaseOrder?$filter=${encodeURIComponent(filter)}&$expand=to_PurchaseOrderItem&$orderby=PurchaseOrder desc&$top=${Math.max(top * 2, 20)}`)
+  return (Array.isArray(rows) ? rows : [])
+    .map(orderOf)
+    .filter(o => !o.deleted && o.items.length)
+    .slice(0, top)
+    .map(o => {
+      const values = o.items.map(i => i.quantity * i.netPrice)
+      const netValue = values.every(Number.isFinite) ? Math.round(values.reduce((a, b) => a + b, 0) * 100) / 100 : null
+      return { number: o.number, currency: o.currency, openItems: o.items.length, netValue, items: o.items }
+    })
 }
 
 /** An invoice SAP already has for this vendor and invoice number (parked or posted). */
@@ -291,6 +315,6 @@ async function getBillingDocument (cfg, number) {
 
 module.exports = {
   findVendors, searchVendors, getVendor, findParties, searchParties, getParty, rememberAlias,
-  getPurchaseOrder, findInvoice, customerSalesAreas, customerMaterials, findSalesOrder, getBillingDocument,
+  getPurchaseOrder, findOpenPurchaseOrders, findInvoice, customerSalesAreas, customerMaterials, findSalesOrder, getBillingDocument,
   clearCache, similarity, coreName, norm
 }

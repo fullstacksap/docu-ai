@@ -55,6 +55,12 @@ entity Documents : cuid, managed {
   validationIssues    : LargeString;   // JSON: [{ field, severity, code, message, source }]
   payloadHash         : String(64);    // hash of the payload that was validated; submit sends exactly that payload
   validatedAt         : Timestamp;
+  // the checking agent (docs/agent-plan.md, section 5): the latest AI check of this document, written by the server only.
+  // agentResult is JSON: { version, fingerprint (of the field values it was about, srv/lib/agent-state.js),
+  // explanations, proposal, trace, error, ... }. History has a line for every run.
+  agentStatus         : String(12);    // null | Running | Explained | Proposed | Applied | Dismissed | Failed
+  agentResult         : LargeString;
+  agentAt             : Timestamp;
   // filled when submitted (mock for now)
   submittedRef  : String(100);
   submittedAt   : Timestamp;
