@@ -192,19 +192,6 @@ const cell = v => String(v ?? '-').replace(/\|/g, '/').replace(/\s+/g, ' ').trim
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `| ${head.map(() => '---').join(' | ')} |`, ...rows.map(r => `| ${r.map(cell).join(' | ')} |`)].join('\n')
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
-// ---- follow-up questions ------------------------------------------------------------------------
-// A question that refers back to an earlier answer ("those", "the second one", "and this month?"). The rules have no
-// memory, so they never answer one: it goes to the AI model with the chat history, or gets a clear reply without one.
-// Only asked when there IS a chat history (ask.js): without one there is nothing to refer back to.
-const FOLLOW_UP_START = /^\s*(and|but|also|same|what about|how about|only|then|so)\b/
-const FOLLOW_UP_WORDS = /\b(those|these|them|they|their|it|its|that one|this one|ones|the (first|second|third|fourth|fifth|last|previous|other|same|next) (one|ones|document|documents|invoice|invoices)|previous|earlier|above|again|instead|the rest|of (those|these|them))\b/
-
-/** true when the question refers back to an earlier answer. */
-function followUp (question) {
-  const q = ` ${String(question || '').toLowerCase().replace(/[“”"?!.,]/g, ' ').replace(/\s+/g, ' ').trim()} `
-  return FOLLOW_UP_START.test(q) || FOLLOW_UP_WORDS.test(q)
-}
-
 // ---- answering --------------------------------------------------------------------------------
 /**
  * { answer, citations, understood }
@@ -287,4 +274,4 @@ async function answer (srv, question, now = new Date()) {
   return done(`**${plural(r.total, 'document', 'documents')}**${what}${who}${when}:\n\n${table(['Document', 'Supplier', 'Invoice no.', 'Gross amount', 'Status'], rows)}${more}`)
 }
 
-module.exports = { answer, followUp, HELP, _read: { statusOf, periodOf, supplierOf, groupOf, opOf, fieldOf, read } }
+module.exports = { answer, HELP, _read: { statusOf, periodOf, supplierOf, groupOf, opOf, fieldOf, read } }

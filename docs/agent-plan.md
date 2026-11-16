@@ -935,8 +935,10 @@ Steps 1 to 4 are useful even if the agent is never switched on. Steps 1 to 7 nee
   tier is put behind the rules.
 - **Step 2** (PR #11, merged 16 Nov): pluggable providers in `llm-client.js` (AI Core on the assumed shape, external
   key, scripted model), only AI Core in `STRICT_MODE`, the classifier through the client.
-- **Step 3** (this branch): rules in front of the model in `ask.js`; follow-ups go to the model, and without one get
-  "Follow-up questions need the AI model. Please ask the full question ..." plus the help text; a model that cannot be
+- **Step 3** (PR #12): rules in front of the model in `ask.js`, always first, also in a chat. A question the rules
+  decline while there is a chat history counts as a follow-up (decided 16 Nov, replacing a word list that sent
+  "documents from IT Solutions" past the rules): it goes to the model with the history, and without one gets
+  "Follow-up questions need the AI model. Please ask the full question ..." plus the rules' reply; a model that cannot be
   reached, is stopped or too slow gives the rules' reply with one line saying so and is left alone for 5 minutes
   (`ASK_MODEL_PAUSE_MS`); the daily limit counts only model answers; `source` (`rules` | `ai`) in the answer, not
   shown in the old UI (decided 16 Nov). `LlmError` got a `kind`. The pause lives in `ask.js` for now; the agent

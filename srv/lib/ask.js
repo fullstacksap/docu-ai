@@ -4,12 +4,14 @@
  *
  *   1. RULES (ask-rules.js) answer every question they understand in full: counts, lists, totals. Instantly, the same
  *      answer every time, nothing leaves the system. Also when an AI model is configured.
- *   2. The AI MODEL answers what the rules decline, and every follow-up question ("and how many of those failed?"),
- *      which the rules cannot answer because they have no memory. The model picks read-only tools, CAP runs them as
- *      the logged-in user, the model writes the answer from the results. Max 5 rounds.
+ *   2. The AI MODEL answers what the rules decline, with the chat history. The model picks read-only tools, CAP runs
+ *      them as the logged-in user, the model writes the answer from the results. Max 5 rounds.
  *
+ * The rules always go first, also in a chat: "documents from IT Solutions" is answered by them whatever came before.
+ * A FOLLOW-UP is a question the rules decline while there is a chat history ("and last month?", "show me those from
+ * last week"): it likely refers back, and the rules have no memory.
  * Without a model (none configured, or LLM_MOCK=true) the rules' reply stands, and a follow-up gets a line saying it
- * needs the model. A model that is configured but not answering (cannot be reached, stopped, too slow) is no error
+ * needs the model in front of it. A model that is configured but not answering (cannot be reached, stopped, too slow) is no error
  * for the user: the rules' reply with one line saying the model is not available, and the model is left alone for
  * ASK_MODEL_PAUSE_MS. The answer says which tier wrote it (source: 'rules' | 'ai').
  *
@@ -165,30 +167,30 @@ async function ask (srv, req) {
   if (limited) return req.reject(429, limited)
 
   const history = parseHistory(req.data.history)
-  const isFollowUp = history.length > 0 && rules.followUp(question)
   const hasModel = llm.mode() !== 'mock'
   const available = hasModel && !modelPaused()
 
-  // ---- tier 1: the rules. Never for a follow-up: they have no memory, and would answer the question on its own.
+  // ---- tier 1: the rules, always first, also in a chat
   let ruled = null
-  if (!isFollowUp) {
-    try {
-      ruled = await rules.answer(srv, question)
-    } catch (e) {
-      log.error('ask by rules failed', e.message)
-      if (!available) return { ...rulesReply('Something went wrong while answering. Try again.'), error: true }
-    }
-    if (ruled?.understood) {
-      log.info(`ask by ${user}: answered by rules, ${ruled.citations.length} citation(s)`)
-      return rulesReply(ruled.answer, ruled.citations)
-    }
+  try {
+    ruled = await rules.answer(srv, question)
+  } catch (e) {
+    log.error('ask by rules failed', e.message)
+    if (!available) return { ...rulesReply('Something went wrong while answering. Try again.'), error: true }
   }
+  if (ruled?.understood) {
+    log.info(`ask by ${user}: answered by rules, ${ruled.citations.length} citation(s)`)
+    return rulesReply(ruled.answer, ruled.citations)
+  }
+  // declined by the rules in a chat: most likely it refers back to an earlier answer
+  const isFollowUp = history.length > 0
+  const declined = ruled?.answer || rules.HELP
 
   // ---- no model to pass it on to
   if (!available) {
     log.info(`ask by ${user}: not answered (${isFollowUp ? 'follow-up' : 'not understood by the rules'}), ${hasModel ? 'the AI model is paused' : 'no AI model'}`)
-    if (isFollowUp) return rulesReply(`${hasModel ? FOLLOW_UP_MODEL_DOWN : FOLLOW_UP_NO_MODEL}\n\n${rules.HELP}`)
-    return rulesReply(hasModel ? `${NOT_AVAILABLE}\n\n${ruled?.answer || rules.HELP}` : ruled?.answer || rules.HELP)
+    if (isFollowUp) return rulesReply(`${hasModel ? FOLLOW_UP_MODEL_DOWN : FOLLOW_UP_NO_MODEL}\n\n${declined}`)
+    return rulesReply(hasModel ? `${NOT_AVAILABLE}\n\n${declined}` : declined)
   }
 
   // ---- tier 2: the model
@@ -240,8 +242,7 @@ async function ask (srv, req) {
     if (e instanceof llm.LlmError && UNAVAILABLE_KINDS.includes(e.kind)) {
       if (PAUSE_KINDS.includes(e.kind)) pauseModel()
       log.warn(`ask by ${user}: the AI model is not available (${e.kind})${PAUSE_KINDS.includes(e.kind) ? ', paused' : ''}`)
-      if (isFollowUp) return rulesReply(`${FOLLOW_UP_MODEL_DOWN}\n\n${rules.HELP}`)
-      return rulesReply(`${NOT_AVAILABLE}\n\n${ruled?.answer || rules.HELP}`)
+      return rulesReply(`${isFollowUp ? FOLLOW_UP_MODEL_DOWN : NOT_AVAILABLE}\n\n${declined}`)
     }
     log.error('ask failed', e.message)
     // Not a 502: in production CAP replaces the text of every 5xx error with "Bad Gateway", so the user never saw
