@@ -17,7 +17,13 @@ build-parameters:
         # DOX_MODE=replay reads the recorded extractions of the sample files from test-data/dox-replay
         - node -e "require('fs').cpSync('test-data/sample-dox-job.json','gen/srv/test-data/sample-dox-job.json')"
         - node -e "require('fs').cpSync('test-data/dox-replay','gen/srv/test-data/dox-replay',{recursive:true})"
-        # stop the build if a .cds source got into the srv bundle: production must load srv/csn.json only
+        # The srv bundle is production only, but cds build copies package.json and the lock file as they are, and
+        # @sap/cds-dk then gets installed anyway: it is an optional peer of @cap-js/postgres, and npm keeps a package
+        # that is both a devDependency and someone's peer. So drop the devDependencies there and write the lock file
+        # again without peer packages. Versions stay the ones locked in the root package-lock.json.
+        - npm --prefix gen/srv pkg delete devDependencies
+        - npm --prefix gen/srv install --package-lock-only --ignore-scripts --legacy-peer-deps
+        # stop the build if a .cds source or @sap/cds-dk got into the srv bundle: production must load srv/csn.json only
         - npm run check:bundle
 
 modules:
@@ -28,7 +34,10 @@ modules:
       instances: 1
       buildpack: nodejs_buildpack
     build-parameters:
-      builder: npm-ci
+      # what the npm-ci builder runs, plus the flag the bundle's lock file was written with (see before-all)
+      builder: custom
+      commands:
+        - npm ci --omit=dev --legacy-peer-deps
     provides:
       - name: srv-api
         properties:
