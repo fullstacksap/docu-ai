@@ -103,21 +103,21 @@ server.listen(0, '127.0.0.1', async () => {
 
     fake.chatStatus = [401, 401]
     const still401 = await failed(llm.chat(hi))
-    check('a second 401 is an error, not a loop', still401 instanceof llm.LlmError && /did not accept/i.test(still401.message), still401 && still401.message)
+    check('a second 401 is an error, not a loop', still401 instanceof llm.LlmError && /did not accept/i.test(still401.message) && still401.kind === 'refused', still401 && `${still401.kind}: ${still401.message}`)
 
     // ---- failures, in plain words
     fake.chatStatus = [404]
     const stopped = await failed(llm.chat(hi))
-    check('deployment stopped or not found (404): says the AI model is not running', stopped instanceof llm.LlmError && /not running/i.test(stopped.message), stopped && stopped.message)
+    check('deployment stopped or not found (404): says the AI model is not running', stopped instanceof llm.LlmError && /not running/i.test(stopped.message) && stopped.kind === 'not-running', stopped && `${stopped.kind}: ${stopped.message}`)
     fake.chatStatus = [429]
     const busy = await failed(llm.chat(hi))
-    check('too many requests (429): says the AI model is busy', busy instanceof llm.LlmError && /busy/i.test(busy.message), busy && busy.message)
+    check('too many requests (429): says the AI model is busy', busy instanceof llm.LlmError && /busy/i.test(busy.message) && busy.kind === 'busy', busy && `${busy.kind}: ${busy.message}`)
 
     llm._resetTokens()
     fake.tokenStatus = 401
     const noToken = await failed(llm.chat(hi))
     fake.tokenStatus = 200
-    check('token refused: an LlmError in plain words', noToken instanceof llm.LlmError && /sign in to SAP AI Core/i.test(noToken.message), noToken && noToken.message)
+    check('token refused: an LlmError in plain words', noToken instanceof llm.LlmError && /sign in to SAP AI Core/i.test(noToken.message) && noToken.kind === 'refused', noToken && `${noToken.kind}: ${noToken.message}`)
     check('...and the secret is in no error message', ![still401, stopped, busy, noToken].some(e => e && e.message.includes(SECRET)))
 
     // ---- settings
