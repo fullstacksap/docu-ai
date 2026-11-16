@@ -122,6 +122,9 @@ describe('1. A question the rules only partly understand is not answered', () =>
     'Total gross and net amount by currency': 'two fields',
     // a count and an amount mixed up
     'How many documents have a gross amount?': 'a count with an amount condition',
+    // a status word at the end of a supplier name: part of the name, or the status?
+    'Show the documents from TS Supply Enterprise submitted': 'status or name',
+    'Show the documents from Express Processing': 'status or name',
     // something else entirely tacked on
     'How many documents are there and why did the last one fail?': 'a second question',
     'Show the latest documents and email them to me': 'an action'
@@ -165,9 +168,10 @@ describe('2. Questions that were answered wrongly for the same reason, and can b
     assert.match(a.answer, /I found no documents yesterday\./, a.answer)
   })
 
-  it('"Documents from TS Supply Enterprise submitted" reads the status apart from the supplier name', async () => {
-    const a = await ask('Documents from TS Supply Enterprise submitted')
-    assert.match(a.answer, /no documents with status Submitted from "ts supply enterprise"/, a.answer)
+  it('"How many documents were uploaded today?" counts today\'s documents; "uploaded" is not the status Uploaded', async () => {
+    const a = await ask('How many documents were uploaded today?')
+    assertAnswered(a, 'uploaded today')
+    assert.match(a.answer, /\*\*2\*\* documents today\./, a.answer)
   })
 })
 
