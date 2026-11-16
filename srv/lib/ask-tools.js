@@ -123,16 +123,29 @@ function checkFilter (a = {}) {
 }
 
 // ---- helpers ----------------------------------------------------------------------------------
+/**
+ * Adds the conditions that are set to a query, joined by "and". Each condition is the argument list of one .where();
+ * one that is not set is false/null/undefined and is skipped. With none set the query stays unfiltered.
+ * Every tool builds its filter with this. Do not chain .and() onto a query by hand: it throws ("Unexpected use of
+ * .and() without prior .where()") unless a .where() with something in it came first, and .where({}) does not count.
+ * That is what broke a search by date only.
+ */
+function withFilters (query, conditions) {
+  for (const condition of conditions) if (condition) query = query.where(...condition)
+  return query
+}
+const fromDay = d => `${d}T00:00:00Z`
+const toDay = d => `${d}T23:59:59Z`
+
 async function findDocs (srv, filter) {
   const { Documents } = srv.entities
-  const where = {}
-  if (filter.status) where.status = filter.status
-  let q = SELECT.from(Documents).columns('ID', 'fileName', 'status', 'createdAt').orderBy('createdAt desc').limit(MAX_SCAN)
-  q = q.where(where)
-  if (filter.dateFrom) q = q.and('createdAt >=', `${filter.dateFrom}T00:00:00Z`)
-  if (filter.dateTo) q = q.and('createdAt <=', `${filter.dateTo}T23:59:59Z`)
-  if (filter.text) q = q.and('fileName like', `%${filter.text}%`)
-  return srv.run(q)
+  const q = SELECT.from(Documents).columns('ID', 'fileName', 'status', 'createdAt').orderBy('createdAt desc').limit(MAX_SCAN)
+  return srv.run(withFilters(q, [
+    filter.status && [{ status: filter.status }],
+    filter.dateFrom && ['createdAt >=', fromDay(filter.dateFrom)],
+    filter.dateTo && ['createdAt <=', toDay(filter.dateTo)],
+    filter.text && ['fileName like', `%${filter.text}%`]
+  ]))
 }
 
 async function headerFields (srv, ids, names) {
@@ -274,11 +287,12 @@ const impl = {
     if (a.person != null && (typeof a.person !== 'string' || a.person.length > 100)) throw new Error('person must be a short text')
     if (a.limit != null && !(Number.isInteger(a.limit) && a.limit >= 1 && a.limit <= MAX_ROWS)) throw new Error(`limit must be 1..${MAX_ROWS}`)
     const { History, Documents } = srv.entities
-    let q = SELECT.from(History).columns('documentID', 'changedAt', 'userId', 'userName', 'text').orderBy('changedAt desc').limit(MAX_SCAN)
-    q = q.where(a.documentId ? { documentID: a.documentId } : {})
-    if (a.dateFrom) q = q.and('changedAt >=', `${a.dateFrom}T00:00:00Z`)
-    if (a.dateTo) q = q.and('changedAt <=', `${a.dateTo}T23:59:59Z`)
-    let rows = await srv.run(q)
+    const q = SELECT.from(History).columns('documentID', 'changedAt', 'userId', 'userName', 'text').orderBy('changedAt desc').limit(MAX_SCAN)
+    let rows = await srv.run(withFilters(q, [
+      a.documentId && [{ documentID: a.documentId }],
+      a.dateFrom && ['changedAt >=', fromDay(a.dateFrom)],
+      a.dateTo && ['changedAt <=', toDay(a.dateTo)]
+    ]))
     if (a.person) rows = rows.filter(r => contains(r.userName, a.person) || contains(r.userId, a.person))
     const limit = a.limit || MAX_ROWS
     const shown = rows.slice(0, limit)
