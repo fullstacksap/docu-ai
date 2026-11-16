@@ -240,10 +240,23 @@ a line). Code then:
   Checking the provider in code makes the decision hold without anyone remembering it. (b) is not needed for a model
   inside the company's own BTP account, and a masked vendor name cannot be matched. (c) was considered; default true
   was chosen because the agent cannot run without an AI Core deployment anyway, which is itself a deliberate step.
-- Note: Ask AI's model tier and the classifier are older and still accept the `openai` provider. Production has no
-  key, so nothing leaves today. Whether "never an external service" should be enforced there too is listed in
-  section 10 as the one new point to decide.
+- The same rule for the two older users of the model (decided 16 Nov, D27): in `STRICT_MODE`, Ask AI's model tier
+  and the classifier accept only the `aicore` provider.
 - For stakeholders: "Document data only ever goes to the AI model we host ourselves, and each customer has a switch to turn the AI checks off."
+
+**D27. In `STRICT_MODE`, Ask AI's model tier and the classifier accept only the AI Core provider**
+- What: `llm-client.js` decides it in one place. With `STRICT_MODE=true`, `provider()` never returns `openai`: an
+  `LLM_API_KEY` that is set is ignored and one line in the start-up log says so (the key itself is never logged).
+  An external `LLM_API_KEY` is for local development only. What happens then is what happens today with no key:
+  Ask AI answers by rules, the classifier decides by rules and sends unsure documents to "Needs type". Nothing fails.
+- Alternatives: (a) leave it to configuration, as the comment in `classify.js` says today ("that choice is
+  configuration and cannot be enforced here"); (b) refuse to start when an external key is set in strict mode;
+  (c) a separate setting per feature.
+- Why: every real company system runs strict, so this makes "never an external service" true for the whole app, not
+  only for the agent, and nobody has to remember it when filling in a configuration. (b) would turn a stray setting
+  into an outage. (c) is three switches for one policy. It depends on change 9 of section 7 (the classifier calling
+  `llm.chat()` instead of its own `fetch`); until that is built, the classifier would still use a key if one were set.
+- For stakeholders: "On a real company system no part of Docu AI can send document data to an outside AI service, even if someone configures a key by mistake."
 
 ---
 
@@ -575,7 +588,8 @@ how long a cold start takes.
 | 6 | Errors | Plain reasons as `LlmError`: deployment stopped or not found (404), token refused (401 after the retry), too busy (429), took too long, could not be reached. The provider's own text goes to the server log only, as today. |
 | 7 | Tool-call hygiene | If the model returns a tool call as text (a vLLM server started without a tool-call parser does this), raise "the model did not use tool calling" instead of treating it as an answer. Strip `<think>...</think>` from `content`. Keep the "one retry on an unreadable tool call" from `ask.js`, moved into the client so the agent gets it too. |
 | 8 | Scripted provider | See D24. Replaces nothing in production: without a script and without a key, `chat()` refuses exactly as it does today. |
-| 9 | `classify.js` | Its own `fetch` to the LLM is replaced by `llm.chat()`. Otherwise a deployment with only AI Core settings silently loses LLM classification. |
+| 9 | `classify.js` | Its own `fetch` to the LLM is replaced by `llm.chat()`. Otherwise a deployment with only AI Core settings silently loses LLM classification, and the strict-mode rule of D27 would not cover it. Behaviour without a model stays as it is today: the rules decide; an unsure document or a scan becomes "Needs type" and a person picks; no upload fails. Digits and e-mail addresses stay masked and only page 1 is sent, as now. |
+| 9a | Strict mode (D27) | With `STRICT_MODE=true`, `provider()` is `aicore` or none. An external `LLM_API_KEY` is ignored and logged as ignored. |
 | 10 | `test/aicore.js` | Updated to the assumed self-hosted shape (path `/v1/chat/completions`, `model` present); the test says in its header that the shape is an assumption. The old expectations stay reachable through `AICORE_CHAT_PATH` if SAP-managed models are ever used. Add: token refresh on 401, expiry, single token request under concurrency. |
 | 11 | Docs and start-up log | `README.md`, the header of `llm-client.js`, and the warning in `srv/server.js` name the provider in use (never the URL's secrets). `npm run check:llm` prints `provider`. |
 
@@ -820,7 +834,9 @@ After **every** scenario: the fake SAP's POST count is 0.
 deployment URL with the chat path; `model` sent; token reused; token refreshed after expiry; one retry after a 401;
 ten concurrent calls make one token request; the service binding is read and settings override it; the secret never
 appears in a log line or error. Existing OpenAI-compatible path unchanged. A script is ignored unless `LLM_MOCK=true`;
-`LLM_MOCK=true` without a script is "no model" exactly as today. All of this runs against the fake AI Core on
+`LLM_MOCK=true` without a script is "no model" exactly as today. Strict mode with only `LLM_API_KEY` set: `provider()` is
+none, `chat()` refuses, no request leaves (the dead local `LLM_BASE_URL` would show one); with AI Core settings as
+well: `aicore`. Not strict: `openai` as today. All of this runs against the fake AI Core on
 localhost, so it proves the client does what section 7 assumes, not that the assumption is right.
 
 ### Layer 6: Ask AI tiers
@@ -833,6 +849,9 @@ localhost, so it proves the client does what section 7 assumes, not that the ass
   `STRICT_MODE` the same. `ask-strict.test.js` and `ask-filters.test.js` keep passing unchanged.
 - Every filter combination a new intent can produce is added to `ask-filters.test.js` (the PR #8 class of error).
 - The existing `test/ask-rules.js` cases, moved into the integration suite so they run without a separate server.
+- Strict mode with an external key set: Ask AI answers by rules (`source = 'rules'`); an upload the classifier rules
+  are unsure about becomes "Needs type" with the rules' suggestion and `classifyMethod = 'rules'`; a clear invoice
+  is extracted as before. `test/classify.js` keeps passing.
 
 ### Layer 7: samples end to end (demo script and regression)
 
@@ -852,7 +871,7 @@ It cannot run until a model is deployed; until then the AI Core connection itsel
 
 ## 10. Decisions taken, and what is still to find out
 
-All 15 questions of the first draft are decided (16 Nov). Nothing here blocks the build.
+All 15 questions of the first draft, and one that came up in review (Q16), are decided (16 Nov). Nothing here blocks the build.
 
 | # | Question | Decision | Where |
 |---|---|---|---|
@@ -870,6 +889,7 @@ All 15 questions of the first draft are decided (16 Nov). Nothing here blocks th
 | Q12 | Which review screen? | The new custom page, built once. | 6 |
 | Q13 | Who sees the lookup trace? | Everyone who can open the document. | D14 |
 | Q14 | Delete `srv/lib/insights/`? | Yes, in a separate commit, not part of this work. | 1 |
+| Q16 | May Ask AI's model tier and the classifier use an external key? | Not in `STRICT_MODE`: only the AI Core provider there. An external `LLM_API_KEY` is for local development only. | D27, 7 |
 | Q15 | What may go to the model? | Field values, issue messages, SAP lookup results, to our self-hosted model on AI Core only. Never the PDF, never an external service. `AGENT_ENABLED` (default true) switches the AI checks off per deployment; the rules still run. | Scope, D25 |
 
 ### Still to find out (none blocks steps 1 to 7)
@@ -882,15 +902,6 @@ All 15 questions of the first draft are decided (16 Nov). Nothing here blocks th
 | Tolerance numbers, and whether non-PO invoices are normal | The customer's AP lead | Go-live at that customer; defaults are safe until then |
 | What Joule may be allowed to do, and how a person confirms there | Mars with stakeholders | Phase 2 |
 
-### One new point from this revision
-
-"Never an external service" is enforced for the agent in code (D25). **Ask AI's model tier and the document
-classifier still accept an external OpenAI-compatible key** (`LLM_API_KEY`), as they did before this design.
-Production has no key, so nothing leaves today. My recommended default: with `STRICT_MODE=true` (every real company
-system), those two also accept only the `aicore` provider, and an external key is for local development. Risk if that
-is wrong: a developer who relied on an external key in a strict system loses the Ask AI model tier there and falls
-back to the rules. I will build that default in step 2 unless told otherwise.
-
 ---
 
 ## 11. Suggested build order
@@ -899,7 +910,8 @@ Small steps, each with its tests, each shippable on its own. Pure refactors kept
 
 1. `ask-rules.js`: the whole-question rule, `null` when unsure, `source` in the answer. This improves production
    today, where the rules are the only tier, and needs no model.
-2. `llm-client.js`: providers (`openai`, `aicore` on the assumed shape, `scripted`); `test/aicore.js` green again
+2. `llm-client.js`: providers (`openai`, `aicore` on the assumed shape, `scripted`); the classifier moved onto
+   `llm.chat()`; the strict-mode rule (D27); `test/aicore.js` green again
    against the fake. No dependency on a real deployment.
 3. `ask.js`: rules in front of the model (tested with the scripted model).
 4. `match-rules.js` and `facts` in `check()`: tolerance, duplicate at validation, `po-absent`. Fake SAP additions.
