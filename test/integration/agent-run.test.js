@@ -357,14 +357,13 @@ describe('a model that misbehaves', () => {
     assert.match(s.aiCheck.note, /usable answer/)
   })
 
-  it('SAP fails twice in a row: Failed, "SAP could not be reached"', async () => {
-    model((params, n) => n <= 3 ? tool('searchParties', { text: `Domestic down ${n}` }) : finish(explain('x')))
+  it('SAP fails twice in a row in the middle of a run: Failed, "SAP could not be reached"', async () => {
+    // SAP goes down after the SAP check, when the model starts asking (the check itself must still reach SAP)
+    model((params, n) => { if (n === 1) sap.state.failNextGets = 100; return n <= 3 ? tool('searchParties', { text: `Domestic down ${n}` }) : finish(explain('x')) })
     const ID = await documentWith('senderName', TYPO)
-    sap.state.failNextGets = 100
-    try {
-      await checkDocument(ID).catch(() => {})
-    } finally { sap.state.failNextGets = 0 }
+    await checkDocument(ID)
     const s = await settled(ID)
+    sap.state.failNextGets = 0
     assert.equal(s.aiCheck.status, 'Failed')
     assert.match(s.aiCheck.note, /SAP could not be reached/)
   })
