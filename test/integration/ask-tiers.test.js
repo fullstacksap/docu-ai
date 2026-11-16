@@ -1,8 +1,9 @@
 'use strict'
 /**
  * Ask AI in two tiers (build step 3, docs/agent-plan.md section 8):
- *   1. the rules (srv/lib/ask-rules.js) answer every question they fully understand, model or no model
- *   2. the AI model answers what the rules decline, and every follow-up question; without a model, the reply says why
+ *   1. the rules (srv/lib/ask-rules.js) answer every question they fully understand, model or no model, chat or no chat
+ *   2. the AI model answers what the rules decline. In a chat (there is history), a question the rules decline is a
+ *      follow-up: it goes to the model with the history; without a model, the reply says that follow-ups need it
  *   npm run test:integration
  *
  * The model is the scripted one of srv/lib/llm-client.js (LLM_MOCK=true plus a script): no AI service is called.
@@ -129,7 +130,7 @@ describe('Tier 2: what the rules decline goes to the model', () => {
 })
 
 describe('Follow-up questions', () => {
-  it('with a model: a follow-up goes to the model with the chat history, even when the rules would read it', async () => {
+  it('with a model: a question the rules decline in a chat goes to the model with the chat history', async () => {
     const calls = model(() => ({ content: 'Of those, **0** failed.' }))
     const a = await ask('And how many of those failed?', HISTORY)
     assert.equal(a.answer, 'Of those, **0** failed.')
@@ -156,18 +157,55 @@ describe('Follow-up questions', () => {
     assert.match(a.answer, HELP)
   })
 
-  it('which questions count as a follow-up', () => {
-    const { followUp } = require('../../srv/lib/ask-rules')
-    assert.equal(typeof followUp, 'function', 'ask-rules exports followUp')
-    const yes = ['And how many of those failed?', 'and this month?', 'What about last week?', 'how about the submitted ones',
+  // The rules always go first, also in a chat. A follow-up is a question the rules decline while there is a history.
+  it('in a chat the rules still answer what they understand: "documents from IT Solutions" (a name with "it" in it)', async () => {
+    const calls = model()
+    const a = await ask('documents from IT Solutions', HISTORY)
+    assert.equal(a.source, 'rules')
+    assert.match(a.answer, /I found no documents from "it solutions"\./, a.answer)
+    assert.equal(calls.length, 0, 'the model was asked')
+    noModel()
+    const b = await ask('documents from IT Solutions', HISTORY)
+    assert.equal(b.source, 'rules')
+    assert.match(b.answer, /I found no documents from "it solutions"\./, b.answer)
+  })
+
+  for (const q of ['and last month?', 'show me those from last week']) {
+    it(`"${q}" in a chat is a follow-up: to the model with the history; without a model, the follow-up line`, async () => {
+      const calls = model(() => ({ content: 'The model answered the follow-up.' }))
+      const a = await ask(q, HISTORY)
+      assert.equal(a.source, 'ai', a.answer)
+      assert.equal(a.answer, 'The model answered the follow-up.')
+      assert.equal(calls.length, 1)
+      assert.ok(calls[0].messages.some(m => m.content === HISTORY[0].content), 'the history was not sent')
+      assert.equal(lastUser(calls[0]), q)
+
+      noModel()
+      const b = await ask(q, HISTORY)
+      assert.match(b.answer, /^Follow-up questions need the AI model\. Please ask the full question/, b.answer)
+      assert.match(b.answer, HELP)
+      assert.equal(b.source, 'rules')
+      assert.ok(!b.error)
+    })
+  }
+
+  it('which questions in a chat end up as follow-ups (without a model: the follow-up line), and which the rules answer', async () => {
+    const followUps = ['And how many of those failed?', 'and this month?', 'What about last week?', 'how about the submitted ones',
       'Show them', 'Which of these are from TS Supply Enterprise?', 'only the failed ones', 'the second one', 'Why did it fail?',
       'Same for this month', 'Also the submitted ones', 'Show me the previous one again', 'and the rest?', 'Sort them by amount']
-    const no = ['How many documents are there?', 'How many documents failed?', 'List the failed documents',
+    const answered = ['How many documents are there?', 'How many documents failed?', 'List the failed documents',
       'Which supplier has the most documents?', 'What is the total gross amount this month?', 'Show the documents from today',
-      'Show the latest documents', 'How many documents last month?', 'documents from ts supply enterprise', 'largest invoice',
+      'Show the latest documents', 'documents from ts supply enterprise', 'largest invoice',
       'Which documents are still waiting to be reviewed?']
-    for (const q of yes) assert.equal(followUp(q), true, `should be a follow-up: ${q}`)
-    for (const q of no) assert.equal(followUp(q), false, `should not be a follow-up: ${q}`)
+    for (const q of followUps) {
+      const a = await ask(q, HISTORY)
+      assert.match(a.answer, /^Follow-up questions need the AI model/, `should be a follow-up: ${q}\n${a.answer}`)
+    }
+    for (const q of answered) {
+      const a = await ask(q, HISTORY)
+      assert.doesNotMatch(a.answer, /Follow-up questions|I answer without an AI model/, `should be answered by the rules: ${q}\n${a.answer}`)
+      assert.equal(a.source, 'rules', q)
+    }
   })
 })
 
