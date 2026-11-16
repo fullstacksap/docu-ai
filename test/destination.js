@@ -118,7 +118,20 @@ const BEARER = /^Bearer [\w-]+\.[\w-]+\.x$/
 
   const bill = await lookup.getBillingDocument(cfg1, '90000002')
   check('destination read: a V2 date is still readable (fiscal year from the billing date)', bill && bill.fiscalYear === '2026', JSON.stringify(bill))
-  check('destination read: 404 is null', await lookup.getBillingDocument(cfg1, '99999999') === null)
+  // what CAP's remote client writes to the log while a call runs (it logs with console.warn)
+  const warned = async call => {
+    const lines = [], usual = console.warn
+    console.warn = (...args) => lines.push(args)
+    try { await call() } catch { /* only the log matters here */ } finally { console.warn = usual }
+    return lines
+  }
+  let missing
+  const quiet = await warned(async () => { missing = await lookup.getBillingDocument(cfg1, '99999999') })
+  check('destination read: 404 is null', missing === null)
+  check('...and that expected 404 is one line in the log, without a stack trace',
+    quiet.length === 1 && quiet[0].every(a => typeof a === 'string') && /A_BillingDocument\('99999999'\).*no such record \(404\)/.test(quiet[0].join(' ')), JSON.stringify(quiet))
+  const loud404 = await warned(() => client.get(cfg1, 'billing', "/A_BillingDocument('99999999')"))
+  check('a 404 the caller did not expect keeps the full error in the log', loud404.length === 1 && loud404[0].some(a => a instanceof Error && a.reason?.response?.status === 404))
   const mats = await lookup.customerMaterials(cfg1, '17100001')
   check('destination read: expanded items', mats.length === 2 && mats[1].price === 100, JSON.stringify(mats))
 
@@ -152,6 +165,8 @@ const BEARER = /^Bearer [\w-]+\.[\w-]+\.x$/
   const o = await client.get(dCfg('s4-oauth'), 'partner', "/A_Supplier?$top=1")
   check('a destination with OAuth2ClientCredentials logs in with its token', Array.isArray(o) && lastOf(r => r.path.endsWith('/A_Supplier')).headers.authorization === 'Bearer SAP-BEARER', lastOf(r => r.path.endsWith('/A_Supplier')).headers.authorization)
   check('a login SAP refuses: a clear message', /^SAP did not accept the login/.test(await rejects(client.get(dCfg('s4-wrong'), 'partner', "/A_Supplier?$top=1")) || ''))
+  const loud401 = await warned(() => lookup.getBillingDocument(dCfg('s4-wrong'), '90000002'))
+  check('...and a real error inside a "may be missing" read keeps the full error in the log', loud401.length === 1 && loud401[0].some(a => a instanceof Error && a.reason?.response?.status === 401), JSON.stringify(loud401.map(l => l.map(String))))
   check('SAP not reachable through a destination', await rejects(client.get(dCfg('s4-dead'), 'partner', "/A_Supplier?$top=1")) === 'Could not reach SAP (Grow): ECONNREFUSED')
   const READ_SLOW = 'Could not reach SAP (Grow): The operation was aborted due to timeout'
   const slowRead = await rejects(client.get(dCfg('s4-silent', { S4_TIMEOUT_MS: '300' }), 'partner', "/A_Supplier?$top=1"))

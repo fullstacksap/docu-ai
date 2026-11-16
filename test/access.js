@@ -1,7 +1,8 @@
 'use strict'
 /**
  * Access test: documents are shared (everyone reads, edits and deletes all, until submitted), but only the creator
- * or an admin can replace a document's file. Notifications stay private. * The default dev login cannot tell users apart, so this needs the "multiuser" profile
+ * or an admin can replace a document's file. Notifications stay private.
+ * The default dev login cannot tell users apart, so this needs the "multiuser" profile
  * (mock users ana, ben and ceo=admin, see package.json; not alice or bob: CAP gives those built-in roles):
  *
  *   LLM_MOCK=true NODE_ENV=multiuser npm start            (one terminal; LLM_MOCK: Ask AI must not call a real model,

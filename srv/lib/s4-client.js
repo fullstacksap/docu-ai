@@ -13,6 +13,7 @@ const SERVICES = {
   billing: '/sap/opu/odata/sap/API_BILLING_DOCUMENT_SRV'
 }
 
+const { AsyncLocalStorage } = require('node:async_hooks')
 const cds = require('@sap/cds')
 const { S4Error } = require('./errors')
 const destination = require('./destination')
@@ -112,6 +113,21 @@ function remote (cfg, service) {
   return remotes.get(key)
 }
 
+// CAP's remote client logs every failed request as a warning, with two stack traces and the whole request, before
+// this file can say that the 404 of an allowNotFound read is an answer ("SAP has no such record"), not a failure.
+// For that one warning the log becomes one line. Every other warning of the remote client stays as CAP writes it.
+const expected404 = new AsyncLocalStorage() // holds what is being read, only while an allowNotFound read is running
+let quietInstalled = false
+function quietExpected404 () {
+  if (quietInstalled) return
+  quietInstalled = true
+  cds.log('remote').setFormat((label, level, ...args) => {
+    const reading = expected404.getStore()
+    if (reading && args.length === 1 && args[0]?.reason?.response?.status === 404) args = [`${reading}: SAP has no such record (404)`]
+    return cds.log.format(label, level, ...args)
+  })
+}
+
 async function sendViaRemote (cfg, service, method, path, { data, headers = {}, allowNotFound = false } = {}) {
   const sep = path.includes('?') ? '&' : '?'
   // destination.js still looks at the destination first: its plain-language problems (does not exist, unsupported login,
@@ -126,7 +142,10 @@ async function sendViaRemote (cfg, service, method, path, { data, headers = {}, 
     const srv = await remote(cfg, service)
     // the Cloud SDK also sends the destination's sap-client as a header: it must agree with the URL
     const client = cfg.destination && sapClient ? { 'sap-client': sapClient } : {}
-    return await srv.send({ ...request, headers: { accept: 'application/json', ...client, ...headers } })
+    const send = () => srv.send({ ...request, headers: { accept: 'application/json', ...client, ...headers } })
+    if (!allowNotFound) return await send()
+    quietExpected404() // here, not when this file loads: by now CAP has read its log settings and will not reset the format
+    return await expected404.run(`${method} ${REMOTE[service]}${path.split('?')[0]} (${cfg.target})`, send)
   } catch (e) {
     const res = e.reason?.response
     if (!res?.status) {
