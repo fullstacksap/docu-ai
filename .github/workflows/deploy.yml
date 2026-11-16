@@ -22,12 +22,11 @@ jobs:
         run: npx cds deploy
       - name: Smoke test (mock mode)
         run: |
-          npm start &
+          # the two tests ask 10 questions within a minute, exactly the default limit per user: leave room
+          ASK_LIMIT_PER_MIN=100 npm start &
           for i in $(seq 1 30); do curl -sf localhost:4004/odata/v4/review/ >/dev/null && break; sleep 1; done
           npm test
-      - name: Ask rules test (known to fail, does not block; srv/lib/ask-rules.js is not wired into the Ask handler)
-        continue-on-error: true
-        run: npm run test:askrules
+          npm run test:askrules
       - name: Access test (two users and an admin)
         run: |
           NODE_ENV=multiuser PORT=4005 npm start &
@@ -52,6 +51,8 @@ jobs:
           S4_MOCK_FAIL=true PORT=4006 npm start &
           for i in $(seq 1 30); do curl -sf localhost:4006/odata/v4/review/ >/dev/null && break; sleep 1; done
           BASE=http://localhost:4006/odata/v4/review npm run test:submit-failure
+      - name: Integration tests in one process (cds.test), with Ask AI in strict mode without an AI key
+        run: npm run test:integration
       # Last, because the build reinstalls node_modules. mbt runs the before-all commands of mta.yaml, which end with
       # check:bundle (no .cds files in gen/srv); then the model is loaded from gen/srv the way production loads it.
       - name: Production build check (the bundle that would be deployed)

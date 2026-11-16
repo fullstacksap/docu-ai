@@ -1,5 +1,5 @@
 'use strict'
-// STRICT_MODE: with nothing configured, DOX, SAP submit and Ask AI refuse instead of returning sample data.
+// STRICT_MODE = never show sample or fake data: with nothing configured, DOX and SAP submit refuse instead of returning samples.
 process.env.STRICT_MODE = 'true'
 for (const k of ['DOX_URL', 'DOX_CLIENT_ID', 'LLM_API_KEY', 'OPENROUTER_API_KEY', 'S4_GROW_URL', 'S4_RISE_URL']) delete process.env[k]
 const dox = require('../srv/lib/dox')
@@ -14,12 +14,13 @@ const rejects = async (fn, re) => { try { await fn(); return null } catch (e) { 
 ;(async () => {
   check('extraction refuses (no sample invoice)', !!(await rejects(() => dox.extract(Buffer.from('x'), { fileName: 'a.pdf' }), /not configured/)))
   check('submit refuses (no fake MOCK reference)', !!(await rejects(() => s4.submit({ header: {}, items: [] }, 'k'), /not configured/)))
-  check('Ask AI refuses (no canned answer)', !!(await rejects(() => llm.chat({ messages: [{ role: 'user', content: 'hi' }], tools: [] }), /not switched on/)))
+  // Ask AI without a key answers from the documents by rules (real data, test/integration/ask-strict.test.js).
+  // The AI client itself has no pretend model, in strict mode or out of it.
   const refused = await llm.chat({ messages: [{ role: 'user', content: 'hi' }], tools: [] }).catch(e => e)
-  check('...and the reason reaches the user (an LlmError, which ask.js shows)', refused instanceof llm.LlmError, refused && refused.message)
+  check('the AI client makes up no answer without a key', refused instanceof llm.LlmError && /No AI model is configured/.test(refused.message), refused && refused.message)
   delete process.env.STRICT_MODE
-  const demo = await llm.chat({ messages: [{ role: 'user', content: 'hi' }], tools: [] })
-  check('without STRICT_MODE the demo answer still works', demo.toolCalls.length === 1)
+  const relaxed = await llm.chat({ messages: [{ role: 'user', content: 'hi' }], tools: [] }).catch(e => e)
+  check('...and none without STRICT_MODE either', relaxed instanceof llm.LlmError, relaxed && relaxed.message)
   process.env.STRICT_MODE = 'true'
   const v = await validateDoc('invoice', [], { target: 'Grow' })
   check('validation still runs format checks without fake SAP data', typeof v.valid === 'boolean' && Array.isArray(v.issues))

@@ -19,6 +19,7 @@ review, batch upload) stay custom, isolated in clearly named folders.
 | 4 | Actions (`validate`, `submit`, `setType`, also `extract`, `setSupplier`) stay bound actions on Documents (already the case, nothing to convert) | Unbound functions | FE shows bound actions as buttons with no UI code |
 | 5 | Handlers split by concern under `srv/handlers/` | One review-service.js | Each file has one reason to change; easier to review and test |
 | 6 | Tests with `cds.test` + a fake SAP | Manual testing | The next owner can change things without fear |
+| 7 | `STRICT_MODE` means "never show sample or fake data", nothing more. DOX and SAP submit still refuse when they are not configured, because the only thing they could return is a sample. Ask AI without an AI key answers by fixed rules (`srv/lib/ask-rules.js`), in strict mode too | Keep the old meaning ("a feature that is not configured is off"), so Ask AI refuses without a key; keep the canned mock answer outside strict mode | The rule answers are real data, read through the same read-only tools as the AI and as the logged-in user, and nothing leaves the system. The company runs strict with no AI key until a provider is approved: under the old meaning its users got nothing from Ask AI. The canned answer was removed: nothing could reach it any more, and it was the one fake answer left |
 
 ## Target structure
 
@@ -45,6 +46,14 @@ docs/                  this plan, how-to-add-a-field, how-to-add-a-doc-type, how
 2. **List Report + Object Page** (3–4 days): annotations, value help, criticality, actions.
 3. **Review screen as custom page** (3–4 days): move and split the controller.
 4. **Handover pack** (1–2 days): README how-tos, local run with fake SAP.
+
+## Later (decided not to build now)
+
+- **Rules as the first tier in front of the AI model.** Today it is one or the other: with an AI key every question goes to
+  the model, without one every question goes to the rules (`srv/lib/ask-rules.js`). Later the rules could answer first even
+  when a key is set (counts, lists, totals: exact, instant, free, nothing sent out) and only questions they do not
+  understand would go to the model. Not built now: it changes answers for users who have the AI today, and the rules would
+  first need a reliable "I do not understand this" signal instead of the help text. The AI path is unchanged.
 
 ## Needed from Mars
 

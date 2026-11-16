@@ -3,6 +3,9 @@
  * The "ask" action: the AI picks read-only tools, CAP runs them as the logged-in user,
  * the AI writes the answer from the results. Max 5 rounds.
  *
+ * Without an AI model (no key, or LLM_MOCK=true) the question is answered by fixed rules instead (ask-rules.js):
+ * the same tools, the same user, real data, nothing leaves the system. So it also answers in STRICT_MODE.
+ *
  * Env vars:
  *   ASK_LIMIT_PER_MIN   questions per user per minute, default 10
  *   ASK_LIMIT_PER_DAY   questions per user per day, default 100
@@ -10,6 +13,7 @@
 const cds = require('@sap/cds')
 const llm = require('./llm-client')
 const tools = require('./ask-tools')
+const rules = require('./ask-rules')
 
 const MAX_ROUNDS = 5
 const MAX_HISTORY = 10
@@ -125,6 +129,18 @@ async function chat (args) {
   }
 }
 
+/** No AI model: answer from the documents with fixed rules. Same result shape as the AI path; rules give no cards or buttons. */
+async function askByRules (srv, question, user) {
+  try {
+    const { answer, citations } = await rules.answer(srv, question)
+    log.info(`ask by ${user}: answered by rules (no AI model), ${citations.length} citation(s)`)
+    return { answer, citations, cards: [], actions: [] }
+  } catch (e) {
+    log.error('ask by rules failed', e.message)
+    return { answer: 'Something went wrong while answering. Try again.', citations: [], cards: [], actions: [], error: true }
+  }
+}
+
 /** Handler for the unbound action ask(question, history). `srv` is the ReviewService. */
 async function ask (srv, req) {
   const question = String(req.data.question || '').trim()
@@ -134,6 +150,8 @@ async function ask (srv, req) {
   const user = req.user?.id || 'anonymous'
   const limited = rateLimit(user)
   if (limited) return req.reject(429, limited)
+
+  if (llm.mode() === 'mock') return askByRules(srv, question, user)
 
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT },
