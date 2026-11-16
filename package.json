@@ -41,6 +41,7 @@
     "test:classifystep": "node test/classify-step.js",
     "test:aicore": "node test/aicore.js",
     "test:llm": "node test/llm-providers.js",
+    "test:match": "node test/match.js",
     "check:bundle": "node test/bundle-check.js",
     "test:prodmodel": "node test/prod-model.js",
     "test:approuter": "node test/approuter-browser.js"
