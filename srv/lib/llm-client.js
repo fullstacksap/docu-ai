@@ -43,7 +43,17 @@
 const cds = require('@sap/cds')
 const strict = require('./strict')
 
-class LlmError extends Error {}
+/**
+ * Every failure of a model call. kind says what happened, so a caller can decide without reading the message:
+ *   unreachable  the service could not be reached       timeout   it took too long
+ *   not-running  AI Core has no running deployment       busy      too many requests (429)
+ *   refused      the sign-in was not accepted            no-model  no model is configured
+ *   tool-text    the model wrote a tool call as text     error     anything else
+ */
+class LlmError extends Error {
+  constructor (message, kind = 'error') { super(message); this.kind = kind }
+}
+const timeoutOrUnreachable = e => e?.name === 'TimeoutError' ? 'timeout' : 'unreachable'
 
 const log = () => cds.log('llm')
 const trimSlash = s => String(s || '').replace(/\/+$/, '')
@@ -96,7 +106,7 @@ function readMessage (msg, tools) {
   })
   const content = typeof msg.content === 'string' ? withoutThinking(msg.content) || null : null
   if (!toolCalls.length && toolCallAsText(content, tools)) {
-    throw new LlmError('The AI model did not use tool calling: it wrote the tool call as text. The model server has to be started with tool calling switched on.')
+    throw new LlmError('The AI model did not use tool calling: it wrote the tool call as text. The model server has to be started with tool calling switched on.', 'tool-text')
   }
   return { content, toolCalls }
 }
@@ -117,7 +127,7 @@ async function post (url, headers, body, { timeout, fetchImpl }) {
       signal: AbortSignal.timeout(timeout)
     })
   } catch (e) {
-    throw new LlmError(e?.name === 'TimeoutError' ? 'The AI service took too long to answer.' : 'The AI service could not be reached.')
+    throw new LlmError(e?.name === 'TimeoutError' ? 'The AI service took too long to answer.' : 'The AI service could not be reached.', timeoutOrUnreachable(e))
   }
   if (!res.ok) {
     let detail = ''
@@ -137,9 +147,9 @@ function requestBody ({ messages, tools, maxTokens }, model) {
 }
 
 /** The provider's own explanation goes to the server log only: never to the browser, and never a key or a token. */
-function refuse (status, detail, what, message) {
+function refuse (status, detail, what, message, kind = 'error') {
   log().warn(`${what}: error ${status}: ${detail}`)
-  return new LlmError(message || `The AI service returned an error (${status}). The server log has the details.`)
+  return new LlmError(message || `The AI service returned an error (${status}). The server log has the details.`, kind)
 }
 
 // ---- provider: openai (any OpenAI-compatible service with a key) -----------------------------------------
@@ -172,14 +182,14 @@ async function fetchToken (env, { fetchImpl, timeout }) {
       signal: AbortSignal.timeout(timeout)
     })
   } catch (e) {
-    throw new LlmError(e?.name === 'TimeoutError' ? 'SAP AI Core took too long to sign in.' : 'SAP AI Core could not be reached to sign in.')
+    throw new LlmError(e?.name === 'TimeoutError' ? 'SAP AI Core took too long to sign in.' : 'SAP AI Core could not be reached to sign in.', timeoutOrUnreachable(e))
   }
   let json = null
   if (res.ok) { try { json = await res.json() } catch { json = null } }
   if (!res.ok || !json?.access_token) {
     // the answer of a token service can repeat what it was sent: only the status is logged
     log().warn(`SAP AI Core token request failed with status ${res.status}. Check AICORE_AUTH_URL, AICORE_CLIENT_ID and AICORE_CLIENT_SECRET.`)
-    throw new LlmError(`Could not sign in to SAP AI Core (${res.status}). Check the AI Core settings.`)
+    throw new LlmError(`Could not sign in to SAP AI Core (${res.status}). Check the AI Core settings.`, 'refused')
   }
   return { token: json.access_token, until: Date.now() + (Number(json.expires_in) || 0) * 1000 - SAFETY_MS }
 }
@@ -214,9 +224,9 @@ async function aicoreChat (params, { env, fetchImpl, timeout }) {
   if (r.status === 400 && UNREADABLE_TOOL_CALL.test(r.detail || '')) r = await send()
   if (r.status >= 300) {
     const what = `SAP AI Core deployment ${env.AICORE_DEPLOYMENT_ID}`
-    if (r.status === 401 || r.status === 403) throw refuse(r.status, r.detail, what, `SAP AI Core did not accept the sign-in (${r.status}). Check the AI Core settings and the resource group.`)
-    if (r.status === 404) throw refuse(r.status, r.detail, what, 'The AI model is not running: SAP AI Core has no running deployment with this id.')
-    if (r.status === 429) throw refuse(r.status, r.detail, what, 'The AI model is busy. Try again in a moment.')
+    if (r.status === 401 || r.status === 403) throw refuse(r.status, r.detail, what, `SAP AI Core did not accept the sign-in (${r.status}). Check the AI Core settings and the resource group.`, 'refused')
+    if (r.status === 404) throw refuse(r.status, r.detail, what, 'The AI model is not running: SAP AI Core has no running deployment with this id.', 'not-running')
+    if (r.status === 429) throw refuse(r.status, r.detail, what, 'The AI model is busy. Try again in a moment.', 'busy')
     throw refuse(r.status, r.detail, what)
   }
   return readMessage(r.message, params.tools)
@@ -246,7 +256,7 @@ async function chat (params, opts = {}) {
     // There is no pretend model. ask.js does not get here: it answers by rules instead.
     default: throw new LlmError(ignoredKey(env)
       ? 'No AI model is configured: STRICT_MODE is on, so the external LLM_API_KEY is not used. Only a model on SAP AI Core is.'
-      : 'No AI model is configured (no SAP AI Core settings and no LLM_API_KEY).')
+      : 'No AI model is configured (no SAP AI Core settings and no LLM_API_KEY).', 'no-model')
   }
 }
 

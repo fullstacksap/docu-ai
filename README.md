@@ -147,7 +147,10 @@ cf deploy mta_archives/doc-extractor_0.1.0.mtar -e company.mtaext -f
 - Edit the route in `company.mtaext` first (`docu-ai-CHANGE-ME`, in two places).
 - `STRICT_MODE=true`: sample or fake data is never shown. No DOX settings = extraction refuses; no SAP settings = submit refuses.
   Without an AI model Ask AI still works: it answers a fixed set of questions (counts, lists, totals per currency or
-  supplier) from the real documents, and nothing leaves the system (`srv/lib/ask-rules.js`). The document type is then
+  supplier) from the real documents, and nothing leaves the system (`srv/lib/ask-rules.js`). With a model, those
+  questions are still answered by the rules, also in a chat; the model gets only what the rules decline, with the chat
+  history. Without a model, a question the rules decline in a chat gets a line asking for the full question. If the
+  model cannot be reached, Ask AI says so and keeps answering by rules. The document type is then
   decided by rules alone; an unsure document waits in "Needs type" for a person.
   **In strict mode the only AI model used is our own on SAP AI Core** (`AICORE_AUTH_URL`, `AICORE_CLIENT_ID`,
   `AICORE_CLIENT_SECRET`, `AICORE_API_URL`, `AICORE_DEPLOYMENT_ID`, optional `AICORE_RESOURCE_GROUP` and `LLM_MODEL`).
