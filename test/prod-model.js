@@ -55,4 +55,6 @@ check('it runs as production from gen/srv', out.profiles.includes('production') 
 check('production loads the model from srv/csn.json only', out.sources.length === 1 && out.sources[0] === 'srv/csn.json', out.sources.join(', '))
 check('the model loads', !out.error, (out.error || '').slice(0, 300))
 check('the model has ReviewService', (out.services || []).includes('ReviewService'), (out.services || []).join(', '))
+// only meaningful once mbt has installed the bundle; before that there is no node_modules to look at
+if (fs.existsSync(own)) check('the installed bundle has no @sap/cds-dk (build tool, not needed in production)', !fs.existsSync(path.join(BUNDLE, 'node_modules', '@sap', 'cds-dk')))
 done()

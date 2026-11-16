@@ -1,12 +1,15 @@
 'use strict'
 /**
- * Build check: the srv bundle (gen/srv) must not contain .cds sources.
+ * Build check: the srv bundle (gen/srv) must not contain .cds sources, and must not install build tools.
  *   npx cds build --production   (or mbt build, which runs this as its last before-all step)
  *   npm run check:bundle
  *
  * In production CAP loads the compiled model, gen/srv/srv/csn.json. Any .cds file that lands next to it (for example
  * a copy of app/documents/annotations.cds) is picked up as a second model source, its `using ... from '../../srv/...'`
  * cannot be resolved there, and the app crashes at start. node_modules is skipped: packages ship their own .cds files.
+ *
+ * @sap/cds-dk is the build tool (35 MB, with its own express and handlebars). Production never loads it, so the
+ * bundle's package.json and lock file must not ask npm for it (see the before-all commands in mta.yaml).
  */
 const fs = require('fs')
 const path = require('path')
@@ -32,3 +35,21 @@ if (found.length) {
   process.exit(1)
 }
 console.log('PASS  gen/srv contains no .cds files outside node_modules')
+
+const DK = '@sap/cds-dk'
+const json = file => JSON.parse(fs.readFileSync(path.join(BUNDLE, file), 'utf8'))
+const dev = Object.keys(json('package.json').devDependencies || {})
+const locked = Object.keys(json('package-lock.json').packages || {}).filter(p => p === 'node_modules/' + DK || p.endsWith('/node_modules/' + DK))
+const installed = fs.existsSync(path.join(BUNDLE, 'node_modules', ...DK.split('/')))
+const why = [
+  dev.length && `gen/srv/package.json still has devDependencies (${dev.join(', ')})`,
+  locked.length && `gen/srv/package-lock.json still lists ${DK}`,
+  installed && `gen/srv/node_modules/${DK} is installed`
+].filter(Boolean)
+if (why.length) {
+  console.error(`FAIL  the srv bundle would ship ${DK} or other build tools to production:`)
+  for (const w of why) console.error('      ' + w)
+  console.error('      See the before-all commands and the doc-extractor-srv builder in mta.yaml.')
+  process.exit(1)
+}
+console.log(`PASS  gen/srv does not ask for ${DK} or devDependencies` + (fs.existsSync(path.join(BUNDLE, 'node_modules')) ? ', and it is not installed' : ''))
