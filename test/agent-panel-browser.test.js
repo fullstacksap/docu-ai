@@ -12,7 +12,9 @@
  * Each state is opened the way a person opens it (the review route) and checked by what is on the screen:
  *   Off (no model, production today) · Running, which turns into a result without a reload · a verified proposal:
  *   before -> after, the dry run, the lookups as steps; Apply, then the SAP check passes and Submit's note says
- *   "post" · Dismiss · Outdated · Failed · a result of the rules-based check ("Exact check · no AI")
+ *   "post" · Dismiss · Outdated · Failed · the exact check without a model ("Exact check · no AI"), Apply ·
+ *   the exact check with what the AI added as its own part ("AI check", "AI can make mistakes"), and that part
+ *   hidden while the AI check is switched off
  * After all of it the fake SAP has received no POST: the panel never submits.
  * SHOT_DIR=<folder> saves a screenshot of every state.
  */
@@ -123,11 +125,14 @@ const button = name => panel().getByRole('button', { name })
 before(async () => {
   sap = await fake.start()
   process.env.S4_GROW_URL = sap.url
+  // two close names and two open POs with the invoice's amount: the exact check is not sure, so the model's proposal
+  // is the AI part on top of it; one clearly close name with its own PO: the exact check proposes by itself
   sap.state.vendors.push({ Supplier: '100010', SupplierName: 'Domestic MY Supplier 1', PostingIsBlocked: false })
-  sap.state.orders['4500000174'] = {
-    PurchaseOrder: '4500000174', Supplier: '100010', DocumentCurrency: 'MYR', CompanyCode: '1710',
-    to_PurchaseOrderItem: { results: [{ PurchaseOrderItem: '10', OrderQuantity: '1', PurchaseOrderQuantityUnit: 'PC', OrderPriceUnit: 'PC', NetPriceAmount: '980.00', NetPriceQuantity: '1', Material: 'TG0011' }] }
-  }
+  sap.state.vendors.push({ Supplier: '100011', SupplierName: 'Domestic MY Supplier 2', PostingIsBlocked: false })
+  sap.state.vendors.push({ Supplier: '100020', SupplierName: 'Uniq Supplies Trading Sdn Bhd', PostingIsBlocked: false })
+  const item = { PurchaseOrderItem: '10', OrderQuantity: '1', PurchaseOrderQuantityUnit: 'PC', OrderPriceUnit: 'PC', NetPriceAmount: '980.00', NetPriceQuantity: '1', Material: 'TG0011' }
+  const order = (number, supplier) => ({ PurchaseOrder: number, Supplier: supplier, DocumentCurrency: 'MYR', CompanyCode: '1710', to_PurchaseOrderItem: { results: [{ ...item }] } })
+  Object.assign(sap.state.orders, { 4500000174: order('4500000174', '100010'), 4500000188: order('4500000188', '100010'), 4500000190: order('4500000190', '100020') })
   if (SHOT_DIR) fs.mkdirSync(SHOT_DIR, { recursive: true })
   const { chromium } = require('playwright-core')
   browser = await chromium.launch()
@@ -147,7 +152,8 @@ after(async () => {
 describe('the AI check panel on the review screen', () => {
   it('Off (no AI model, as in production today): one line, no buttons', async () => {
     llm._setScript(null)   // LLM_MOCK without a script: no model at all
-    const ID = await documentWith('senderName', 'Domestic MY Suplier 1')
+    // a PO of another vendor: nothing for the exact check either (a misspelt name would be its case)
+    const ID = await documentWith('purchaseOrderNumber', '4100000189')
     await open(ID)
     await waitText(/AI check.*Off/)
     const text = await panelText()
@@ -172,20 +178,24 @@ describe('the AI check panel on the review screen', () => {
   })
 
   let proposedId
-  it('a verified proposal: the explanation, before -> after, the dry run, the lookups as steps, Apply and Dismiss', async () => {
+  it('the exact check is not sure, the AI proposes: two labelled parts; the AI\'s explanation, before -> after, the dry run, its lookups; Apply and Dismiss', async () => {
     proposeSupplier()
     proposedId = await documentWith('senderName', 'Domestic MY Suplier 1')
     await call('POST', `/Documents(${proposedId})/ReviewService.checkDocument`, {})
     assert.equal((await settled(proposedId)).aiCheck.status, 'Proposed')
     await open(proposedId)
-    await waitText(/Suggested change/)
+    await waitText(/Suggested change \(AI\)/)
     const text = await panelText()
+    assert.match(text, /^Exact check · no AI/)
+    assert.match(text, /Closest names: Domestic MY Supplier 1 \(100010\) 0\.95; Domestic MY Supplier 2 \(100011\) 0\.89/)
+    assert.match(text, /AI check.*Suggestion.*AI can make mistakes/)
     assert.match(text, /SAP spells the name "Domestic MY Supplier 1"\./)
     assert.match(text, /SAP supplier.*\(none\).*→.*Domestic MY Supplier 1 \(100010\)/)
     assert.match(text, /With this change the document passes the SAP check/)
+    assert.ok(text.indexOf('Closest names') < text.indexOf('AI can make mistakes'), 'the exact check comes first')
     assert.ok(await button('Apply suggestion').isVisible())
     assert.ok(await button('Dismiss').isVisible())
-    await panel().getByText(/Show lookups \(2\)/).click()
+    await panel().getByText(/Show AI lookups \(2\)/).click()
     await waitText(/1\. Searched the SAP suppliers for "Domestic MY Suplier"/)
     await waitText(/2\. Read SAP supplier 100010/)
     await shot('proposed')
@@ -228,7 +238,7 @@ describe('the AI check panel on the review screen', () => {
     await setField(ID, 'documentDate', '2026-01-01')
     await open(ID)
     await waitText(/Outdated/)
-    assert.match(await panelText(), /The fields changed after this AI check/)
+    assert.match(await panelText(), /The fields changed after this check/)
     assert.equal(await button('Apply suggestion').count(), 0)
     assert.ok(await button('Check again').isVisible())
     await shot('outdated')
@@ -245,23 +255,42 @@ describe('the AI check panel on the review screen', () => {
     await shot('failed')
   })
 
-  it('a result of the rules-based check, with the AI off: labelled "Exact check · no AI", Apply works', async () => {
+  it('the exact check alone, no AI model: labelled "Exact check · no AI", no AI disclaimer, Apply works', async () => {
     llm._setScript(null)
-    const ID = await documentWith('senderName', 'Domestic MY Suplier 1 yy')
-    await storeResult(ID, 'Proposed', {
-      source: 'rules',
-      explanations: [{ issueCode: 'vendor', text: 'SAP has one supplier with this name apart from one letter.' }],
-      proposal: { changes: [{ kind: 'setSupplier', supplier: '100010', toName: 'Domestic MY Supplier 1', from: null }], reason: 'One SAP supplier matches.', summary: 'Use SAP supplier 100010 (Domestic MY Supplier 1).', after: { valid: true, remainingCodes: [], remaining: [] } },
-      trace: [{ step: 1, text: 'Compared the name with the SAP suppliers: one differs by one letter', ok: true, ms: 2 }]
-    })
+    const ID = await documentWith('senderName', 'Uniq Supplies Tradng')
+    await setField(ID, 'purchaseOrderNumber', '4500000190')
+    await call('POST', `/Documents(${ID})/ReviewService.checkDocument`, {})
+    assert.equal((await settled(ID)).aiCheck.source, 'rules')
     await open(ID)
-    await waitText(/Exact check · no AI/)
+    await waitText(/Exact check · no AI.*Suggestion/)
     const text = await panelText()
-    assert.doesNotMatch(text, /AI check/, 'labelled as the AI check')
-    assert.doesNotMatch(text, /No AI model is configured/, 'the AI\'s Off note on a rules result')
+    assert.match(text, /closest name is Uniq Supplies Trading Sdn Bhd \(100020\), similarity 0\.95/)
+    assert.match(text, /SAP supplier.*\(none\).*→.*Uniq Supplies Trading Sdn Bhd \(100020\)/)
+    assert.doesNotMatch(text, /AI check|AI can make mistakes/, 'an AI label on the exact check')
+    assert.doesNotMatch(text, /No AI model is configured/, 'the AI\'s Off note on an exact check')
     await shot('rules')
     await button('Apply suggestion').click()
     await waitText(/Applied by Alice/)
+  })
+
+  it('the exact check with an AI part, then the AI check switched off: only the AI part disappears', async () => {
+    script(() => finish({ explanations: [{ issueCode: 'vendor', text: 'Two SAP suppliers differ only in the last digit; the bank account fits 100010.' }] }))
+    const ID = await documentWith('senderName', 'Domestic MY Supplier 9')
+    await call('POST', `/Documents(${ID})/ReviewService.checkDocument`, {})
+    assert.ok((await settled(ID)).aiCheck.ai, 'an AI part')
+    await open(ID)
+    await waitText(/AI can make mistakes.*bank account fits 100010/)
+    await shot('rules-with-ai')
+    process.env.AGENT_ENABLED = 'false'
+    try {
+      await page.goto('about:blank')   // the same route again would not reload the screen
+      await open(ID)
+      await waitText(/Exact check · no AI/)
+      const text = await panelText()
+      assert.match(text, /Closest names/)
+      assert.doesNotMatch(text, /AI check|AI can make mistakes|bank account/)
+      await shot('rules-ai-off')
+    } finally { process.env.AGENT_ENABLED = '' }
   })
 
   it('no script error on any of these pages, and nothing was posted to SAP', () => {
