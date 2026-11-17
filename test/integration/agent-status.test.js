@@ -79,7 +79,8 @@ const scriptedModel = () => { process.env.LLM_MOCK = 'true'; llm._setScript(() =
 const TOP = ['aiCheck', 'check', 'docType', 'documentId', 'fileName', 'readyToSubmit', 'sapReference', 'stage', 'status', 'submitNote', 'target']
 const CHECK = ['checkedAt', 'problems', 'result']
 // step 6 (the AI check panel): source, the fingerprint Apply is checked against, readable steps, the decision, the buttons
-const AI = ['canApply', 'canCheckAgain', 'canDismiss', 'checkedAt', 'decision', 'explanations', 'fingerprint', 'note', 'source', 'status', 'steps', 'suggestion']
+// ai: what the AI model added to the exact check (D43 to D59), null when nothing or while the AI is off
+const AI = ['ai', 'canApply', 'canCheckAgain', 'canDismiss', 'checkedAt', 'decision', 'explanations', 'fingerprint', 'note', 'source', 'status', 'steps', 'suggestion']
 const assertShape = s => {
   assert.deepEqual(Object.keys(strip(s)).sort(), TOP, JSON.stringify(s))
   assert.deepEqual(Object.keys(strip(s.check)).sort(), CHECK)

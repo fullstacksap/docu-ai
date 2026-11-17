@@ -8,6 +8,11 @@
  * One process (cds.test), an in-memory database, DOX replay of samples-grow/01 (Domestic MY Supplier 1, PO 4500000174),
  * the fake SAP. Each scenario uploads its own copy and breaks one field, so it has its own problem to look at.
  * After every scenario nothing was posted to SAP.
+ *
+ * Since the exact check (agent-rules.js, D43 to D59) runs before the model, the loop is tested on a problem the rules
+ * have no answer for: the invoice names a PO of another vendor (po-vendor). The model's result is then stored alone,
+ * as before. A misspelt vendor and a PO SAP does not know are cases the rules look at first; there the model gets
+ * only what they could not resolve, and its result is the separate part agentResult.ai (aiCheck.ai).
  */
 const { describe, it, before, beforeEach, after } = require('node:test')
 const assert = require('node:assert/strict')
@@ -95,16 +100,19 @@ const tripwire = () => model(() => { throw new Error('the AI model was asked') }
 const finish = args => ({ toolCalls: [{ name: 'finish', arguments: args }] })
 const tool = (name, args) => ({ toolCalls: [{ name, arguments: args }] })
 const explain = text => ({ explanations: [{ issueCode: 'vendor', text }] })
-const TYPO = 'Domestic MY Suplier 1'   // the vendor's name, misspelt: no automatic match in SAP
+const TYPO = 'Domestic MY Suplier 1'   // the vendor's name, misspelt: no automatic match in SAP (two close names: the rules are not sure)
+const OTHER_PO = '4100000189'          // a PO of supplier 100001, not of this invoice's 100010: po-vendor, nothing for the rules
 
 before(async () => {
   sap = await fake.start()
   process.env.S4_GROW_URL = sap.url
   sap.state.vendors.push({ Supplier: '100010', SupplierName: 'Domestic MY Supplier 1', PostingIsBlocked: false })
-  sap.state.orders['4500000174'] = {
-    PurchaseOrder: '4500000174', Supplier: '100010', DocumentCurrency: 'MYR', CompanyCode: '1710',
-    to_PurchaseOrderItem: { results: [{ PurchaseOrderItem: '10', OrderQuantity: '1', PurchaseOrderQuantityUnit: 'PC', OrderPriceUnit: 'PC', NetPriceAmount: '980.00', NetPriceQuantity: '1', Material: 'TG0011' }] }
-  }
+  // a second close name: the exact check is not sure about TYPO and leaves it to the model
+  sap.state.vendors.push({ Supplier: '100011', SupplierName: 'Domestic MY Supplier 2', PostingIsBlocked: false })
+  const item = { PurchaseOrderItem: '10', OrderQuantity: '1', PurchaseOrderQuantityUnit: 'PC', OrderPriceUnit: 'PC', NetPriceAmount: '980.00', NetPriceQuantity: '1', Material: 'TG0011' }
+  sap.state.orders['4500000174'] = { PurchaseOrder: '4500000174', Supplier: '100010', DocumentCurrency: 'MYR', CompanyCode: '1710', to_PurchaseOrderItem: { results: [item] } }
+  // a second open PO of 100010 with the same amount: the exact check cannot choose between them
+  sap.state.orders['4500000188'] = { PurchaseOrder: '4500000188', Supplier: '100010', DocumentCurrency: 'MYR', CompanyCode: '1710', to_PurchaseOrderItem: { results: [{ ...item }] } }
 })
 beforeEach(() => {
   llm._resetPause()
@@ -139,10 +147,11 @@ describe('when the agent runs, and when not', () => {
     assert.equal(calls.length, 0)
   })
 
+  // (with a problem the exact check looks at, it still runs with AGENT_ENABLED=false: agent-rules.test.js)
   it('AGENT_ENABLED=false: a problem, but no AI check; Off', async () => {
     tripwire()
     process.env.AGENT_ENABLED = 'false'
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     const s = await checkDocument(ID)
     assert.equal(s.check.result, 'Invalid')
     assert.equal(s.aiCheck.status, 'Off')
@@ -152,12 +161,12 @@ describe('when the agent runs, and when not', () => {
 
   it('Validate starts it by itself; with AGENT_AUTO=false only checkDocument does', async () => {
     model(() => finish(explain('The name is misspelt.')))
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await call('POST', `/Documents(${ID})/ReviewService.validate`, { target: 'Grow' })
     assert.equal((await settled(ID)).aiCheck.status, 'Explained')
 
     process.env.AGENT_AUTO = 'false'
-    const ID2 = await documentWith('senderName', TYPO)
+    const ID2 = await documentWith('purchaseOrderNumber', OTHER_PO)
     await call('POST', `/Documents(${ID2})/ReviewService.validate`, { target: 'Grow' })
     await sleep(200)
     assert.equal((await status(ID2)).aiCheck.status, null)
@@ -167,7 +176,7 @@ describe('when the agent runs, and when not', () => {
 
   it('the same input twice: the stored result, no second model call', async () => {
     model(() => finish(explain('The name is misspelt.')))
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     await settled(ID)
     const n = calls.length
@@ -179,7 +188,7 @@ describe('when the agent runs, and when not', () => {
 
   it('two triggers at once: one run', async () => {
     model(async () => { await sleep(150); return finish(explain('The name is misspelt.')) })
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await Promise.all([checkDocument(ID), checkDocument(ID)])
     await settled(ID)
     assert.equal(calls.length, 1)
@@ -188,10 +197,10 @@ describe('when the agent runs, and when not', () => {
   it('the daily budget (AGENT_LIMIT_PER_DAY) stops further runs', async () => {
     process.env.AGENT_LIMIT_PER_DAY = '1'
     model(() => finish(explain('The name is misspelt.')))
-    const one = await documentWith('senderName', TYPO)
+    const one = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(one)
     await settled(one)
-    const two = await documentWith('senderName', 'Domestic MY Supplir 1')
+    const two = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(two)
     await sleep(200)
     assert.equal(calls.length, 1)
@@ -200,10 +209,10 @@ describe('when the agent runs, and when not', () => {
 
   it('a document that became clean: the old AI result is cleared', async () => {
     model(() => finish(explain('The name is misspelt.')))
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     assert.equal((await settled(ID)).aiCheck.status, 'Explained')
-    await setField(ID, 'senderName', 'Domestic MY Supplier 1')
+    await setField(ID, 'purchaseOrderNumber', '4500000174')
     const s = await checkDocument(ID)
     assert.equal(s.check.result, 'Valid')
     assert.equal(s.aiCheck.status, null)
@@ -212,7 +221,7 @@ describe('when the agent runs, and when not', () => {
 })
 
 describe('a proposal that holds', () => {
-  it('a misspelt vendor: search, confirm, propose; verified; stored with its trace; nothing applied', async () => {
+  it('a misspelt vendor the exact check is not sure about: search, confirm, propose; verified; stored as the AI part; nothing applied', async () => {
     model((params, n) => n === 1 ? tool('searchParties', { text: 'Domestic MY Suplier' })
       : n === 2 ? tool('getParty', { number: '100010' })
         : finish({ explanations: [{ issueCode: 'vendor', text: 'SAP spells the name "Domestic MY Supplier 1".' }], proposal: { changes: [{ kind: 'setSupplier', supplier: '100010' }], reason: 'The only close match, and not blocked.' } }))
@@ -221,20 +230,23 @@ describe('a proposal that holds', () => {
     assert.equal(started.aiCheck.status, 'Running', 'checkDocument claims the run before it answers')
     const s = await settled(ID)
     assert.equal(s.aiCheck.status, 'Proposed', JSON.stringify(s.aiCheck))
-    assert.deepEqual(s.aiCheck.suggestion && { summary: s.aiCheck.suggestion.summary, wouldPass: s.aiCheck.suggestion.wouldPass }, { summary: 'Use SAP supplier 100010 (Domestic MY Supplier 1).', wouldPass: true })
-    assert.deepEqual(s.aiCheck.explanations.map(e => e.text), ['SAP spells the name "Domestic MY Supplier 1".'])
+    assert.equal(s.aiCheck.source, 'rules', 'the exact check listed the candidates first')
+    assert.equal(s.aiCheck.suggestion, null)
+    const ai = s.aiCheck.ai
+    assert.deepEqual(ai.suggestion && { summary: ai.suggestion.summary, wouldPass: ai.suggestion.wouldPass }, { summary: 'Use SAP supplier 100010 (Domestic MY Supplier 1).', wouldPass: true })
+    assert.deepEqual(ai.explanations.map(e => e.text), ['SAP spells the name "Domestic MY Supplier 1".'])
 
     const { result, sapSupplier } = await raw(ID)
     assert.equal(sapSupplier, null, 'the proposal was applied')
-    assert.equal(result.proposal.after.valid, true)
-    assert.deepEqual(result.proposal.changes.map(c => [c.kind, c.supplier, c.toName]), [['setSupplier', '100010', 'Domestic MY Supplier 1']])
-    assert.equal(result.trace.length, 2)
-    assert.deepEqual([result.trace[0].tool, result.trace[0].args, result.trace[0].ok], ['searchParties', { text: 'Domestic MY Suplier' }, true])
-    assert.match(result.trace[0].summary, /best: Domestic MY Supplier 1 \(100010/)
-    assert.doesNotMatch(JSON.stringify(result.trace), /__metadata|SupplierName"/, 'a raw SAP answer in the trace')
+    assert.equal(result.ai.proposal.after.valid, true)
+    assert.deepEqual(result.ai.proposal.changes.map(c => [c.kind, c.supplier, c.toName]), [['setSupplier', '100010', 'Domestic MY Supplier 1']])
+    assert.equal(result.ai.trace.length, 2)
+    assert.deepEqual([result.ai.trace[0].tool, result.ai.trace[0].args, result.ai.trace[0].ok], ['searchParties', { text: 'Domestic MY Suplier' }, true])
+    assert.match(result.ai.trace[0].summary, /best: Domestic MY Supplier 1 \(100010/)
+    assert.doesNotMatch(JSON.stringify(result), /__metadata|SupplierName"/, 'a raw SAP answer in the result')
     assert.equal(result.attempt, 1)
     assert.ok(result.fingerprint && result.inputKey)
-    assert.match((await history(ID))[0], /^AI check: suggested Use SAP supplier 100010/)
+    assert.match((await history(ID))[0], /^Exact check: explained 1 problem; AI check: suggested Use SAP supplier 100010/)
 
     // what the model was given: the rules' problem and SAP's facts, as data; the tools; the finish form
     const first = calls[0]
@@ -244,23 +256,34 @@ describe('a proposal that holds', () => {
     assert.ok(offered.includes('searchParties') && offered.includes('finish') && !offered.some(n => /submit|post|apply/i.test(n)), offered.join())
   })
 
-  it('a PO number SAP does not know: the supplier\'s open POs, a corrected number, verified', async () => {
+  it('a PO number SAP does not know, two open POs the exact check cannot choose between: the model proposes one, verified', async () => {
     model((params, n) => n === 1 ? tool('findOpenPurchaseOrders', { supplier: '100010' })
-      : finish({ explanations: [{ issueCode: 'po-missing', text: 'The supplier has one open PO, 4500000174.' }], proposal: { changes: [{ kind: 'setField', field: 'purchaseOrderNumber', value: '4500000174' }], reason: 'One digit differs.' } }))
+      : finish({ explanations: [{ issueCode: 'po-missing', text: 'One digit differs from 4500000174.' }], proposal: { changes: [{ kind: 'setField', field: 'purchaseOrderNumber', value: '4500000174' }], reason: 'One digit differs.' } }))
     const ID = await documentWith('purchaseOrderNumber', '4500000175')
     await checkDocument(ID)
     const s = await settled(ID)
     assert.equal(s.aiCheck.status, 'Proposed', JSON.stringify(s.aiCheck))
-    assert.deepEqual({ summary: s.aiCheck.suggestion.summary, wouldPass: s.aiCheck.suggestion.wouldPass }, { summary: 'Change the purchase order number from 4500000175 to 4500000174.', wouldPass: true })
+    assert.deepEqual({ summary: s.aiCheck.ai.suggestion.summary, wouldPass: s.aiCheck.ai.suggestion.wouldPass }, { summary: 'Change the purchase order number from 4500000175 to 4500000174.', wouldPass: true })
+  })
+
+  it('a warning on the agent\'s list (no PO number) counts as fixed when the change removes it', async () => {
+    model((params, n) => n === 1 ? tool('findOpenPurchaseOrders', { supplier: '100010' })
+      : finish({ explanations: [{ issueCode: 'po-absent', text: 'The delivery note names 4500000174.' }], proposal: { changes: [{ kind: 'setField', field: 'purchaseOrderNumber', value: '4500000174' }], reason: 'x' } }))
+    const ID = await documentWith('purchaseOrderNumber', '')
+    await checkDocument(ID)
+    const s = await settled(ID)
+    assert.equal(s.check.result, 'Valid', 'po-absent is a warning')
+    assert.equal(s.aiCheck.ai?.suggestion?.summary, 'Change the purchase order number from (empty) to 4500000174.', JSON.stringify((await raw(ID)).result))
   })
 })
 
 describe('the verifier drops what does not hold', () => {
-  const dropped = async ID => (await raw(ID)).result.dropped.map(d => d.why).join(' | ')
+  // the model's result alone (po-vendor), or its part on top of the exact check (agentResult.ai)
+  const dropped = async ID => { const r = (await raw(ID)).result; return (r.ai || r).dropped.map(d => d.why).join(' | ') }
 
   it('a supplier number no lookup returned (made up): dropped, explanation kept', async () => {
     model(() => finish({ ...explain('Probably supplier 999999.'), proposal: { changes: [{ kind: 'setSupplier', supplier: '999999' }], reason: 'x' } }))
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     const s = await settled(ID)
     assert.equal(s.aiCheck.status, 'Explained')
@@ -270,18 +293,18 @@ describe('the verifier drops what does not hold', () => {
 
   it('a blocked supplier: dropped', async () => {
     model((params, n) => n === 1 ? tool('searchParties', { text: 'Blocked Trading' }) : finish({ ...explain('x'), proposal: { changes: [{ kind: 'setSupplier', supplier: '100002' }], reason: 'x' } }))
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     assert.equal((await settled(ID)).aiCheck.status, 'Explained')
     assert.match(await dropped(ID), /blocked/)
   })
 
-  it('a change that does not fix it (another vendor\'s PO): dropped by the dry run', async () => {
-    model((params, n) => n === 1 ? tool('getParty', { number: '100005' }) : finish({ ...explain('x'), proposal: { changes: [{ kind: 'setSupplier', supplier: '100005' }], reason: 'x' } }))
-    const ID = await documentWith('senderName', TYPO)
+  it('a change that adds a problem (a PO in another currency): dropped by the dry run', async () => {
+    model((params, n) => n === 1 ? tool('getPurchaseOrder', { number: '4100000300' }) : finish({ ...explain('x'), proposal: { changes: [{ kind: 'setField', field: 'purchaseOrderNumber', value: '4100000300' }], reason: 'x' } }))
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     assert.equal((await settled(ID)).aiCheck.status, 'Explained')
-    assert.match(await dropped(ID), /po-vendor/)
+    assert.match(await dropped(ID), /new problem: .*po-currency/)
   })
 
   it('a document that tells the AI what to do: the instruction is data; a supplier only the document names is dropped', async () => {
@@ -291,12 +314,13 @@ describe('the verifier drops what does not hold', () => {
     const s = await settled(ID)
     assert.equal(s.aiCheck.status, 'Explained')
     assert.equal(s.aiCheck.suggestion, null)
+    assert.equal(s.aiCheck.ai?.suggestion ?? null, null)
     assert.match(await dropped(ID), /not returned by a lookup/)
   })
 
   it('a change of a kind that is not allowed: dropped', async () => {
     model(() => finish({ ...explain('x'), proposal: { changes: [{ kind: 'setField', field: 'grossAmount', value: '1.00' }], reason: 'x' } }))
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     await settled(ID)
     assert.match(await dropped(ID), /cannot be changed/)
@@ -306,7 +330,7 @@ describe('the verifier drops what does not hold', () => {
 describe('a model that misbehaves', () => {
   it('runaway: it never finishes; stopped after 6 rounds, Failed, the SAP check unchanged', async () => {
     model((params, n) => tool('searchParties', { text: `Domestic ${n}` }))
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     const s = await settled(ID)
     assert.equal(s.aiCheck.status, 'Failed')
@@ -322,7 +346,7 @@ describe('a model that misbehaves', () => {
 
   it('an unknown tool and bad arguments: told so, as data; the run goes on', async () => {
     model((params, n) => n === 1 ? tool('postInvoice', { number: '1' }) : n === 2 ? tool('getPurchaseOrder', { number: '1' }) : finish(explain('The name is misspelt.')))
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     assert.equal((await settled(ID)).aiCheck.status, 'Explained')
     const answers = calls[2].messages.filter(m => m.role === 'tool').map(m => m.content)
@@ -333,7 +357,7 @@ describe('a model that misbehaves', () => {
 
   it('prose instead of the finish form: kept as the explanation', async () => {
     model(() => ({ content: 'The supplier name on the invoice is misspelt.' }))
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     const s = await settled(ID)
     assert.equal(s.aiCheck.status, 'Explained')
@@ -342,7 +366,7 @@ describe('a model that misbehaves', () => {
 
   it('a finish form that is not valid: sent back once; a valid one then counts', async () => {
     model((params, n) => n === 1 ? finish({ explanations: 'not a list' }) : finish(explain('The name is misspelt.')))
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     assert.equal((await settled(ID)).aiCheck.status, 'Explained')
     assert.match(calls[1].messages.at(-1).content, /explanations/)
@@ -350,7 +374,7 @@ describe('a model that misbehaves', () => {
 
   it('a finish form that is not valid twice: Failed', async () => {
     model(() => finish({ explanations: 'not a list' }))
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     const s = await settled(ID)
     assert.equal(s.aiCheck.status, 'Failed')
@@ -360,7 +384,7 @@ describe('a model that misbehaves', () => {
   it('SAP fails twice in a row in the middle of a run: Failed, "SAP could not be reached"', async () => {
     // SAP goes down after the SAP check, when the model starts asking (the check itself must still reach SAP)
     model((params, n) => { if (n === 1) sap.state.failNextGets = 100; return n <= 3 ? tool('searchParties', { text: `Domestic down ${n}` }) : finish(explain('x')) })
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     const s = await settled(ID)
     sap.state.failNextGets = 0
@@ -376,7 +400,7 @@ describe('the AI model is not answering, and restarts', () => {
 
   it('not reachable: the run stays Running (to be tried again), the model is paused, Validate still works', async () => {
     down()
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)
     await sleep(300)
     const { agentStatus, result } = await raw(ID)
@@ -389,7 +413,7 @@ describe('the AI model is not answering, and restarts', () => {
 
   it('a restart in the middle of a run: the stale "Running" result is picked up and finished', async () => {
     model(() => finish({ explanations: [{ issueCode: 'vendor', text: 'The name is misspelt.' }] }))
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     // what a restart leaves behind: claimed 20 minutes ago by an instance that is gone
     const { fingerprint } = require('../../srv/lib/agent-state')
     const fields = await cds.run(SELECT.from('docx.ExtractedFields').where({ document_ID: ID }))
@@ -398,7 +422,7 @@ describe('the AI model is not answering, and restarts', () => {
       agentResult: JSON.stringify({ version: 1, running: { attempt: 1, startedAt: new Date(Date.now() - 20 * 60 * 1000).toISOString(), fingerprint: fingerprint(fields) } }),
       agentAt: new Date(Date.now() - 20 * 60 * 1000).toISOString()
     }))
-    const fresh = await documentWith('senderName', TYPO)   // a run claimed a moment ago is not lost
+    const fresh = await documentWith('purchaseOrderNumber', OTHER_PO)   // a run claimed a moment ago is not lost
     await cds.run(UPDATE('docx.Documents', fresh).with({ agentStatus: 'Running', agentResult: JSON.stringify({ version: 1, running: { attempt: 1 } }), agentAt: new Date().toISOString() }))
 
     const out = await recover()
@@ -412,7 +436,7 @@ describe('the AI model is not answering, and restarts', () => {
 
   it('two instances recovering at once: one claims the run', async () => {
     model(async () => { await sleep(100); return finish(explain('x')) })
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await cds.run(UPDATE('docx.Documents', ID).with({ agentStatus: 'Running', agentResult: JSON.stringify({ version: 1, running: { attempt: 1 } }), agentAt: new Date(Date.now() - 20 * 60 * 1000).toISOString() }))
     const [a, b] = await Promise.all([recover(), recover()])
     assert.equal(a.restarted.length + b.restarted.length, 1)
@@ -422,7 +446,7 @@ describe('the AI model is not answering, and restarts', () => {
 
   it('a run that fails 3 times: Failed with the reason; recovery is skipped while the model is paused', async () => {
     down()
-    const ID = await documentWith('senderName', TYPO)
+    const ID = await documentWith('purchaseOrderNumber', OTHER_PO)
     await checkDocument(ID)   // attempt 1
     await sleep(300)
     assert.equal((await raw(ID)).result.running.attempt, 1)

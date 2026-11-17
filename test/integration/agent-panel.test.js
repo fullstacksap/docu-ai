@@ -15,8 +15,10 @@
  *                                     submit mode, never fixed text)
  *
  * The AI model is the scripted one (LLM_MOCK=true plus a script); no AI service is called. The fake SAP, DOX replay,
- * an in-memory database, one process. Results of the rules-based check (the next build step) are written into the
- * database directly, with source "rules", the way that step will store them.
+ * an in-memory database, one process. Results of the exact check (agent-rules.js) are written into the database
+ * directly here, with source "rules"; agent-rules.test.js runs it. The fake SAP has two close supplier names and two
+ * open POs with the invoice's amount, so the exact check is not sure and the model's proposal is the AI part
+ * (aiCheck.ai) on top of it: Apply and Dismiss work on it the same way.
  */
 const { describe, it, before, beforeEach, after } = require('node:test')
 const assert = require('node:assert/strict')
@@ -163,10 +165,10 @@ before(async () => {
   sap = await fake.start()
   process.env.S4_GROW_URL = sap.url
   sap.state.vendors.push({ Supplier: '100010', SupplierName: 'Domestic MY Supplier 1', PostingIsBlocked: false })
-  sap.state.orders['4500000174'] = {
-    PurchaseOrder: '4500000174', Supplier: '100010', DocumentCurrency: 'MYR', CompanyCode: '1710',
-    to_PurchaseOrderItem: { results: [{ PurchaseOrderItem: '10', OrderQuantity: '1', PurchaseOrderQuantityUnit: 'PC', OrderPriceUnit: 'PC', NetPriceAmount: '980.00', NetPriceQuantity: '1', Material: 'TG0011' }] }
-  }
+  sap.state.vendors.push({ Supplier: '100011', SupplierName: 'Domestic MY Supplier 2', PostingIsBlocked: false })
+  const item = { PurchaseOrderItem: '10', OrderQuantity: '1', PurchaseOrderQuantityUnit: 'PC', OrderPriceUnit: 'PC', NetPriceAmount: '980.00', NetPriceQuantity: '1', Material: 'TG0011' }
+  sap.state.orders['4500000174'] = { PurchaseOrder: '4500000174', Supplier: '100010', DocumentCurrency: 'MYR', CompanyCode: '1710', to_PurchaseOrderItem: { results: [item] } }
+  sap.state.orders['4500000188'] = { PurchaseOrder: '4500000188', Supplier: '100010', DocumentCurrency: 'MYR', CompanyCode: '1710', to_PurchaseOrderItem: { results: [{ ...item }] } }
 })
 beforeEach(() => {
   llm._resetPause()
@@ -210,9 +212,10 @@ describe('the lookups as readable steps (pure)', () => {
 describe('getDocumentStatus for the panel', () => {
   it('a verified proposal: the changes before and after, the dry run, the steps, the buttons, the fingerprint', async () => {
     const { ID, s } = await proposedSupplier()
-    const ai = s.aiCheck
-    assert.equal(ai.source, 'ai')
-    assert.equal(ai.fingerprint, (await raw(ID)).result.fingerprint)
+    assert.equal(s.aiCheck.source, 'rules', 'the exact check listed the candidates')
+    assert.equal(s.aiCheck.suggestion, null)
+    const ai = { ...s.aiCheck.ai, canApply: s.aiCheck.canApply, canDismiss: s.aiCheck.canDismiss, canCheckAgain: s.aiCheck.canCheckAgain, decision: s.aiCheck.decision }
+    assert.equal(s.aiCheck.fingerprint, (await raw(ID)).result.fingerprint)
     assert.deepEqual(strip(ai.suggestion).changes.map(strip), [{ kind: 'setSupplier', field: null, label: 'SAP supplier', lineNo: 0, from: null, to: '100010', toName: 'Domestic MY Supplier 1' }])
     assert.equal(ai.suggestion.wouldPass, true)
     assert.equal(ai.suggestion.reason, 'The only close match, and not blocked.')
@@ -226,7 +229,7 @@ describe('getDocumentStatus for the panel', () => {
 
   it('a field change: its label, the value before and after', async () => {
     const { s } = await proposedPo()
-    const c = strip(s.aiCheck.suggestion.changes[0])
+    const c = strip(s.aiCheck.ai.suggestion.changes[0])
     assert.deepEqual(c, { kind: 'setField', field: 'purchaseOrderNumber', label: (await field(s.documentId, 'purchaseOrderNumber')).label, lineNo: 0, from: '4500000175', to: '4500000174', toName: null })
   })
 
@@ -283,7 +286,8 @@ describe('getDocumentStatus for the panel', () => {
     try {
       const ID = await documentWith()
       const ai = strip((await status(ID)).aiCheck)
-      assert.deepEqual(Object.keys(ai).sort(), ['canApply', 'canCheckAgain', 'canDismiss', 'checkedAt', 'decision', 'explanations', 'fingerprint', 'note', 'source', 'status', 'steps', 'suggestion'])
+      assert.deepEqual(Object.keys(ai).sort(), ['ai', 'canApply', 'canCheckAgain', 'canDismiss', 'checkedAt', 'decision', 'explanations', 'fingerprint', 'note', 'source', 'status', 'steps', 'suggestion'])
+      assert.equal(ai.ai, null)
       assert.equal(ai.status, 'Off')
       assert.match(ai.note, /No AI model is configured/)
       assert.deepEqual([ai.source, ai.suggestion, ai.decision, ai.fingerprint, ai.steps, ai.canApply, ai.canDismiss, ai.canCheckAgain], [null, null, null, null, [], false, false, false])
