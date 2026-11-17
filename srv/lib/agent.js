@@ -373,16 +373,20 @@ async function verify (proposal, { doc, docType, fields, check, evidence, option
   const supplier = kept.find(k => k.kind === 'setSupplier')
   const after = await sapCheck(docType, copy, { ...options, party: supplier ? supplier.supplier : options.party })
   const errorsOf = r => new Set((r.issues || []).filter(i => i.severity === 'error').map(i => i.code))
+  const codesOf = r => new Set((r.issues || []).map(i => i.code))
   const was = errorsOf(check); const left = errorsOf(after)
   const added = [...left].filter(c => !was.has(c))
-  const fixed = [...was].filter(c => AGENT_CODES.has(c) && !left.has(c))
+  // a problem on the agent's list that is gone, error or warning (po-absent and a parked po-price are warnings)
+  const before = codesOf(check); const still = codesOf(after)
+  const fixed = [...before].filter(c => AGENT_CODES.has(c) && !still.has(c))
   if (added.length) { kept.forEach(k => drop(k, `the change would cause a new problem: ${added.join(', ')}`)); return { proposal: null, dropped } }
   if (!fixed.length) { kept.forEach(k => drop(k, 'the change does not fix the problem')); return { proposal: null, dropped } }
 
+  const was0 = v => (v == null || v === '' ? '(empty)' : v)
   const summary = kept.map(k => k.kind === 'setSupplier'
     ? `Use SAP ${kind} ${k.supplier} (${k.toName}).`
-    : k.lineNo ? `Line ${k.lineNo}: change ${k.field} from ${k.from ?? '(empty)'} to ${k.to}.`
-      : `Change the ${k.field === 'purchaseOrderNumber' ? 'purchase order number' : k.field} from ${k.from ?? '(empty)'} to ${k.to}.`).join(' ')
+    : k.lineNo ? `Line ${k.lineNo}: change ${k.field} from ${was0(k.from)} to ${k.to}.`
+      : `Change the ${k.field === 'purchaseOrderNumber' ? 'purchase order number' : k.field} from ${was0(k.from)} to ${k.to}.`).join(' ')
   return {
     proposal: { changes: kept, reason: proposal.reason, summary, after: { valid: after.valid, remainingCodes: [...left], remaining: remainingOf(after) }, fixes: fixed },
     dropped
