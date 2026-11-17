@@ -56,6 +56,15 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
      * nothing, asks SAP nothing. Never posts.
      */
     function getDocumentStatus() returns DocumentStatus;
+    /**
+     * A person applies the suggestion stored on this document (the AI check or the exact check), after it was checked
+     * against SAP. fingerprint: aiCheck.fingerprint as shown; refused (409) when the document's values changed since.
+     * The changes come from the stored suggestion, never from the caller. The document is checked again afterwards.
+     * Never posts: submitting is a separate action.
+     */
+    action applyAgentProposal(fingerprint : String) returns DocumentStatus;
+    /** A person declines the suggestion stored on this document. Changes nothing else. Never posts. */
+    action dismissAgentProposal() returns DocumentStatus;
   };
 
   // The answer of checkDocument and getDocumentStatus (docs/agent-plan.md, section 6a). Always the same fields: null or
@@ -212,7 +221,7 @@ annotate ReviewService.ExtractedFields with {
 // Background work (extraction) runs as a privileged user inside the service, so it is not affected.
 // New documents: any logged-in user may create one; createdBy is filled in by the framework.
 annotate ReviewService.Documents with @restrict: [
-  { grant: ['CREATE', 'READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate', 'setType', 'supplierMatch', 'setSupplier', 'sapStatus', 'checkDocument', 'getDocumentStatus'], to: 'user' },
+  { grant: ['CREATE', 'READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate', 'setType', 'supplierMatch', 'setSupplier', 'sapStatus', 'checkDocument', 'getDocumentStatus', 'applyAgentProposal', 'dismissAgentProposal'], to: 'user' },
   { grant: '*', to: 'admin' }
 ];
 
