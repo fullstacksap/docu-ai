@@ -94,9 +94,11 @@ const lineName = (line, index) => `Line ${index + 1}${line.materialNumber ? ` ($
  * Each invoice line against the PO item it was paired with (s4-map.js planPurchaseOrder).
  * @param pairs  [{ poItem, line, index }]  a pair without a line (the whole invoice on one item) is not compared
  * @param ctx    { purchaseOrder, currency, mode: 'park' | 'post', tolerance: { pricePct, priceAbs, qtyPct } }
+ * @param details optional list: one entry per issue is added with the numbers behind it (the exact check of the agent
+ *                writes its explanation from them, srv/lib/agent-rules.js). Not stored.
  * @returns issues [{ field, severity, code, message, source }]
  */
-function checkLines (pairs, { purchaseOrder, currency, mode, tolerance = {} }) {
+function checkLines (pairs, { purchaseOrder, currency, mode, tolerance = {} }, details = []) {
   const issues = []
   const severity = mode === 'post' ? 'error' : 'warning'
   const add = (sev, code, message) => issues.push({ field: null, severity: sev, code, message, source: 'SAP' })
@@ -106,6 +108,7 @@ function checkLines (pairs, { purchaseOrder, currency, mode, tolerance = {} }) {
     if (!line || !poItem) continue
     const name = lineName(line, index)
     const where = `purchase order ${purchaseOrder} item ${poItem.item}`
+    const about = { line: index + 1, name, purchaseOrder, item: poItem.item }
     const orderUnit = unitOf(poItem.unit)
     const lineUnit = unitOf(line.unitOfMeasure) || orderUnit   // no unit on the line: the PO's order unit
 
@@ -113,6 +116,7 @@ function checkLines (pairs, { purchaseOrder, currency, mode, tolerance = {} }) {
     const factor = orderUnit ? conversion(lineUnit, orderUnit) : 1
     if (factor === null) {
       add('warning', 'po-unit', `${name} is invoiced in ${line.unitOfMeasure}, ${where} is ordered in ${poItem.unit}, and there is no known conversion between them. Price and quantity were not compared: check them by hand.`)
+      details.push({ ...about, code: 'po-unit', invoicedUnit: line.unitOfMeasure, orderUnit: poItem.unit, priceUnit: poItem.orderPriceUnit || poItem.unit, why: 'no-conversion' })
       continue
     }
 
@@ -124,6 +128,7 @@ function checkLines (pairs, { purchaseOrder, currency, mode, tolerance = {} }) {
       if (inOrderUnit > allowed + 1e-9) {
         const converted = factor !== 1 ? ` (${showQty(inOrderUnit)} ${poItem.unit})` : ''
         add(severity, 'po-quantity', `${name}: quantity ${showQty(qty)} ${line.unitOfMeasure || poItem.unit}${converted} is more than the ${showQty(poItem.quantity)} ${poItem.unit} ordered on ${where}.`)
+        details.push({ ...about, code: 'po-quantity', severity, unit: poItem.unit, invoicedQty: qty, invoicedUnit: line.unitOfMeasure || poItem.unit, inOrderUnit, ordered: poItem.quantity, allowedQty: roundTo(allowed, 6), qtyPct: tolerance.qtyPct || 0 })
       }
     }
 
@@ -133,6 +138,7 @@ function checkLines (pairs, { purchaseOrder, currency, mode, tolerance = {} }) {
     const priceUnit = unitOf(poItem.orderPriceUnit) || orderUnit
     if (orderUnit && priceUnit !== orderUnit) {
       add('warning', 'po-unit', `${name}: ${where} is priced per ${poItem.orderPriceUnit} but ordered in ${poItem.unit}, so the unit price was not compared. Check it by hand.`)
+      details.push({ ...about, code: 'po-unit', invoicedUnit: line.unitOfMeasure || poItem.unit, orderUnit: poItem.unit, priceUnit: poItem.orderPriceUnit, why: 'price-unit' })
       continue
     }
     const invoiced = roundTo(price / factor, decimals)
@@ -144,6 +150,7 @@ function checkLines (pairs, { purchaseOrder, currency, mode, tolerance = {} }) {
         ? ` (${show(poItem.priceAmount, decimals)} per ${showQty(poItem.priceQuantity)} ${poItem.orderPriceUnit || poItem.unit} in SAP)` : ''
       const asInvoiced = factor !== 1 ? ` (${show(price, decimals)} per ${line.unitOfMeasure})` : ''
       add(severity, 'po-price', `${name}: unit price ${show(invoiced, decimals)} ${currency} per ${poItem.unit}${asInvoiced}, but ${where} has ${show(ordered, decimals)} ${currency} per ${poItem.unit}${stored}.`)
+      details.push({ ...about, code: 'po-price', severity, currency, decimals, unit: poItem.unit, invoiced, ordered, diff, allowed: roundTo(allowed, decimals), pricePct: tolerance.pricePct || 0, priceAbs: tolerance.priceAbs || 0 })
     }
   }
   return issues

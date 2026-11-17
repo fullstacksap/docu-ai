@@ -46,7 +46,7 @@ async function check (documentType, fields, options = {}) {
   const issues = base.issues.slice()
   const add = (field, code, message, source = 'SAP', severity = 'error') => issues.push({ field, severity, code, message, source })
   const po = header.purchaseOrderNumber
-  const facts = { target: cfg.target, vendor: null, vendorMatches: [], purchaseOrder: null, duplicate: null }
+  const facts = { target: cfg.target, vendor: null, vendorMatches: [], purchaseOrder: null, duplicate: null, lines: [] }
 
   const problems = cfgOf.setupProblems(cfg, { hasPurchaseOrder: !!po })
   problems.forEach(p => add(null, 'setup', p, 'Setup'))
@@ -96,7 +96,8 @@ async function check (documentType, fields, options = {}) {
       if (!plan.ok) add('purchaseOrderNumber', order.items.length ? 'po-lines' : 'po-closed', plan.reason)
       else if (sameCurrency) {
         // price and quantity of each line against its PO item (match-rules.js)
-        match.checkLines(plan.pairs, { purchaseOrder: po, currency: order.currency || header.currencyCode, mode: cfg.mode, tolerance: match.tolerances() })
+        // facts.lines: the numbers behind each price, quantity and unit issue, for the agent's exact check
+        match.checkLines(plan.pairs, { purchaseOrder: po, currency: order.currency || header.currencyCode, mode: cfg.mode, tolerance: match.tolerances() }, facts.lines)
           .forEach(i => issues.push(i))
       }
     }

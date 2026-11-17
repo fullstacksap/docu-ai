@@ -102,7 +102,7 @@ for (const k of Object.keys(process.env)) if (/^(S4_|MATCH_|AGENT_RULES_)/.test(
   const price = { code: 'po-price', line: 1, name: 'Line 1 (TG0011)', purchaseOrder: '4500000174', item: '10', currency: 'MYR', decimals: 2, unit: 'PC', invoiced: 1000, ordered: 980, diff: 20, allowed: 0, pricePct: 0, priceAbs: 0, severity: 'warning' }
   const pt = rules.explainLine(price)
   check('price: both prices, the difference and the percentage', /1,000\.00 MYR per PC/.test(pt) && /980\.00 MYR per PC/.test(pt) && /20\.00 MYR per PC \(2\.04%/.test(pt), pt)
-  check('price: no tolerance set, said so', /no tolerance is set/.test(pt), pt)
+  check('price: no tolerance set, said so', /no tolerance is set/i.test(pt), pt)
   check('price, parked: a warning', /parked/.test(pt), pt)
   const pt2 = rules.explainLine({ ...price, allowed: 9.8, pricePct: 1, priceAbs: 5, severity: 'error' })
   check('price: the tolerance in words, with what it allows', /up to 9\.80 MYR/.test(pt2) && /1%/.test(pt2) && /5\.00 MYR/.test(pt2), pt2)
