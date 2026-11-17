@@ -195,6 +195,10 @@ describe('the lookups as readable steps (pure)', () => {
     [{ tool: 'findInvoice', args: { supplier: '100010', reference: 'INV-1' }, ok: true, summary: 'none' }, 'supplier', 'Looked in SAP for invoice INV-1 of supplier 100010: none'],
     [{ tool: 'getParty', args: { number: '1' }, ok: false, summary: 'SAP could not be reached' }, 'supplier', 'Read SAP supplier 1: failed: SAP could not be reached'],
     [{ tool: 'madeUp', args: {}, ok: false, summary: 'unknown tool madeUp' }, 'supplier', 'Asked for "madeUp": failed: unknown tool madeUp'],
+    // the tools' own summaries (agent-tools.js) start with the number the sentence already names: said once
+    [{ tool: 'getParty', args: { number: '100010' }, ok: true, summary: '100010: Domestic MY Supplier 1' }, 'supplier', 'Read SAP supplier 100010: Domestic MY Supplier 1'],
+    [{ tool: 'getParty', args: { number: '999' }, ok: true, summary: '999: not found in Grow' }, 'supplier', 'Read SAP supplier 999: not found in Grow'],
+    [{ tool: 'getPurchaseOrder', args: { number: '4500000174' }, ok: true, summary: 'PO 4500000174: supplier 100010, MYR, 1 open item' }, 'supplier', 'Read purchase order 4500000174: supplier 100010, MYR, 1 open item'],
     // a step of the rules-based check brings its own text
     [{ step: 1, text: 'Compared the name with the SAP suppliers', ok: true }, 'supplier', 'Compared the name with the SAP suppliers']
   ]
