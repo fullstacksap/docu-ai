@@ -169,6 +169,11 @@ cf deploy mta_archives/doc-extractor_0.1.0.mtar -e company.mtaext -f
   leave it alone for `LLM_PAUSE_MS` (default 5 minutes). `getDocumentStatus` and `checkDocument` on a document give its
   status in one fixed shape, for the screens and, later, for an assistant.
   The AI check runs in the background after a SAP check finds a problem (`AGENT_AUTO=false`: only on `checkDocument`).
+  The review screen shows it in the "AI check" panel (one "Off" line without a model): what was found, a suggestion
+  with the value before and after, and the SAP lookups it made. **Apply suggestion** changes the document the way a
+  person's own correction would and checks it again; it never submits. After Apply the panel says what Submit will do,
+  read from the submit mode (post or park). Apply and Dismiss are in the History with the person's name.
+  `npm run test:agentpanel` checks the panel in a headless browser (Chromium, UI5 from ui5.sap.com).
   It explains the problem and may propose a change that it has checked against SAP; it never changes the document and
   never posts. A check lost in a restart is run again (up to 3 attempts). Limits: `AGENT_RUN_MS` (90 s),
   `AGENT_MAX_ROUNDS` (6), `AGENT_MAX_TOOL_CALLS` (12), `AGENT_LOST_MS` (10 min), `AGENT_MAX_ATTEMPTS` (3),
