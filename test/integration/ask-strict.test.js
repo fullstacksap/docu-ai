@@ -89,7 +89,7 @@ describe('Ask AI in STRICT_MODE without an AI key', () => {
 
   it('invents no amounts: there are no extracted fields, so there is no total', async () => {
     const a = await ask('What is the total gross amount by currency?')
-    assert.match(a.answer, /\| \(none\) \| 1 \| - \|/)   // one document, no currency, no amount
+    assert.match(a.answer, /\| No currency detected \| 1 \| - \|/)   // one document, no currency, no amount
     assert.doesNotMatch(a.answer, /MYR|300\.00/)             // the sample invoice's values
   })
 

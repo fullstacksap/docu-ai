@@ -136,7 +136,9 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   // target: the SAP system this deployment sends to (Grow or RISE), decided on the server (srv/review-service.js pickTarget)
   // sapLinks: "Open in Grow" link templates ({number} {year} {companyCode}); null when the launchpad address is unknown
   type SapLinks { invoice : String; salesOrder : String; billing : String; journalEntry : String; }
-  type Config { confidenceThreshold : Double; target : String; sapLinks : SapLinks; }
+  // askModel: an AI model is configured for Ask AI (srv/lib/ask.js tier 2). false = the rules alone answer, and the screens
+  // offer only questions the rules understand (app/ui5/webapp/model/askSuggest.js).
+  type Config { confidenceThreshold : Double; target : String; sapLinks : SapLinks; askModel : Boolean; }
   function config() returns Config;
 
   // The logged-in user, for the greeting on Home. name = first name ('' when unknown).
@@ -162,7 +164,13 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   type AskAction { action : String; documentId : UUID; fileName : String; status : String; note : String; }
   // error = true: the AI could not answer and `answer` says why (sent as an answer, not a 5xx, so the reason is not hidden)
   // source: 'rules' = answered by the fixed rules (srv/lib/ask-rules.js), 'ai' = by the AI model
-  type AskResult { answer : String; citations : many Citation; cards : many AskCard; actions : many AskAction; error : Boolean; source : String; }
+  // intent and facts: only on an answer the rules understood (null otherwise). What was asked for, so the screen can
+  // suggest the next full question from data, not by reading the answer text (app/ui5/webapp/model/askSuggest.js).
+  // intent: 'amount' | 'groups' | 'count' | 'list'. facts: the filters as understood (supplier as the question spells it,
+  // period as a phrase such as 'this week'), the grouping and the calculation, and topSupplier: the first supplier of a
+  // ranking by supplier, only when the rules can read that name back in a question.
+  type AskFacts  { status : String; period : String; supplier : String; group : String; op : String; field : String; topSupplier : String; }
+  type AskResult { answer : String; citations : many Citation; cards : many AskCard; actions : many AskAction; error : Boolean; source : String; intent : String; facts : AskFacts; }
   action ask(question : String(2000), history : LargeString) returns AskResult;
 }
 
