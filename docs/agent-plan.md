@@ -39,6 +39,7 @@ and each customer can switch the AI part off. Version 1 lives inside Docu AI; co
 9. Test plan
 10. Decisions taken, and what is still to find out
 11. Suggested build order
+12. The exact check: the agent without an AI model (D43 to D59)
 
 Every decision is written as **What / Alternatives / Why / For stakeholders**.
 
@@ -1172,3 +1173,194 @@ understood); they are improvements, not fixes.
 
 Still declined after B1 and B2, on purpose: who did something, a negation, two statuses, an amount condition, two
 calculations at once. Those need the model tier (step 3) or a real design, not one more rule.
+
+---
+
+## 12. The exact check: the agent without an AI model (built 18 Nov, branch `feat/agent-rules`, D43 to D59)
+
+The agent now works without an AI model. Production has none, so until now the "AI check" panel only said "Off". A new
+module, `srv/lib/agent-rules.js`, works out what can be worked out exactly. Its proposal goes through the existing
+verifier (`agent.js verify`; the one fix is D45), and its result is stored in the same three columns with
+`source: 'rules'`. The step 6 panel already shows that as "Exact check · no AI" (D32). When a model is configured, it is
+asked only about what the rules could not resolve, and what it adds is a separate part of the result.
+
+| Problem | What the exact check does |
+|---|---|
+| `po-price`, `po-quantity`, `po-unit` | Explained with fixed wording from the numbers the SAP check compared (`facts.lines`, from `match-rules.checkLines`): both values, the difference (and %), this system's tolerance, and whether it blocks Submit (post) or is a warning (park). Resolved: the model is not asked. |
+| `duplicate` | Explained from SAP's invoice the SAP check found: invoice number, supplier, SAP document and year. Resolved. |
+| `vendor`, `vendor-ambiguous` | `searchParties` for the name on the invoice; every hit scored on normalised names (D46). Proposed only when clearly ahead (D47); otherwise up to 5 candidates are listed with their scores. Not for a supplier a person picked. |
+| `po-absent`, `po-missing` | Once the SAP supplier is known (or just picked above): `findOpenPurchaseOrders`. Proposed only when exactly one is in the invoice's currency, has its net amount within the price tolerance and items the lines fit (D48); otherwise the candidates are listed. |
+| everything else (`po-vendor`, `po-lines`, customer documents, ...) | Nothing. The model, when there is one, as before. |
+
+New and changed in `getDocumentStatus` (additive; every existing field keeps its meaning):
+
+| Field | Content |
+|---|---|
+| `aiCheck.ai` | **New.** On a result with `source: 'rules'`: what the AI model added, `{ status: Explained \| Proposed \| Failed, note, checkedAt, explanations, suggestion, steps }`. `null` when the model added nothing, on a result of the model alone, and **while the AI check is off**. |
+| `aiCheck.suggestion` | On a rules result: the exact check's proposal only. The model's proposal is in `aiCheck.ai.suggestion`. |
+| `aiCheck.status` | `Proposed` when either part has a proposal that can be applied now; with the AI off, a proposal that only the AI made reads `Explained`. |
+| `aiCheck.canApply`, `canDismiss` | Apply the one proposal there is (the exact check's, or else the AI's). |
+| `aiCheck.canCheckAgain` | Also for a failed or outdated exact check while the AI is off, and when the AI part failed. |
+
+`agentResult` keeps `version: 1`. A rules result: `{ source: 'rules', explanations, proposal, dropped, trace, ai }`; the
+`trace` entries carry their own `text` (as foreseen in step 6). `ai` is `null` or
+`{ status, model, at, rounds, explanations, proposal, dropped, trace, error, retry }`. A result of the model alone has
+the old shape.
+
+**D43. The exact check runs before the model, also without one and with `AGENT_ENABLED=false`**
+- What: every agent run starts with `agent-rules.js` when a problem is on its list. It needs no model, and
+  `AGENT_ENABLED=false` does not stop it.
+- Alternatives: (a) run the rules only when there is no model; (b) treat the rules as part of the AI check, switched
+  off with it.
+- Why: the rules give the same answer every time, cost nothing and send nothing anywhere. Running them first also when
+  there is a model saves model calls (a price difference never reaches the model), and the reviewer sees the same
+  exact figures either way. `AGENT_ENABLED` is the switch for the AI; it was never meant to switch off arithmetic.
+- For stakeholders: "Docu AI now explains price, quantity, duplicate, supplier and PO problems by itself, with no AI model at all, and that part keeps working when a customer switches the AI off."
+
+**D44. One verifier for both: a rules proposal is checked exactly like the AI's**
+- What: the rules hand `{ changes, reason }` to the existing `verify()` with the numbers their lookups returned as
+  evidence: SAP is asked again, and the dry run of the SAP check must fix a problem and add none.
+- Alternatives: trust the rules' proposal (they are code, not a model).
+- Why: the rules read SAP data that can change between the lookup and the dry run, and two changes (supplier and PO)
+  can interact. One door for every proposal keeps one audit story: nothing is shown that a program has not re-checked
+  against SAP.
+- For stakeholders: "Suggestions from the fixed rules pass the same SAP re-check as the AI's before anyone sees them."
+
+**D45. The verifier counts a removed warning as fixed (a fix, the only change to the verifier)**
+- What: before, a proposal was kept only when an *error* on the agent's list went away. Now any problem on the
+  agent's list that is gone counts as fixed, error or warning. A *new error* still drops it.
+- Alternatives: leave it, and make `po-absent` an error.
+- Why: `po-absent` is a warning by default (Q8), and `po-price` / `po-quantity` are warnings on a system that parks.
+  A correct proposal for them was always dropped with "does not fix the problem", for the AI too. Found while building
+  this step; a test now covers a warning removed by the AI's proposal.
+- For stakeholders: "Fixed a check that threw away correct suggestions for invoices without a PO number."
+
+**D46. Supplier names are compared by an edit distance on normalised names**
+- What: lower case, accents removed, `&` read as "and", punctuation removed, legal words dropped (Sdn Bhd, Sendirian
+  Berhad, Bhd, Pte Ltd, Pvt, Private Limited, Ltd, Inc, GmbH, (M), S/B, ...), spaces ignored. Score =
+  1 − edit distance / length of the longer name, two decimals. One wrong letter in a 20-letter name is 0.95;
+  "T.S. Supply Sdn. Bhd." and "TS SUPPLY" are 1.
+- Alternatives: (a) `searchParties`' own score (shared words, Dice); (b) a phonetic code; (c) trigram similarity.
+- Why: (a) gives a one-letter typo 0.75 and two names that differ only in the last word the same score, which is
+  exactly the case to tell apart. (b) is built for English names, not "Sdn Bhd". (c) is close to the edit distance,
+  but harder to explain with "how many letters differ". `searchParties` still provides the candidates. Its own score
+  (used by the search box on the review screen) is unchanged.
+- For stakeholders: "Supplier names are compared letter by letter, ignoring 'Sdn Bhd', capitals and punctuation."
+
+**D47. A supplier is proposed only when clearly ahead: at least 0.85 and 0.10 ahead of the next, never a blocked one**
+- What: `AGENT_RULES_MIN_SCORE` (default 0.85) and `AGENT_RULES_MIN_LEAD` (default 0.10), deployment settings. When the
+  best is blocked, nothing is proposed. Otherwise up to 5 candidates are listed with their scores, and the person picks.
+- Alternatives: (a) always propose the best; (b) a fixed constant; (c) ask the model to choose.
+- Why: "Domestic MY Supplier 1" and "... 2" are both 0.9-something against a typo. The lead is what makes a guess
+  safe, and a wrong supplier is the costliest mistake there is. A setting lets an AP lead tighten it without a
+  release. (c) is what the model is still for, when there is one (D52).
+- For stakeholders: "The program only suggests a supplier when one name is clearly the closest; when two are close, it lists both and a person decides."
+
+**D48. A purchase order is proposed only when exactly one open PO matches on currency, amount and items**
+- What: a PO in another currency is not compared at all. The invoice's net amount is compared with the PO's value
+  (ordered quantity × price of the items that can still be invoiced) within the price tolerance
+  (`MATCH_PRICE_TOLERANCE_PCT` / `_ABS`, default exact). The lines must fit its items (`planPurchaseOrder`, the same
+  pairing Submit uses). Exactly one match gives a proposal; none or several give a list.
+- Alternatives: (a) the newest open PO; (b) the closest amount; (c) amount only.
+- Why: (a) and (b) always give an answer, including a wrong one. Comparing amounts across currencies is meaningless
+  (decided with you: currency first). The PO value is the ordered value, so a partial invoice matches nothing and gets
+  a list: a stated limitation, the same as Q4.
+- For stakeholders: "A PO number is only suggested when exactly one open PO of that supplier has the same currency, amount and items."
+
+**D49. The PO search follows the supplier the rules just picked; together, then each alone**
+- What: with a misspelt supplier and no PO number, the rules pick the supplier first and then look at that
+  supplier's open POs. The verifier tries both changes together; if that does not hold, each one alone.
+- Alternatives: never combine (one problem per run).
+- Why: the second problem cannot be solved until the first is, and a person would otherwise apply one suggestion and
+  wait for the next run. Trying each alone keeps a good supplier proposal when the PO part fails.
+- For stakeholders: none needed (technical).
+
+**D50. The price, quantity and unit explanations come from the numbers the SAP check compared**
+- What: `match-rules.checkLines` takes an optional list and adds one entry per issue with the numbers behind it (the
+  issues themselves are unchanged). `check()` returns them as `facts.lines`, not stored. The text is fixed wording.
+- Alternatives: parse the issue messages; compare a second time in the agent.
+- Why: parsing text breaks when the wording changes, and a second comparison could disagree with the first. One
+  comparison, two uses.
+- For stakeholders: "The explanation quotes exactly the figures the check used, including the tolerance this system allows."
+
+**D51. "Resolved" means the model has nothing to add**
+- What: price, quantity, unit and duplicate are resolved by their explanation. A supplier or PO problem is resolved
+  only when the exact check's proposal survives the verifier. A list of candidates does not resolve it.
+- Alternatives: count every explained problem as resolved.
+- Why: a list of two close suppliers is exactly where a model can help (the bank account on the invoice, the address).
+  A price difference is not: the numbers are the answer.
+- For stakeholders: none needed (technical).
+
+**D52. The model gets only what is left, with the rules' result as data, and may not replace a rules proposal**
+- What: the model runs only when it is on, not paused, within the daily budget, and a problem on its list is
+  unresolved. Its message carries `exactCheck: { explanations, suggestion, unresolved }` inside the data block, and
+  the system prompt says not to contradict those figures. If the exact check proposed something, a proposal from the
+  model is dropped ("the exact check already suggested a change"); its explanations are kept.
+- Alternatives: (a) the model refines every rules result; (b) the model may replace the rules' proposal.
+- Why: (a) puts back a model call per exception for text that is already exact. (b) would let a probabilistic answer
+  override a checked, exact one. One proposal per document also keeps Apply simple: one button, one audit line.
+- For stakeholders: "The AI only gets the cases the program could not settle, and it cannot overrule an exact answer."
+
+**D53. The rules' result is the record; what the model adds is a separate part of it** *(as you asked)*
+- What: `agentResult` = the rules part (`source: 'rules'`) plus `ai`. On screen: "Exact check · no AI" first, then
+  its own "AI check" section with "AI can make mistakes. Check what it says against the document before you apply
+  anything." When the rules have nothing to say, the model's result is stored alone, exactly as in step 5b.
+- Alternatives: (a) mark each explanation with who wrote it, in one list; (b) one combined result labelled "ai" as
+  soon as the model added anything.
+- Why: (a) mixes exact and probabilistic text in one list, and the label on the panel would have to be per line.
+  (b) would hide exact figures behind an AI label and switch them off with the AI. Two parts keep each label honest.
+- For stakeholders: "On screen the exact result and the AI's comment are two separate boxes, each saying who wrote it."
+
+**D54. With the AI off, only the AI part disappears; the exact check's proposal stays and can be applied**
+- What: `aiCheck.ai` is null while `AGENT_ENABLED=false` (or no model of our own). A proposal that only the AI made is
+  then not shown (status reads `Explained`) and Apply refuses it (409). The exact check's proposal is unaffected.
+- Alternatives: hide the whole result.
+- Why: the customer's switch is about the AI (D25). The exact check never involved one.
+- For stakeholders: "Switching the AI off removes only what the AI said; the exact check stays."
+
+**D55. A model that is not reachable no longer holds back the exact check's result**
+- What: when the rules said something and the model is not reachable, the rules part is stored at once, and `ai`
+  says "Failed" with the reason. The model is paused (5 minutes, as before). The next SAP check after the pause asks
+  it again (the input key now includes whether the model can take part), and "Check again" is offered. With nothing
+  from the rules, the run stays "Running" for the restart recovery, as before.
+- Alternatives: keep the whole run "Running" until the model answers.
+- Why: a reviewer should not wait for a stopped AI Core deployment to see an exact price difference.
+- For stakeholders: "If the AI model is down, the exact check's answer is shown anyway."
+
+**D56. The daily budget counts model runs only; lost exact checks are recovered also without a model**
+- What: `AGENT_LIMIT_PER_DAY` limits runs that call the model. A rules-only run is not counted, and a run lost in a
+  restart is picked up again also when no model is configured.
+- Alternatives: count every run.
+- Why: the budget protects GPU cost. The exact check costs a few SAP reads, and each input runs once.
+- For stakeholders: none needed (technical).
+
+**D57. A result of the model alone gets the same disclaimer**
+- What: "AI can make mistakes ..." also under a result with `source: 'ai'` (the step 5b case: `po-vendor`,
+  `po-lines`, ...), as on the Ask AI page (D38).
+- Alternatives: only on the AI part of an exact check.
+- Why: the same kind of text should carry the same warning wherever it appears.
+- For stakeholders: "Everything the AI writes carries the same 'AI can make mistakes' line."
+
+**D58. `npm run check:agent-lookups`: a read-only check of the lookups, run as a Cloud Foundry task**
+- What: `srv/scripts/check-agent-lookups.js`, shipped in the srv bundle (`check:bundle` fails without it).
+  `cf run-task doc-extractor-srv --command "npm run check:agent-lookups -- --supplier '...' --po ..."` runs it inside
+  the deployed app with the bound GROW destination. It sends GET only. It prints SAP numbers, names, counts and the
+  exact check's scores, and what the exact check would suggest. It never prints a URL, destination detail, user,
+  amount, quantity or SAP error text: library logs are silenced and an error is reported by its HTTP status. A
+  local run (`cds bind`) is optional.
+- Alternatives: (a) a local script with the destination's credentials in `.env`; (b) an admin action in the app
+  ("Settings > Check SAP connection" style).
+- Why: (a) puts SAP credentials on a laptop. (b) is a new service operation and UI for a one-off check. A task uses
+  exactly the binding and network path the app uses, and its output lands in the app log, where you can read it.
+- For stakeholders: "We verify the two new SAP lookups on the real Grow system with a read-only check that runs inside the deployed app, so no passwords leave BTP."
+
+**D59. Scope of this step: invoices only; the search box keeps its own score**
+- What: customer documents (`customer`, `customer-ambiguous`, `line-material`) are not handled by the exact check
+  yet; they go to the model as before. The review screen's supplier search keeps `searchParties`' word score. The AI's
+  `searchParties` tool also still returns that score, so the AI's lookup line can show 0.57 where the exact check says
+  0.95 for the same name.
+- Alternatives: do customers and one score everywhere now.
+- Why: customer documents are checked by `s4-sales.prepare` / `s4-payment.prepare`, which return no facts yet. Changing
+  the shared score changes the search box ordering and what the model sees, which deserves its own review.
+- For stakeholders: none needed (technical). Follow-ups: customer documents; one similarity score for the search box, the
+  AI tool and the exact check.
