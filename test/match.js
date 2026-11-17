@@ -162,6 +162,16 @@ const line = (quantity, unitPrice, unitOfMeasure = 'PC', extra = {}) => ({ quant
     check('...asked with the number, the SAP supplier and the name', asked[0]?.number === 'LOCAL-1' && asked[0]?.supplier === '100001' && asked[0]?.name === 'TS SUPPLY ENTERPRISE', JSON.stringify(asked[0]))
     check('...the message names the other file', /earlier\.pdf/.test(r.issues.find(i => i.code === 'duplicate-local')?.message || ''))
 
+    // a supplier picked on the review screen (or proposed by the agent) is checked as such, like submit uses it
+    r = await run(invoice({ supplier: 'Nobody Ltd', lines: [line(1000, '1.25')] }), { party: '100001' })
+    check('picked supplier: the invoice is checked against it, whatever the printed name', r.valid && !has(r, 'vendor') && r.facts?.vendor?.supplier === '100001', codes(r))
+    r = await run(invoice({ supplier: 'Nobody Ltd', lines: [line(1000, '1.25')] }), { party: '100005' })
+    check('picked supplier of another PO: po-vendor', has(r, 'po-vendor', 'error'), codes(r))
+    r = await run(invoice({ supplier: 'TS SUPPLY ENTERPRISE', lines: [line(1000, '1.25')] }), { party: '100002' })
+    check('picked supplier that is blocked: vendor-blocked', has(r, 'vendor-blocked', 'error'), codes(r))
+    r = await run(invoice({ supplier: 'TS SUPPLY ENTERPRISE', lines: [line(1000, '1.25')] }), { party: '999999' })
+    check('picked supplier SAP does not know: vendor, saying it was picked', has(r, 'vendor', 'error') && /picked/.test(r.issues.find(i => i.code === 'vendor')?.message || ''), codes(r))
+
     // what the agent (step 5) will get
     r = await run(invoice({ lines: [line(1000, '1.30')] }))
     check('facts: the PO with its items, the vendor and the vendor matches', r.facts?.purchaseOrder?.number === '4100000600' && r.facts.purchaseOrder.items[0].netPrice === 1.25 && r.facts.vendor?.supplier === '100001' && Array.isArray(r.facts.vendorMatches), JSON.stringify(r.facts || null).slice(0, 160))

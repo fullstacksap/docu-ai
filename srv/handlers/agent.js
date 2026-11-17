@@ -3,14 +3,18 @@
  * The checking agent's two service operations (docs/agent-plan.md, section 6a), shaped for an assistant as well as for
  * our own screens: descriptive names, one fixed output shape, read-only toward SAP, never posting.
  *
- *   checkDocument      the same guards and check as validate (validation.js checkAndRecord), then the status.
- *                      Starting the AI check after it is build step 5b.
+ *   checkDocument      the same guards and check as validate (validation.js checkAndRecord), starts the AI check
+ *                      as a person's request (srv/lib/agent.js: also with AGENT_AUTO=false, and again after a
+ *                      failed one), then the status.
+ *
+ * Every minute, AI checks lost in a restart are run again (agent.recoverLost, the pattern of srv/lib/recovery.js).
  *   getDocumentStatus  the status only: runs nothing, writes nothing, asks SAP nothing.
  *
  * The shape is built in srv/lib/agent-state.js.
  */
 const cds = require('@sap/cds')
 const { documentStatus } = require('../lib/agent-state')
+const agent = require('../lib/agent')
 const { pickTarget, idOf } = require('./shared')
 
 const COLUMNS = ['ID', 'fileName', 'docType', 'status', 'stage', 'flaggedCount', 'validationStatus', 'validationTarget', 'validationIssues',
@@ -38,8 +42,13 @@ module.exports = (srv, ctx) => {
     const ID = idOf(req)
     const done = await ctx.checkAndRecord(req, ID)
     if (!done) return
+    await agent.start(ID, { result: done.result, target: done.target, force: true })
     return documentStatusOf(ID)
   })
+
+  const recover = () => agent.recoverLost().catch(e => ctx.log.warn('AI check recovery failed: ' + e.message))
+  recover()
+  setInterval(recover, 60 * 1000).unref()
 
   return { documentStatusOf }
 }

@@ -7,6 +7,7 @@
 const cds = require('@sap/cds')
 const { check: checkDocument } = require('../lib/validation')
 const { coreName } = require('../lib/s4-lookup')
+const agent = require('../lib/agent')
 const { TARGET_NAMES, isPostable, pickTarget, idOf } = require('./shared')
 
 module.exports = (srv, ctx) => {
@@ -53,6 +54,9 @@ module.exports = (srv, ctx) => {
       const names = [...new Set(result.issues.filter(i => i.severity === 'error').map(i => (i.field ? label[i.field] || i.field : 'document')))]
       await ctx.notify(ID, 'ValidationFailed', `${names.length} problem${names.length > 1 ? 's' : ''} (${names.slice(0, 3).join(', ')}${names.length > 3 ? ', ...' : ''})`)
     }
+    // the AI check looks at what this check found (srv/lib/agent.js): in the background, and only when it is needed,
+    // switched on and AGENT_AUTO is not false. It never changes the result above.
+    await agent.start(ID, { result, target, auto: true })
     return result
   }
 
