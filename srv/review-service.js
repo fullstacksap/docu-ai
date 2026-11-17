@@ -9,6 +9,7 @@ const cds = require('@sap/cds')
  *   documents.js      create, upload guards, delete, lists, field corrections, supplier/PO copied to the document
  *   extraction.js     the pipeline (duplicate -> classify -> schema -> DOX), extract, setType, recovery, schemas
  *   validation.js     validate (the check runs in srv/lib/validation.js)
+ *   agent.js          the checking agent: checkDocument, getDocumentStatus (srv/lib/agent-state.js)
  *   submit.js         submit to SAP
  *   partners.js       SAP supplier / customer: search, match, pick
  *   sap-status.js     what became of a document in SAP, the SAP connection check
@@ -19,7 +20,7 @@ const cds = require('@sap/cds')
  * Each file exports (srv, ctx) => helpers. The helpers are merged into ctx, which every handler file reads when
  * a request comes in (ctx.runExtraction(...)), so the order below only matters for code that runs at start.
  */
-const HANDLERS = ['status', 'notifications', 'documents', 'extraction', 'validation', 'submit', 'partners', 'sap-status', 'info', 'ask', 'fiori']
+const HANDLERS = ['status', 'notifications', 'documents', 'extraction', 'validation', 'agent', 'submit', 'partners', 'sap-status', 'info', 'ask', 'fiori']
 
 module.exports = class ReviewService extends cds.ApplicationService {
   async init () {

@@ -164,6 +164,15 @@ cf deploy mta_archives/doc-extractor_0.1.0.mtar -e company.mtaext -f
   (`S4_<TARGET>_SUBMIT_MODE=post`) and a warning when they are parked. Settings, all optional:
   `MATCH_PRICE_TOLERANCE_PCT`, `MATCH_PRICE_TOLERANCE_ABS`, `MATCH_QTY_TOLERANCE_PCT` (default 0: exact), and
   `MATCH_PO_REQUIRED=true` to refuse invoices without a purchase order number (default: a warning).
+- The AI check of a document (`docs/agent-plan.md`) only ever uses our own model on SAP AI Core. `AGENT_ENABLED=false`
+  switches it off for a system; the SAP check still runs. After the model could not be reached, Ask AI and the AI check
+  leave it alone for `LLM_PAUSE_MS` (default 5 minutes). `getDocumentStatus` and `checkDocument` on a document give its
+  status in one fixed shape, for the screens and, later, for an assistant.
+  The AI check runs in the background after a SAP check finds a problem (`AGENT_AUTO=false`: only on `checkDocument`).
+  It explains the problem and may propose a change that it has checked against SAP; it never changes the document and
+  never posts. A check lost in a restart is run again (up to 3 attempts). Limits: `AGENT_RUN_MS` (90 s),
+  `AGENT_MAX_ROUNDS` (6), `AGENT_MAX_TOOL_CALLS` (12), `AGENT_LOST_MS` (10 min), `AGENT_MAX_ATTEMPTS` (3),
+  `AGENT_LIMIT_PER_DAY` (500 per app instance).
 
 
 ### Deploying from GitHub

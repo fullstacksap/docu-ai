@@ -103,6 +103,11 @@ async function waitExtracted (user, ID) {
   check('ben can delete ana\'s unsubmitted document', del.status === 204, 'status ' + del.status)
   const still = await call('ana', 'GET', `/Documents(${a.ID})`)
   check('ana\'s other document is untouched', still.status === 200 && still.json.status !== 'Failed', `${still.status} ${still.json.status}`)
+  // the document status for an assistant (build step 5a): every user, on every document, read only
+  const stB = await call('ana', 'GET', `/Documents(${b.ID})/ReviewService.getDocumentStatus()`)
+  check('ana can read the status of ben\'s document (getDocumentStatus)', stB.status === 200 && stB.json.documentId === b.ID, `status ${stB.status}`)
+  const ckA = await call('ben', 'POST', `/Documents(${a.ID})/ReviewService.checkDocument`, {})
+  check('ben may run checkDocument on ana\'s document (it answers, or refuses for the document\'s status)', [200, 409].includes(ckA.status), `status ${ckA.status} ${JSON.stringify(ckA.json).slice(0, 120)}`)
   // the SAP connection check is for admins only
   const chkAna = await call('ana', 'GET', '/checkSap()')
   check('ana cannot run the SAP connection check', chkAna.status === 403, 'status ' + chkAna.status)

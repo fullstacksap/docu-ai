@@ -953,6 +953,22 @@ Steps 1 to 4 are useful even if the agent is never switched on. Steps 1 to 7 nee
   `check()` returns `facts` for the agent. Not built: the PO's own unit conversion
   (`OrderPriceUnitToOrderUnitNmrtr` / `OrdPriceUnitToOrderUnitDnmntr`), because its direction is not verified;
   currency decimals follow ISO 4217, and a tenant's own TCURX entries are not read.
+- **Step 5a** (this branch; step 5 split in two, decided 16 Nov): the columns `agentStatus`, `agentResult`, `agentAt`;
+  `srv/lib/agent-tools.js` (read-only tools, one-line trace entries with the arguments, never SAP's raw answer; new
+  lookup `findOpenPurchaseOrders`); `checkDocument` and `getDocumentStatus` with the fixed `DocumentStatus` shape;
+  `AGENT_ENABLED`; the pause after "not reachable" moved into `llm-client.js` (`LLM_PAUSE_MS`, shared by Ask AI and
+  the agent; the classifier stays out). Added on 16 Nov: a fingerprint of the field values and the SAP supplier
+  (`srv/lib/agent-state.js`) is stored in `agentResult`; when the document no longer matches it, the AI check reads
+  "Outdated" and its proposal is not shown. In 5a nothing writes an AI result yet.
+- **Step 5b** (this branch, stacked on 5a): `srv/lib/agent.js`. The gate, a claim with one conditional UPDATE, the loop
+  (6 rounds, 12 lookups, 90 s), the verifier (a value must come from a lookup or the SAP facts; SAP is asked again;
+  a dry run of the SAP check with the change must fix a problem and add none), the store with the fingerprint, and
+  a History line. Started by every SAP check (unless `AGENT_AUTO=false`) and by `checkDocument` (also after a failed
+  run). Surviving a restart, decided 16 Nov: the recovery pattern of `srv/lib/recovery.js`. A run still "Running"
+  after 10 minutes was lost; it is claimed with a conditional UPDATE and run again, up to 3 attempts, then Failed with
+  "The AI check did not finish after 3 attempts (restart or AI model not answering)." Skipped while the model is
+  paused. A model that is not there leaves the run Running for exactly that recovery. Also: an invoice is now checked
+  against the SAP supplier picked for it (as Submit already did), which the proposal's dry run needs.
 
 ### Backlog from steps 1 and 3 (not built, not scheduled)
 

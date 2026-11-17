@@ -44,7 +44,33 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
     action setSupplier(supplier : String, name : String) returns Documents;
     // what became of the document in SAP, read live (srv/lib/s4-status.js); null when nothing was sent
     function sapStatus() returns SapStatus;
+    /**
+     * Checks this document against the SAP system of this deployment (the same check as validate), stores the result,
+     * and starts the AI check when one is needed and switched on. Reads SAP; never creates, changes or posts
+     * anything in SAP. Returns the same DocumentStatus as getDocumentStatus.
+     */
+    action checkDocument() returns DocumentStatus;
+    /**
+     * The status of this document: where it is, the result of the last SAP check with its problems, what the AI check
+     * found or suggests, whether it can be submitted, and SAP's reference once it is. Read only: runs nothing, writes
+     * nothing, asks SAP nothing. Never posts.
+     */
+    function getDocumentStatus() returns DocumentStatus;
   };
+
+  // The answer of checkDocument and getDocumentStatus (docs/agent-plan.md, section 6a). Always the same fields: null or
+  // an empty list rather than a missing field, so an assistant can rely on it.
+  //   check.result     Valid | Invalid | NotChecked
+  //   aiCheck.status   null (on, never ran) | Running | Explained | Proposed | Applied | Dismissed | Failed |
+  //                    Outdated (the fields changed after it) | Off (switched off, or no model of our own; see note)
+  type DocumentCheck  { result : String; checkedAt : Timestamp; problems : many ValidationIssue; }
+  type AiExplanation  { issueCode : String; text : String; }
+  type AiSuggestion   { summary : String; wouldPass : Boolean; }
+  type AiCheck        { status : String; note : String; checkedAt : Timestamp; explanations : many AiExplanation; suggestion : AiSuggestion; }
+  type DocumentStatus {
+    documentId : UUID; fileName : String; docType : String; status : String; stage : String; target : String;
+    check : DocumentCheck; aiCheck : AiCheck; readyToSubmit : Boolean; sapReference : String;
+  }
 
   // how: picked (on the review screen) | alias (picked before for this name) | exact | same-name | ambiguous | none | unavailable
   type SapStatusRow { label : String; value : String; link : String; }
@@ -143,6 +169,9 @@ annotate ReviewService.Documents with {
   validationIssues    @readonly;
   payloadHash         @readonly;
   validatedAt         @readonly;
+  agentStatus         @readonly;   // written by the server only (the checking agent)
+  agentResult         @readonly;
+  agentAt             @readonly;
 };
 
 annotate ReviewService.Documents with {
@@ -168,7 +197,7 @@ annotate ReviewService.ExtractedFields with {
 // Background work (extraction) runs as a privileged user inside the service, so it is not affected.
 // New documents: any logged-in user may create one; createdBy is filled in by the framework.
 annotate ReviewService.Documents with @restrict: [
-  { grant: ['CREATE', 'READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate', 'setType', 'supplierMatch', 'setSupplier', 'sapStatus'], to: 'user' },
+  { grant: ['CREATE', 'READ', 'UPDATE', 'DELETE', 'extract', 'submit', 'validate', 'setType', 'supplierMatch', 'setSupplier', 'sapStatus', 'checkDocument', 'getDocumentStatus'], to: 'user' },
   { grant: '*', to: 'admin' }
 ];
 

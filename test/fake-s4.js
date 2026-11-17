@@ -122,7 +122,8 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
     rejectSalesOrderRef: 'PO-REJECT',
     bearer: null,      // also accept "Authorization: Bearer <this>" (a destination with OAuth2ClientCredentials)
     delayTokenMs: 0,   // how slow the CSRF token fetch and the POST answer (timeout tests)
-    delayPostMs: 0
+    delayPostMs: 0,
+    failNextGets: 0    // answer the next N GET requests with 500 (SAP down in the middle of something)
   }
 
   const send = (res, status, body, headers = {}) => {
@@ -143,6 +144,8 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
       const expected = 'Basic ' + Buffer.from(`${user}:${password}`).toString('base64')
       if (req.headers.authorization !== expected && !(state.bearer && req.headers.authorization === `Bearer ${state.bearer}`)) return sapError(res, 401, 'Unauthorized')
 
+      if (req.method === 'GET' && state.failNextGets > 0) { state.failNextGets--; return sapError(res, 500, 'Internal Server Error (fake SAP: failNextGets)') }
+
       const filter = decodeURIComponent(url.searchParams.get('$filter') || '')
       const q = query(url)
       const path = url.pathname
@@ -159,13 +162,12 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
       const P = 'API_BUSINESS_PARTNER'
       if (path === `${BASE}/${P}/A_Supplier`) {
         // tolower(SupplierName) eq '...' (older lookup), SupplierName eq '...' and substringof('...',SupplierName) (s4-lookup.js)
+        // tolower(SupplierName) eq '...' (older lookup); everything else (eq, substringof, joined by and / or, as
+        // s4-lookup.js sends them: the search asks one substringof per spelling, joined by or) with matches()
         const lower = /tolower\(SupplierName\) eq '(.*)'/.exec(filter)
-        const exact = !lower && /^SupplierName eq '(.*)'$/.exec(filter)
-        const part = /substringof\('(.*?)',SupplierName\)/.exec(filter)
         const rows = lower ? state.vendors.filter(v => v.SupplierName.toLowerCase() === un(lower[1]))
-          : exact ? state.vendors.filter(v => v.SupplierName === un(exact[1]))
-            : part ? state.vendors.filter(v => v.SupplierName.includes(un(part[1])))
-              : []
+          : filter ? state.vendors.filter(v => matches(filter, v))
+            : []
         return send(res, 200, { d: { results: rows } })
       }
       let m = new RegExp(`^${BASE}/${P}/A_Supplier\\('(\\w+)'\\)$`).exec(path)
@@ -187,6 +189,11 @@ function start ({ user = 'comm', password = 'secret' } = {}) {
       }
 
       // ---- API_PURCHASEORDER_PROCESS_SRV
+      if (path === `${BASE}/API_PURCHASEORDER_PROCESS_SRV/A_PurchaseOrder` && req.method === 'GET') {
+        // a vendor's purchase orders ($filter Supplier / CompanyCode, $orderby, $top); items only when $expand-ed
+        const rows = collection(Object.values(state.orders), { ...q, filter })
+        return send(res, 200, { d: { results: rows.map(o => q.expand.includes('to_PurchaseOrderItem') ? o : { ...o, to_PurchaseOrderItem: { __deferred: {} } }) } })
+      }
       const po = /A_PurchaseOrder\('(\d+)'\)$/.exec(path)
       if (po) {
         const order = state.orders[po[1]]
