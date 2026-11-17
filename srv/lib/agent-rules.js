@@ -81,8 +81,8 @@ function pickParty (ranked, { minScore, minLead }) {
   const [best, next] = ranked
   if (!best) return { pick: null, candidates, why: 'no SAP supplier has a similar name' }
   const lead = Math.round((best.score - (next ? next.score : 0)) * 100) / 100
-  if (best.score + 1e-9 < minScore) return { pick: null, candidates, why: `the best score ${best.score.toFixed(2)} is below ${minScore.toFixed(2)}` }
-  if (lead + 1e-9 < minLead) return { pick: null, candidates, why: `the best is not clearly ahead (${lead.toFixed(2)} ahead of the next, ${minLead.toFixed(2)} needed)` }
+  if (best.score + 1e-9 < minScore) return { pick: null, candidates, why: `the best similarity, ${best.score.toFixed(2)}, is below ${minScore.toFixed(2)}` }
+  if (lead + 1e-9 < minLead) return { pick: null, candidates, why: `the best is not clearly ahead: only ${lead.toFixed(2)} ahead of the next` }
   if (best.blocked) return { pick: null, candidates, why: `the closest, ${best.name} (${best.supplier}), is blocked for posting` }
   return { pick: best, candidates, why: null }
 }
@@ -214,7 +214,7 @@ async function run ({ docType, payload, check, cfg, party, env = process.env, lo
       supplier = String(pick.supplier)
     } else if (candidates.length) {
       say(vendorCode, `SAP has no supplier matched to "${header.senderName}" automatically. Closest names: ${listParties(candidates)}. ` +
-        `Nothing is suggested because ${why} (a suggestion needs a score of at least ${s.minScore.toFixed(2)}, ${s.minLead.toFixed(2)} ahead of the next, and a supplier that is not blocked). Pick the supplier on the review screen.`)
+        `Nothing is suggested: ${why}. A suggestion needs a similarity of at least ${s.minScore.toFixed(2)}, ${s.minLead.toFixed(2)} ahead of the next name, and a supplier that is not blocked. Pick the supplier on the review screen.`)
     } else {
       say(vendorCode, `No SAP supplier has a name similar to "${header.senderName}". Check the name on the invoice, or ask master data whether the supplier exists in SAP.`)
     }
