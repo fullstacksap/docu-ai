@@ -58,7 +58,7 @@ sap.ui.define([
       this._router.getRoute("review").attachPatternMatched(this._onMatched, this);
       this._router.attachRouteMatched((e) => {
         this._active = e.getParameter("name") === "review";
-        if (!this._active) { this._stopPoll(); }
+        if (!this._active) { this._stopPoll(); this._stopAiPoll(); }
       });
 
       this._onKey = this._handleKey.bind(this);
@@ -110,7 +110,8 @@ sap.ui.define([
         type: { visible: false, key: "", editable: false, note: "", needsText: "" },
         sap: null,
         sapTitle: "In SAP",
-        supplier: { visible: false, kind: "supplier", text: "", state: "None", note: "", noteState: "None", noteIcon: "", hits: [], options: [] }
+        supplier: { visible: false, kind: "supplier", text: "", state: "None", note: "", noteState: "None", noteIcon: "", hits: [], options: [] },
+        ai: { visible: false }
       };
     },
 
@@ -126,6 +127,7 @@ sap.ui.define([
       const model = view.getModel("review");
 
       this._stopPoll();
+      this._stopAiPoll();
       this._docId = docId;
       this._selected = null;
       this._flat = [];
@@ -147,6 +149,7 @@ sap.ui.define([
         this._loadHistory();
         this._loadSupplier(doc);
         this._loadSap(doc);
+        this._loadAi();
       } catch (err) {
         view.setBusy(false);
         MessageBox.error("Could not load this document: " + err.message);
@@ -362,6 +365,7 @@ sap.ui.define([
         this._buildModel(doc, fields, items);
         this._loadHistory();
         this._loadSupplier(doc);
+        this._loadAi();
         this.getOwnerComponent().getEventBus().publish("doccap", "docsChanged");   // lists and counts catch up
         if (doc.failed) {
           history.add(id, "Extraction failed" + (doc.errorText ? ": " + doc.errorText : ""));
@@ -414,7 +418,7 @@ sap.ui.define([
       }
 
       if (f._persisted === key) { return; }
-      const saving = api.saveField(this._docId, f).then(() => { f._persisted = key; this._loadHistory(800); }).catch((err) => {
+      const saving = api.saveField(this._docId, f).then(() => { f._persisted = key; this._loadHistory(800); this._loadAi(800); }).catch((err) => {
         MessageToast.show("Could not save \"" + f.label + "\": " + err.message);
       }).finally(() => { this._saving.delete(saving); });
       this._saving.add(saving);
@@ -498,6 +502,212 @@ sap.ui.define([
           if (this._docId === id) { this.getView().getModel("review").setProperty("/history", history.list(id)); }
         } catch (err) { /* the history is not worth an error message; the next load tries again */ }
       }, delay || 0);
+    },
+
+    // ================================================================ the AI check (docs/agent-plan.md section 6)
+
+    /**
+     * Reads the document's status (getDocumentStatus) and shows its aiCheck in the panel. While it is Running, asks
+     * again every 2 seconds until the result is there. delay: wait a little first (several saves in a row).
+     */
+    _loadAi: function (delay) {
+      const id = this._docId;
+      clearTimeout(this._aiTimer);
+      this._aiTimer = setTimeout(async () => {
+        let s;
+        try { s = await api.documentStatus(id); } catch (err) { return; }   // the panel is not worth an error message
+        if (this._docId !== id) { return; }
+        this._showAi(s);
+      }, delay || 0);
+    },
+
+    _stopAiPoll: function () {
+      clearTimeout(this._aiTimer);
+      clearTimeout(this._aiPoll);
+      this._aiPoll = null;
+    },
+
+    /** Shows a DocumentStatus in the panel, and keeps asking while the check is running. */
+    _showAi: function (s) {
+      const model = this.getView().getModel("review");
+      const before = model.getProperty("/ai") || {};
+      const ai = this._aiState(s, before);
+      model.setProperty("/ai", ai);
+      clearTimeout(this._aiPoll);
+      if (ai.running && this._active) {
+        const id = this._docId;
+        this._aiPoll = setTimeout(() => { if (this._docId === id) { this._loadAi(); } }, 2000);
+      }
+    },
+
+    /** What the panel shows for one DocumentStatus. Texts are the server's; only the wording around them is here. */
+    _aiState: function (s, before) {
+      const a = (s && s.aiCheck) || {};
+      if (!a.status) { return { visible: false }; }
+      const rules = a.source === "rules";
+      const STATUS = {
+        Off: ["Off", "None"], Running: ["Checking…", "Information"], Explained: ["Done", "Success"],
+        Proposed: ["Suggestion", "Information"], Applied: ["Applied", "Success"], Dismissed: ["Dismissed", "None"],
+        Failed: ["Failed", "Error"], Outdated: ["Outdated", "Warning"]
+      };
+      const st = STATUS[a.status] || [a.status, "None"];
+      const off = a.status === "Off";
+      const change = (c) => ({
+        label: c.label || c.field || "",
+        from: c.kind === "setSupplier" ? (c.from || "(none)") : (c.from || "(empty)"),
+        to: c.kind === "setSupplier" ? (c.toName ? c.toName + " (" + c.to + ")" : c.to) : (c.to || "(empty)")
+      });
+      let suggestion = null;
+      if (a.suggestion) {
+        const sg = a.suggestion;
+        const left = (sg.remaining || []).filter((r) => r.severity !== "warning");
+        const warnings = (sg.remaining || []).filter((r) => r.severity === "warning");
+        const words = (list) => list.map((r) => r.message || r.code).join(" · ");
+        suggestion = {
+          changes: (sg.changes || []).map(change),
+          reason: sg.reason ? "Why: " + sg.reason : "",
+          afterText: sg.wouldPass
+            ? "With this change the document passes the SAP check" + (warnings.length ? ", with " + plural(warnings.length, "warning", "warnings") + ": " + words(warnings) : ".")
+            : (left.length ? plural(left.length, "problem", "problems") + " would remain: " + words(left) : "The SAP check would still not pass."),
+          afterState: sg.wouldPass ? "Success" : "Warning",
+          afterIcon: sg.wouldPass ? "sap-icon://sys-enter-2" : "sap-icon://alert"
+        };
+      }
+      let decision = null;
+      if (a.decision) {
+        const d = a.decision;
+        const at = d.at ? new Date(d.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+        decision = {
+          text: d.action + (d.byName ? " by " + d.byName : "") + (at ? " · " + at : ""),
+          state: d.action === "Applied" ? "Success" : "None",
+          icon: d.action === "Applied" ? "sap-icon://accept" : "sap-icon://decline",
+          changes: (d.changes || []).map(change)
+        };
+      }
+      const steps = (a.steps || []).map((x) => ({
+        line: x.step + ". " + x.text,
+        icon: x.ok ? "sap-icon://accept" : "sap-icon://error",
+        color: x.ok ? "Positive" : "Negative"
+      }));
+      const stepsOpen = !!(before && before.stepsOpen && before.fingerprint === a.fingerprint);
+      return {
+        visible: true,
+        key: String(a.status).toLowerCase(),
+        title: rules ? "Exact check · no AI" : "AI check",
+        statusText: st[0],
+        state: st[1],
+        off: off,
+        offNote: off ? a.note : "",
+        // the AI's "switched off" note does not belong on a result of the exact check
+        note: off || (rules && a.status !== "Failed") ? "" : (a.note || ""),
+        running: a.status === "Running",
+        explanations: a.explanations || [],
+        suggestion: suggestion,
+        decision: decision,
+        submitNote: a.status === "Applied" ? (s.submitNote || "") : "",
+        steps: steps,
+        stepCount: steps.length,
+        stepsOpen: stepsOpen,
+        stepsLink: (stepsOpen ? "Hide lookups (" : "Show lookups (") + steps.length + ")",
+        fingerprint: a.fingerprint,
+        canApply: !!a.canApply,
+        canDismiss: !!a.canDismiss,
+        canCheckAgain: !!a.canCheckAgain
+      };
+    },
+
+    onAiSteps: function () {
+      const model = this.getView().getModel("review");
+      const open = !model.getProperty("/ai/stepsOpen");
+      model.setProperty("/ai/stepsOpen", open);
+      model.setProperty("/ai/stepsLink", (open ? "Hide lookups (" : "Show lookups (") + model.getProperty("/ai/stepCount") + ")");
+    },
+
+    /**
+     * Apply suggestion: the server applies what it stored (the screen sends only the fingerprint of the values it
+     * showed) and checks the document again. The screen then shows the changed fields, the SAP check and the panel.
+     * Submitting is the person's next, separate step.
+     */
+    onAiApply: async function () {
+      const id = this._docId;
+      const model = this.getView().getModel("review");
+      const view = this.getView();
+      view.setBusy(true);
+      try {
+        await Promise.allSettled(Array.from(this._saving));   // the fingerprint is about the saved values
+        const s = await api.applyAgentProposal(id, model.getProperty("/ai/fingerprint"));
+        if (this._docId !== id) { return; }
+        await this._reloadAfterServerChange(id, s);
+        MessageToast.show(s.readyToSubmit ? "Suggestion applied and checked again. Submit when you are ready." : "Suggestion applied and checked again.");
+      } catch (err) {
+        MessageBox.error("The suggestion was not applied: " + err.message);
+        this._loadAi();
+      } finally {
+        view.setBusy(false);
+      }
+    },
+
+    onAiDismiss: async function () {
+      const id = this._docId;
+      try {
+        const s = await api.dismissAgentProposal(id);
+        if (this._docId !== id) { return; }
+        this._showAi(s);
+        this._loadHistory(200);
+        MessageToast.show("Suggestion dismissed. Nothing was changed.");
+      } catch (err) {
+        MessageBox.error("Could not dismiss the suggestion: " + err.message);
+        this._loadAi();
+      }
+    },
+
+    /** Check again: the SAP check, and the AI check when it is needed (checkDocument). */
+    onAiCheckAgain: async function () {
+      const id = this._docId;
+      try {
+        await Promise.allSettled(Array.from(this._saving));
+        const s = await api.checkDocument(id);
+        if (this._docId !== id) { return; }
+        this._showCheck(s.check);
+        this._showAi(s);
+        this._loadHistory(200);
+      } catch (err) {
+        MessageBox.error("Could not check the document again: " + err.message);
+      }
+    },
+
+    /** After the server changed the document (Apply): fields, supplier, SAP check, history and panel from the server. */
+    _reloadAfterServerChange: async function (id, s) {
+      const [doc, fields, items] = await Promise.all([api.getDocument(id), api.getFields(id), api.getLineItems(id)]);
+      if (this._docId !== id) { return; }
+      const selected = this._selected && this._selected.key;
+      this._flat = [];
+      this._byId = {};
+      this._byKey = {};
+      this._selected = null;
+      this._buildModel(doc, fields, items);
+      this._showCheck(s.check);
+      this._showAi(s);
+      this._loadSupplier(doc);
+      this._loadHistory(200);
+      this.getOwnerComponent().getEventBus().publish("doccap", "docsChanged");
+      const again = selected && this._byKey[selected];
+      if (again) { this._select(again, { focus: false }); }
+    },
+
+    /** The stored SAP check (DocumentStatus.check) as the validation result on the screen. */
+    _showCheck: function (check) {
+      if (!check || (check.result !== "Valid" && check.result !== "Invalid")) { return; }
+      const model = this.getView().getModel("review");
+      const errors = validation.normalizeRemote(check.problems).map((e) => this._decorate(e));
+      this._flat.forEach((f) => { f.error = null; f._validatedValue = f.value; });
+      errors.filter((e) => e.severity === validation.ERROR).forEach((e) => {
+        const f = e.field && (this._byKey[e.field] || this._byId[e.field]);
+        if (f && !f.error) { f.error = e.message; }
+      });
+      this._flat.forEach((f) => this._derive(f));
+      this._setValidation({ status: check.result === "Valid" ? "valid" : "invalid", target: model.getProperty("/target"), errors: errors });
+      this._recompute();
     },
 
     // ================================================================ in SAP (after submit)
@@ -697,6 +907,7 @@ sap.ui.define([
         this._supplierText = info.text;
         model.setProperty("/supplier", info);
         this._loadHistory(300);
+        this._loadAi(300);
         this.getOwnerComponent().getEventBus().publish("doccap", "docsChanged");
       } catch (err) {
         MessageBox.error("Could not set the " + kind + ": " + err.message);
@@ -1184,6 +1395,7 @@ sap.ui.define([
       this._setValidation({ status: ok ? "valid" : "invalid", target: target, errors: errors });
       this._recompute();
 
+      this._loadAi();   // the SAP check may have started the AI check (or made its result outdated)
       history.add(docId, "Validated for " + (TARGET_NAMES[target] || target) + ": " + (ok
         ? (counts.warningCount ? "passed with " + plural(counts.warningCount, "warning", "warnings") : "passed")
         : plural(counts.errorCount, "error", "errors")));

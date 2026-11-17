@@ -68,7 +68,10 @@ const DOES = {
 function stepText (entry, kind = 'supplier') {
   if (entry.text) return clip(entry.text, 300)
   const does = DOES[entry.tool] ? DOES[entry.tool](entry.args || {}, kind) : `Asked for "${arg(entry.tool)}"`
-  const said = clip(entry.summary, 200)
+  // the tools' summaries start with the number the sentence already names ("100010: ...", "PO 4500000174: ...")
+  const key = entry.args && (entry.args.number || entry.args.supplier)
+  let said = clip(entry.summary, 200)
+  if (key && (said.startsWith(`${key}: `) || said.startsWith(`PO ${key}: `))) said = said.slice(said.indexOf(': ') + 2)
   if (entry.ok === false) return `${does}: failed${said ? ': ' + said : ''}`
   return said ? `${does}: ${said}` : does
 }

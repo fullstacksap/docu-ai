@@ -818,6 +818,44 @@ sap.ui.define([
       });
     },
 
+    // ---- the AI check (docs/agent-plan.md section 6; the shape is srv/lib/agent-state.js DocumentStatus) ----
+
+    /**
+     * The document's status: { check, aiCheck, readyToSubmit, submitNote, ... }. Reads only. In mock mode there is
+     * no AI check: aiCheck.status "Off".
+     */
+    async documentStatus(docId) {
+      if (MOCK) {
+        return {
+          check: { result: "NotChecked", problems: [] }, readyToSubmit: false, submitNote: null,
+          aiCheck: { status: "Off", note: "Demo data: there is no AI check here.", source: null, fingerprint: null, explanations: [],
+            suggestion: null, steps: [], decision: null, canApply: false, canDismiss: false, canCheckAgain: false }
+        };
+      }
+      return http("GET", CONFIG.documents + "(" + idLiteral(docId) + ")/ReviewService.getDocumentStatus()");
+    },
+
+    /** Checks the document against SAP again and starts the AI check when it is needed; returns the status. */
+    async checkDocument(docId) {
+      if (MOCK) { return this.documentStatus(docId); }
+      return http("POST", CONFIG.documents + "(" + idLiteral(docId) + ")/ReviewService.checkDocument", { body: {} });
+    },
+
+    /**
+     * Applies the suggestion stored on the document. Only the fingerprint of the values the screen showed is sent,
+     * never the changes: the server applies what it stored and checked. Returns the status after the re-check.
+     */
+    async applyAgentProposal(docId, fingerprint) {
+      if (MOCK) { throw new Error("There is no AI check in demo mode."); }
+      return http("POST", CONFIG.documents + "(" + idLiteral(docId) + ")/ReviewService.applyAgentProposal", { body: { fingerprint: fingerprint } });
+    },
+
+    /** Declines the suggestion stored on the document. Returns the status. */
+    async dismissAgentProposal(docId) {
+      if (MOCK) { throw new Error("There is no AI check in demo mode."); }
+      return http("POST", CONFIG.documents + "(" + idLiteral(docId) + ")/ReviewService.dismissAgentProposal", { body: {} });
+    },
+
     /** The recorded history of a document, newest first: [{ text, userName, at }] */
     async getHistory(docId) {
       if (MOCK) { return []; }
