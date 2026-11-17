@@ -119,24 +119,24 @@ module.exports = (srv, ctx) => {
     if (old) fieldBefore.set(req, old)
   })
 
-  // A person saved a corrected value on an extracted document -> count it as reviewed.
-  srv.after('UPDATE', ExtractedFields, async (_, req) => {
-    const ID = req.data.ID || idOf(req)
-    const f = await db.run(SELECT.one.from(Fields).columns('document_ID', 'name', 'lineNo', 'value', 'reviewed').where({ ID }))
-    if (!f) return
-
-    const old = fieldBefore.get(req)
+  /**
+   * After a field's value was saved: the History line (unless the caller writes its own), the corrected supplier
+   * spelling remembered, the copy on the document, and an Extracted document counts as Reviewed.
+   * old / f: the row before and after (document_ID, name, label, lineNo, value, reviewed).
+   * Used by a person's save below and by applying a suggestion of the checking agent (handlers/agent.js).
+   */
+  const fieldSaved = async (old, f, user, { history = true } = {}) => {
     if (old) {
       const label = old.label || old.name
       const changed = (f.value ?? '') !== (old.value ?? '')
-      if (changed) await ctx.logHistory(f.document_ID, `Changed ${label}: ${old.value || '(empty)'} → ${f.value || '(empty)'}`, req.user)
-      else if (!!f.reviewed !== !!old.reviewed) await ctx.logHistory(f.document_ID, `${f.reviewed ? 'Confirmed' : 'Unconfirmed'} ${label}`, req.user)
+      if (history && changed) await ctx.logHistory(f.document_ID, `Changed ${label}: ${old.value || '(empty)'} → ${f.value || '(empty)'}`, user)
+      else if (history && !!f.reviewed !== !!old.reviewed) await ctx.logHistory(f.document_ID, `${f.reviewed ? 'Confirmed' : 'Unconfirmed'} ${label}`, user)
 
       // the supplier name was corrected after the SAP supplier was picked: remember the corrected spelling too
       if (changed && !f.lineNo && f.name === 'senderName' && f.value) {
         const d = await db.run(SELECT.one.from(Docs).columns('sapSupplier', 'sapSupplierName', 'docType').where({ ID: f.document_ID }))
         if (d?.sapSupplier) {
-          await lookup.rememberAlias(pickTarget(), f.value, d.sapSupplier, d.sapSupplierName, req.user.id, partyKind(d.docType))
+          await lookup.rememberAlias(pickTarget(), f.value, d.sapSupplier, d.sapSupplierName, user.id, partyKind(d.docType))
             .catch(e => log.warn('supplier alias not saved: ' + e.message))
         }
       }
@@ -145,7 +145,15 @@ module.exports = (srv, ctx) => {
     if (!f.lineNo && headerMap.copiedNames().includes(f.name)) await syncHeader(f.document_ID)
     const cur = await db.run(SELECT.one.from(Docs).columns('status').where({ ID: f.document_ID }))
     if (cur?.status === 'Extracted') await ctx.setStatus(f.document_ID, 'Reviewed')
+  }
+
+  // A person saved a corrected value on an extracted document -> count it as reviewed.
+  srv.after('UPDATE', ExtractedFields, async (_, req) => {
+    const ID = req.data.ID || idOf(req)
+    const f = await db.run(SELECT.one.from(Fields).columns('document_ID', 'name', 'lineNo', 'value', 'reviewed').where({ ID }))
+    if (!f) return
+    await fieldSaved(fieldBefore.get(req), f, req.user)
   })
 
-  return { syncHeader }
+  return { syncHeader, fieldSaved }
 }

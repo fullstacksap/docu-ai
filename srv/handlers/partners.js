@@ -93,8 +93,37 @@ module.exports = (srv, ctx) => {
     }
   })
 
+  /**
+   * Is this SAP supplier / customer one a document may be given? Its name comes from SAP, not from the caller.
+   * { name } or { code, message } (400 unknown, 409 blocked, 424 SAP not reachable or not set up).
+   * nameIfMock: the name to keep in demo mode, where SAP cannot be asked.
+   */
+  const checkParty = async (kind, supplier, nameIfMock) => {
+    const why = supplierUnavailable()
+    if (why) return { code: 424, message: why }
+    if (s4config.mode() === 'mock') return { name: String(nameIfMock || '').slice(0, 80) }
+    let party
+    try { party = await lookup.getParty(s4config.settings(pickTarget()), kind, supplier) } catch (e) {
+      return { code: 424, message: `Could not check the ${kind} in SAP: ` + explain(e).message }
+    }
+    if (!party) return { code: 400, message: `SAP has no ${kind} ${supplier}.` }
+    if (party.blocked) return { code: 409, message: `SAP ${kind} ${supplier} (${party.name}) is blocked.` }
+    return { name: party.name }
+  }
+
+  /** Stores the pick on the document (submit uses it) and remembers it for the name on the document. */
+  const storeParty = async (ID, doc, kind, supplier, name, user) => {
+    await db.run(UPDATE(Docs, ID).with({ sapSupplier: supplier, sapSupplierName: name }))
+    const sender = await senderOf(ID, doc)
+    if (sender) {
+      await lookup.rememberAlias(pickTarget(), sender, supplier, name, user.id, kind)
+        .catch(e => log.warn(`${kind} alias not saved: ` + e.message))
+    }
+  }
+
   // A person picks the SAP supplier. Stored on the document (submit uses it), remembered for the name on the
   // invoice (the next invoice with that name matches by itself), and the document is checked again.
+  // Applying a suggestion of the checking agent goes through checkParty and storeParty as well (handlers/agent.js).
   srv.on('setSupplier', Documents, async req => {
     const ID = idOf(req)
     const supplier = String(req.data.supplier || '').trim()
@@ -103,31 +132,16 @@ module.exports = (srv, ctx) => {
     const kind = partyKind(doc.docType)
     if (!supplier) return req.error(400, `Choose a ${kind}.`)
     if (doc.status === 'Submitted' || doc.submittedRef) return req.error(409, `Already submitted, the ${kind} cannot be changed.`)
-    const why = supplierUnavailable()
-    if (why) return req.error(424, why)
 
-    // the number must exist in SAP; its name comes from SAP, not from the browser
-    let name = String(req.data.name || '').slice(0, 80)
-    if (s4config.mode() !== 'mock') {
-      let party
-      try { party = await lookup.getParty(s4config.settings(pickTarget()), kind, supplier) } catch (e) {
-        return req.error(424, `Could not check the ${kind} in SAP: ` + explain(e).message)
-      }
-      if (!party) return req.error(400, `SAP has no ${kind} ${supplier}.`)
-      if (party.blocked) return req.error(409, `SAP ${kind} ${supplier} (${party.name}) is blocked.`)
-      name = party.name
-    }
-
-    await db.run(UPDATE(Docs, ID).with({ sapSupplier: supplier, sapSupplierName: name }))
-    const sender = await senderOf(ID, doc)
-    if (sender) {
-      await lookup.rememberAlias(pickTarget(), sender, supplier, name, req.user.id, kind)
-        .catch(e => log.warn(`${kind} alias not saved: ` + e.message))
-    }
-    await ctx.logHistory(ID, `SAP ${kind} set to ${name} (${supplier})`, req.user)
+    const ok = await checkParty(kind, supplier, req.data.name)
+    if (ok.code) return req.error(ok.code, ok.message)
+    await storeParty(ID, doc, kind, supplier, ok.name, req.user)
+    await ctx.logHistory(ID, `SAP ${kind} set to ${ok.name} (${supplier})`, req.user)
     if (isPostable(doc.docType)) {
       try { await ctx.runValidation(ID, pickTarget()) } catch (e) { log.warn(`document ${ID}: validation after supplier change failed: ${e.message}`) }
     }
     return ctx.reload(ID)
   })
+
+  return { checkParty, storeParty }
 }

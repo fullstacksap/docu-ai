@@ -249,6 +249,83 @@
               </List>
             </VBox>
 
+            <!-- The AI check (docs/agent-plan.md section 6), or the exact check that needs no AI: what it found, a
+                 suggestion a program checked against SAP, the SAP lookups it made. Applying is a person's click, then
+                 the document is checked again; Submit stays the button below. Off (no AI model): one quiet line. -->
+            <VBox id="aiPanel" renderType="Bare" visible="{= !!${review>/ai/visible} }" class="docaiAiPanel sapUiSmallMarginBottom">
+              <customData>
+                <core:CustomData key="ai-state" value="{review>/ai/key}" writeToDom="true"/>
+              </customData>
+              <HBox renderType="Bare" alignItems="Center" justifyContent="SpaceBetween" wrap="Wrap">
+                <HBox renderType="Bare" alignItems="Center" wrap="Wrap" class="docaiAiHead">
+                  <Title text="{review>/ai/title}" level="H6" class="sapUiSmallMarginEnd"/>
+                  <ObjectStatus text="{review>/ai/statusText}" state="{review>/ai/state}" inverted="true" class="sapUiSmallMarginEnd"/>
+                  <Text text="{review>/ai/offNote}" visible="{= !!${review>/ai/offNote} }" class="docaiMeta"/>
+                </HBox>
+                <Button text="Check again" icon="sap-icon://refresh" type="Transparent" visible="{= !!${review>/ai/canCheckAgain} }" press=".onAiCheckAgain"/>
+              </HBox>
+
+              <VBox renderType="Bare" visible="{= !${review>/ai/off} }">
+                <Text text="{review>/ai/note}" visible="{= !!${review>/ai/note} }" class="docaiMeta sapUiTinyMarginTop"/>
+                <HBox renderType="Bare" alignItems="Center" visible="{= !!${review>/ai/running} }" class="sapUiTinyMarginTop">
+                  <BusyIndicator size="1rem" class="sapUiTinyMarginEnd"/>
+                  <Text text="Looking up SAP. The result appears here by itself; you can keep working." class="docaiMeta"/>
+                </HBox>
+
+                <!-- what it found, per problem (kept, greyed, when Outdated) -->
+                <VBox renderType="Bare" items="{path: 'review>/ai/explanations', templateShareable: false}" class="docaiAiBody sapUiTinyMarginTop">
+                  <Text text="{review>text}" class="docaiAiExplain"/>
+                </VBox>
+
+                <!-- the suggestion: before -> after, what the dry run of the SAP check said, the two buttons -->
+                <VBox renderType="Bare" visible="{= !!${review>/ai/suggestion} }" class="docaiAiSuggest sapUiSmallMarginTop">
+                  <Label text="Suggested change" design="Bold"/>
+                  <VBox renderType="Bare" items="{path: 'review>/ai/suggestion/changes', templateShareable: false}">
+                    <VBox renderType="Bare" class="docaiAiChange">
+                      <Text text="{review>label}" class="docaiAiLabel"/>
+                      <HBox renderType="Bare" alignItems="Center" wrap="Wrap" class="docaiAiValues">
+                        <Text text="{review>from}" class="docaiAiFrom"/>
+                        <Text text="→" class="docaiAiArrow"/>
+                        <Text text="{review>to}" class="docaiAiTo"/>
+                      </HBox>
+                    </VBox>
+                  </VBox>
+                  <ObjectStatus text="{review>/ai/suggestion/afterText}" state="{review>/ai/suggestion/afterState}" icon="{review>/ai/suggestion/afterIcon}" class="sapUiTinyMarginTop"/>
+                  <Text text="{review>/ai/suggestion/reason}" visible="{= !!${review>/ai/suggestion/reason} }" class="docaiMeta sapUiTinyMarginTop"/>
+                  <HBox renderType="Bare" alignItems="Center" wrap="Wrap" class="sapUiSmallMarginTop">
+                    <Button text="Apply suggestion" type="Emphasized" icon="sap-icon://accept" visible="{= !!${review>/ai/canApply} }" press=".onAiApply" class="sapUiTinyMarginEnd"/>
+                    <Button text="Dismiss" visible="{= !!${review>/ai/canDismiss} }" press=".onAiDismiss" class="sapUiSmallMarginEnd"/>
+                    <Text text="Applying changes the document and checks it again. It does not submit." visible="{= !!${review>/ai/canApply} }" class="docaiHint"/>
+                  </HBox>
+                </VBox>
+
+                <!-- who applied or dismissed it, what was applied, and what Submit will do now -->
+                <VBox renderType="Bare" visible="{= !!${review>/ai/decision} }" class="sapUiSmallMarginTop">
+                  <ObjectStatus text="{review>/ai/decision/text}" state="{review>/ai/decision/state}" icon="{review>/ai/decision/icon}"/>
+                  <VBox renderType="Bare" items="{path: 'review>/ai/decision/changes', templateShareable: false}">
+                    <VBox renderType="Bare" class="docaiAiChange">
+                      <Text text="{review>label}" class="docaiAiLabel"/>
+                      <HBox renderType="Bare" alignItems="Center" wrap="Wrap" class="docaiAiValues">
+                        <Text text="{review>from}" class="docaiAiFrom"/>
+                        <Text text="→" class="docaiAiArrow"/>
+                        <Text text="{review>to}" class="docaiAiTo"/>
+                      </HBox>
+                    </VBox>
+                  </VBox>
+                  <MessageStrip text="{review>/ai/submitNote}" visible="{= !!${review>/ai/submitNote} }" type="Information" showIcon="true" class="sapUiTinyMarginTop"/>
+                </VBox>
+
+                <!-- the SAP lookups, as steps -->
+                <Link text="{review>/ai/stepsLink}" visible="{= ${review>/ai/stepCount} > 0 }" press=".onAiSteps" class="sapUiTinyMarginTop"/>
+                <VBox renderType="Bare" visible="{= !!${review>/ai/stepsOpen} }" items="{path: 'review>/ai/steps', templateShareable: false}" class="docaiAiSteps">
+                  <HBox renderType="Bare" alignItems="Start" class="docaiAiStep">
+                    <core:Icon src="{review>icon}" color="{review>color}" class="sapUiTinyMarginEnd docaiAiStepIcon"/>
+                    <Text text="{review>line}"/>
+                  </HBox>
+                </VBox>
+              </VBox>
+            </VBox>
+
             <!-- nothing to review until the type is chosen (Needs type) -->
             <VBox renderType="Bare" visible="{= ${review>/doc/status} !== 'Needs type' }">
               <ProgressIndicator

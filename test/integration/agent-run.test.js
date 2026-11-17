@@ -221,7 +221,7 @@ describe('a proposal that holds', () => {
     assert.equal(started.aiCheck.status, 'Running', 'checkDocument claims the run before it answers')
     const s = await settled(ID)
     assert.equal(s.aiCheck.status, 'Proposed', JSON.stringify(s.aiCheck))
-    assert.deepEqual(s.aiCheck.suggestion && { ...s.aiCheck.suggestion }, { summary: 'Use SAP supplier 100010 (Domestic MY Supplier 1).', wouldPass: true })
+    assert.deepEqual(s.aiCheck.suggestion && { summary: s.aiCheck.suggestion.summary, wouldPass: s.aiCheck.suggestion.wouldPass }, { summary: 'Use SAP supplier 100010 (Domestic MY Supplier 1).', wouldPass: true })
     assert.deepEqual(s.aiCheck.explanations.map(e => e.text), ['SAP spells the name "Domestic MY Supplier 1".'])
 
     const { result, sapSupplier } = await raw(ID)
@@ -251,7 +251,7 @@ describe('a proposal that holds', () => {
     await checkDocument(ID)
     const s = await settled(ID)
     assert.equal(s.aiCheck.status, 'Proposed', JSON.stringify(s.aiCheck))
-    assert.deepEqual({ ...s.aiCheck.suggestion }, { summary: 'Change the purchase order number from 4500000175 to 4500000174.', wouldPass: true })
+    assert.deepEqual({ summary: s.aiCheck.suggestion.summary, wouldPass: s.aiCheck.suggestion.wouldPass }, { summary: 'Change the purchase order number from 4500000175 to 4500000174.', wouldPass: true })
   })
 })
 

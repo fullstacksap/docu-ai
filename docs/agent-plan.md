@@ -970,6 +970,88 @@ Steps 1 to 4 are useful even if the agent is never switched on. Steps 1 to 7 nee
   paused. A model that is not there leaves the run Running for exactly that recovery. Also: an invoice is now checked
   against the SAP supplier picked for it (as Submit already did), which the proposal's dry run needs.
 
+- **Step 6** (this branch): the "AI check" panel on the review screen (`app/ui5`), `applyAgentProposal(fingerprint)`
+  and `dismissAgentProposal()`. No database change: the three columns of 5a hold it all. `getDocumentStatus` gained
+  additive fields (below); the History names who applied or dismissed, with each value before and after. Decided 17 Nov:
+  the decisions D28 to D34 below. Checked by `test/integration/agent-panel.test.js` (backend, scripted model, fake SAP)
+  and `npm run test:agentpanel` (the panel in a headless browser, every state); `npm run test:approuter` sees the
+  panel as "Off" through the HTML5 repository path.
+  - Apply re-reads the stored proposal, asks SAP again about a supplier, writes nothing until every check passed, then
+    applies through the same code as a person's own pick and field save, writes one History line, and runs the SAP
+    check again. A second click at the same moment is refused (409).
+  - After Apply, when the SAP check still finds a problem for the agent, the values changed, so a new AI check starts by
+    itself and the panel shows that one; the Apply stays in History. When the check is clean, the panel stays "Applied".
+  - "Check again" after Dismiss asks the model again (a person asked); before, the same input was never re-run.
+
+#### What `getDocumentStatus` gives the panel (additive; every field always present)
+
+| Field | Content |
+|---|---|
+| `submitNote` | What Submit will do, from the deployment's submit mode: "Submit will post this invoice in SAP." or "... park ...". A sales order / incoming payment sentence for the other types; a demo-mode sentence without SAP; null when it cannot submit. |
+| `aiCheck.source` | `ai` or `rules` (the rules-based check of the next step). null when there is no result. |
+| `aiCheck.fingerprint` | The values the result is about. Apply takes exactly this. |
+| `aiCheck.suggestion` | `summary`, `wouldPass`, `reason`, `changes: [{ kind, field, label, lineNo, from, to, toName }]`, `remaining: [{ code, severity, message }]` (what the dry run of the SAP check would still say). |
+| `aiCheck.steps` | `[{ step, text, ok, ms }]`: each SAP lookup as a sentence written by the program from the tool, its arguments and the tool's summary. A rules-based step brings its own `text`. |
+| `aiCheck.decision` | `{ action: Applied \| Dismissed, byName, at, changes }`. The user id is kept in `agentResult` and History only. |
+| `aiCheck.canApply`, `canDismiss`, `canCheckAgain` | Which buttons apply now, decided by the server. |
+
+**D28. Apply is checked against the fingerprint, not `payloadHash`** *(decided 17 Nov, replaces the `payloadHash` of D15 and section 6)*
+- What: `applyAgentProposal(fingerprint)`; refused when it is not the stored one, or the document's values no longer match it.
+- Alternatives: `payloadHash` (as first designed); no check, re-verify on apply only.
+- Why: step 5a already marks a result "Outdated" by the fingerprint (field values plus the picked SAP supplier). Using the
+  same value means "Outdated" on the screen and "cannot be applied" on the server can never disagree. `payloadHash`
+  does not include the picked supplier, which is exactly what a supplier proposal changes.
+- For stakeholders: "A suggestion can only be applied to exactly the values the AI checked, and the screen and the server use the same test for that."
+
+**D29. The panel reads everything from `getDocumentStatus`; the browser never reads the raw AI result**
+- What: the panel's texts, changes, steps and buttons come from additive fields on `DocumentStatus` (table above).
+- Alternatives: (a) the UI parses `agentResult` itself; (b) a separate `getAgentDetail()` function.
+- Why: (a) puts the meaning of a stored JSON in two places and lets the browser decide which buttons apply. (b) is a
+  second shape to keep stable. Additive fields keep one fixed shape for our screen and for Joule later (D26).
+- For stakeholders: "The screen shows what the server worked out; it does not interpret the AI's raw output itself."
+
+**D30. "Off" is one quiet line; "Check again" only when the AI check is on**
+- What: with no model (production today) or `AGENT_ENABLED=false`, the panel is one dashed line: "AI check · Off" and
+  the reason. "Check again" (`checkDocument`) is offered on Failed, Outdated and Dismissed, and only when the AI check is on.
+- Alternatives: hide the panel when off; show "Check again" always.
+- Why: hiding it leaves people wondering whether the check exists or is broken; a button that cannot do anything
+  trains people to ignore buttons.
+- For stakeholders: "Where the AI is not switched on, the screen says so in one line and offers nothing that would not work."
+
+**D31. What Submit will do is read from the deployment's submit mode, never written into the screen**
+- What: `submitNote` from `S4_<TARGET>_SUBMIT_MODE` / `S4_SUBMIT_MODE` (park is the default; production posts). Shown
+  after Apply.
+- Alternatives: a fixed sentence; nothing.
+- Why: a fixed "will park" on a system that posts is worse than no sentence. After accepting a suggestion is the
+  moment a person needs to know that the next click books the invoice.
+- For stakeholders: "After applying a suggestion, the screen says whether Submit will post or park the invoice, read from that system's setting."
+
+**D32. One result shape for the AI and the rules-based check, told apart by `source`**
+- What: the next step's rules-based check (no model) stores its result in the same columns with `source: rules`. The
+  panel titles it "Exact check · no AI", shows it also when the AI is off, and Apply / Dismiss work the same. An AI
+  result is hidden while the AI is off, and its proposal cannot be applied then (409).
+- Alternatives: separate columns or a separate panel for the rules result.
+- Why: the person's question is the same ("what is wrong, what would fix it"); one panel, one Apply, one audit trail.
+  The label makes clear which answers involved no AI.
+- For stakeholders: "Suggestions that come from fixed rules and those that come from the AI appear in the same place, clearly labelled, and are applied the same way."
+
+**D33. Apply and Dismiss are recorded with the person, and Apply with each value before and after**
+- What: one History line per click, e.g. "Applied the AI suggestion: SAP supplier (none) → Domestic MY Supplier 1
+  (100010)", "Dismissed the AI suggestion: ..."; the stored result keeps `decision` (who, when, what). No extra
+  per-field "Changed" line for an Apply.
+- Alternatives: the per-field lines of a normal edit; a status change only.
+- Why: the History must show that a value changed because a suggestion was accepted, by whom, and what it was before.
+  One line per decision keeps that readable.
+- For stakeholders: "Every accepted or declined suggestion is in the document's history with the person's name and the old and new values."
+
+**D34. Apply goes through the same code as a person's own change, and checks everything before writing**
+- What: `checkParty` / `storeParty` (the supplier pick) and `fieldSaved` (a field save) are shared helpers; Apply calls
+  them after all checks passed (SAP is asked again: a supplier blocked since the suggestion is refused).
+- Alternatives: write the columns directly from the proposal.
+- Why: the alias is remembered, the field counts as confirmed, the PO is copied to the document, exactly as when a
+  person does it. No second way to change a document.
+- For stakeholders: "Applying a suggestion changes the document exactly the way a person's own correction would."
+
 ### Backlog from steps 1 and 3 (not built, not scheduled)
 
 PR #9 made the rules decline what they do not understand. Two kinds of question are now declined that people ask

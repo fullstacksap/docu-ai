@@ -751,3 +751,23 @@ html.docaiDragging .docaiMain { outline: 3px dashed var(--docai-brand); outline-
 /* review screen: "In SAP" box after submit */
 .docaiSapPanel { background: var(--docai-card); border: 1px solid var(--docai-border); border-radius: 0.75rem; padding: 0.75rem 1rem; }
 .docaiSapPanel .docaiSapRow { gap: 0.75rem; padding: 0.125rem 0; }
+
+/* review screen: the AI check panel (or the exact check, no AI). Same card as "In SAP"; Off is one quiet line. */
+.docaiAiPanel { background: var(--docai-card); border: 1px solid var(--docai-border); border-radius: 0.75rem; padding: 0.75rem 1rem; }
+.docaiAiPanel[data-ai-state="off"] { background: transparent; border-style: dashed; padding: 0.375rem 1rem; }
+.docaiAiPanel[data-ai-state="off"] .docaiAiHead .sapMTitle { color: var(--docai-label); }
+.docaiAiHead { gap: 0.25rem 0; min-width: 0; }
+.docaiAiBody { gap: 0.375rem; }
+.docaiAiExplain.sapMText { line-height: 1.4; }
+/* an outdated result is kept for the record, greyed: it was about other values */
+.docaiAiPanel[data-ai-state="outdated"] .docaiAiBody,
+.docaiAiPanel[data-ai-state="outdated"] .docaiAiSteps { opacity: 0.6; }
+.docaiAiSuggest { background: var(--docai-card-alt); border-radius: 0.5rem; padding: 0.625rem 0.75rem; }
+.docaiAiChange { padding: 0.25rem 0; }
+.docaiAiLabel.sapMText { color: var(--docai-label); font-size: var(--docai-font-small); }
+.docaiAiValues { gap: 0 0.5rem; }
+.docaiAiFrom.sapMText { color: var(--docai-label); }
+.docaiAiArrow.sapMText { color: var(--docai-label); }
+.docaiAiTo.sapMText { font-family: var(--docai-font-semibold); }
+.docaiAiSteps { gap: 0.25rem; padding: 0.375rem 0 0 0.25rem; }
+.docaiAiStepIcon { margin-top: 0.125rem; }

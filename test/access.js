@@ -108,6 +108,12 @@ async function waitExtracted (user, ID) {
   check('ana can read the status of ben\'s document (getDocumentStatus)', stB.status === 200 && stB.json.documentId === b.ID, `status ${stB.status}`)
   const ckA = await call('ben', 'POST', `/Documents(${a.ID})/ReviewService.checkDocument`, {})
   check('ben may run checkDocument on ana\'s document (it answers, or refuses for the document\'s status)', [200, 409].includes(ckA.status), `status ${ckA.status} ${JSON.stringify(ckA.json).slice(0, 120)}`)
+  // applying and dismissing a suggestion (build step 6): role user, like setSupplier. Here there is no suggestion
+  // (no AI model), so the action itself answers 409; a missing grant would be 403.
+  const apA = await call('ben', 'POST', `/Documents(${a.ID})/ReviewService.applyAgentProposal`, { fingerprint: 'x' })
+  check('ben may call applyAgentProposal (no suggestion here: 409, not 403)', apA.status === 409, `status ${apA.status} ${JSON.stringify(apA.json).slice(0, 120)}`)
+  const diA = await call('ben', 'POST', `/Documents(${a.ID})/ReviewService.dismissAgentProposal`, {})
+  check('ben may call dismissAgentProposal (no suggestion here: 409, not 403)', diA.status === 409, `status ${diA.status} ${JSON.stringify(diA.json).slice(0, 120)}`)
   // the SAP connection check is for admins only
   const chkAna = await call('ana', 'GET', '/checkSap()')
   check('ana cannot run the SAP connection check', chkAna.status === 403, 'status ' + chkAna.status)
