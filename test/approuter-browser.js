@@ -166,6 +166,14 @@ async function main () {
       await page.waitForFunction(() => [...document.querySelectorAll('canvas')].some(c => c.width > 50 && c.height > 50))
       return loaded('/doccapui5/lib/pdfjs/pdf.min.js', `/doccapui5/odata/v4/review/Documents(${id})/content`)
     })
+    // build step 6: no AI model here (as in production today), so the panel is one "Off" line, read from the service
+    await step('the review screen shows the AI check panel as "Off" (getDocumentStatus through the approuter)', async () => {
+      await page.waitForFunction(() => {
+        const el = document.querySelector('[id$="--aiPanel"]')
+        return !!el && /AI check\s*Off/.test(el.innerText) && el.querySelectorAll('button').length === 0
+      })
+      return loaded(`/doccapui5/odata/v4/review/Documents(${id})/ReviewService.getDocumentStatus()`)
+    })
 
     // ---- Documents (Fiori elements) from the HTML5 repository
     await step('Documents opens from the HTML5 repository and lists the document (/doccapdocuments/)', async () => {
