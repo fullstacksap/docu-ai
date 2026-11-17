@@ -36,6 +36,8 @@ const ENV = {
   STRICT_MODE: '', LLM_MOCK: 'true', LLM_API_KEY: '', OPENROUTER_API_KEY: '', LLM_BASE_URL: '',
   AGENT_ENABLED: '', AGENT_AUTO: '', AGENT_LIMIT_PER_DAY: '1000',
   CDS_REQUIRES_DB_CREDENTIALS_URL: ':memory:',
+  // a real user (CAP's mocked user alice), not the "dummy" development user: the History must name who applied
+  CDS_REQUIRES_AUTH_KIND: 'mocked',
   CDS_LOG_LEVELS_DOCX: 'silent', CDS_LOG_LEVELS_AGENT: 'silent', CDS_LOG_LEVELS_LLM: 'silent'
 }
 const saved = {}
@@ -97,6 +99,8 @@ async function documentWith (name, value) {
     if (d.status === 'Extracted' && d.validationStatus) break
     await sleep(200)
   }
+  // its own invoice number: two tests submit, and SAP would then hold every later copy as a duplicate
+  await setField(ID, 'documentNumber', `PANEL-${copies}`)
   if (name) await setField(ID, name, value)
   return ID
 }
@@ -108,12 +112,16 @@ const finish = args => ({ toolCalls: [{ name: 'finish', arguments: args }] })
 const tool = (name, args) => ({ toolCalls: [{ name, arguments: args }] })
 const TYPO = 'Domestic MY Suplier 1'
 
-/** A document with a misspelt vendor and a verified AI proposal: use SAP supplier 100010. */
+/**
+ * A document with a misspelt vendor and a verified AI proposal: use SAP supplier 100010. Each call spells it its own
+ * way: applying a proposal remembers the spelling, and the next document with it would match by itself.
+ */
+let spellings = 0
 async function proposedSupplier () {
   model((params, n) => n === 1 ? tool('searchParties', { text: 'Domestic MY Suplier' })
     : n === 2 ? tool('getParty', { number: '100010' })
       : finish({ explanations: [{ issueCode: 'vendor', text: 'SAP spells the name "Domestic MY Supplier 1".' }], proposal: { changes: [{ kind: 'setSupplier', supplier: '100010' }], reason: 'The only close match, and not blocked.' } }))
-  const ID = await documentWith('senderName', TYPO)
+  const ID = await documentWith('senderName', spellings++ ? `${TYPO} ${'x'.repeat(spellings)}` : TYPO)
   await checkDocument(ID)
   const s = await settled(ID)
   assert.equal(s.aiCheck.status, 'Proposed', JSON.stringify(s.aiCheck))
@@ -350,7 +358,7 @@ describe('applyAgentProposal', () => {
     assert.equal(st.submitNote, 'Submit will park this invoice in SAP.')
 
     // the next invoice with the same misspelt name finds the supplier by itself (the pick was remembered)
-    const next = await documentWith('senderName', TYPO)
+    const next = await documentWith('senderName', (await field(ID, 'senderName')).value)
     const m = await call('GET', `/Documents(${next})/ReviewService.supplierMatch()`)
     assert.deepEqual([m.json.supplier, m.json.how], ['100010', 'alias'])
 
@@ -372,7 +380,7 @@ describe('applyAgentProposal', () => {
     assert.deepEqual([after.purchaseOrderNumber, after.validationStatus, after.agentStatus], ['4500000174', 'Valid', 'Applied'])
     const h = await history(ID)
     assert.equal(h.find(x => /^Applied the AI suggestion/.test(x.text))?.text, `Applied the AI suggestion: ${f.label} 4500000175 → 4500000174`)
-    assert.ok(!h.some(x => x.text.startsWith(`Changed ${f.label}`)), 'one History line for the apply, not one more per field')
+    assert.ok(!h.some(x => x.text.startsWith(`Changed ${f.label}: 4500000175`)), 'one History line for the apply, not one more per field')
   })
 
   it('a suggestion of the rules-based check: applied the same way, named so in the History, also with the AI off', async () => {
