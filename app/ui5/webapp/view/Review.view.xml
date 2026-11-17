@@ -266,6 +266,7 @@
               </HBox>
 
               <VBox renderType="Bare" visible="{= !${review>/ai/off} }">
+                <Text text="AI can make mistakes. Check what it says against the document before you apply anything." visible="{= !!${review>/ai/aiDisclaimer} }" class="docaiHint sapUiTinyMarginTop"/>
                 <Text text="{review>/ai/note}" visible="{= !!${review>/ai/note} }" class="docaiMeta sapUiTinyMarginTop"/>
                 <HBox renderType="Bare" alignItems="Center" visible="{= !!${review>/ai/running} }" class="sapUiTinyMarginTop">
                   <BusyIndicator size="1rem" class="sapUiTinyMarginEnd"/>
@@ -322,6 +323,47 @@
                     <core:Icon src="{review>icon}" color="{review>color}" class="sapUiTinyMarginEnd docaiAiStepIcon"/>
                     <Text text="{review>line}"/>
                   </HBox>
+                </VBox>
+
+                <!-- What the AI model added to the exact check (aiCheck.ai): its own label and the AI disclaimer. The
+                     server leaves it out while the AI check is off; the exact check above stays. -->
+                <VBox id="aiPart" renderType="Bare" visible="{= !!${review>/ai/aiPart} }" class="docaiAiPart sapUiSmallMarginTop">
+                  <HBox renderType="Bare" alignItems="Center" wrap="Wrap" class="docaiAiHead">
+                    <Title text="AI check" level="H6" class="sapUiSmallMarginEnd"/>
+                    <ObjectStatus text="{review>/ai/aiPart/statusText}" state="{review>/ai/aiPart/state}" inverted="true"/>
+                  </HBox>
+                  <Text text="AI can make mistakes. Check what it says against the document before you apply anything." class="docaiHint sapUiTinyMarginTop"/>
+                  <Text text="{review>/ai/aiPart/note}" visible="{= !!${review>/ai/aiPart/note} }" class="docaiMeta sapUiTinyMarginTop"/>
+                  <VBox renderType="Bare" items="{path: 'review>/ai/aiPart/explanations', templateShareable: false}" class="docaiAiBody sapUiTinyMarginTop">
+                    <Text text="{review>text}" class="docaiAiExplain"/>
+                  </VBox>
+                  <VBox renderType="Bare" visible="{= !!${review>/ai/aiPart/suggestion} }" class="docaiAiSuggest sapUiSmallMarginTop">
+                    <Label text="Suggested change (AI)" design="Bold"/>
+                    <VBox renderType="Bare" items="{path: 'review>/ai/aiPart/suggestion/changes', templateShareable: false}">
+                      <VBox renderType="Bare" class="docaiAiChange">
+                        <Text text="{review>label}" class="docaiAiLabel"/>
+                        <HBox renderType="Bare" alignItems="Center" wrap="Wrap" class="docaiAiValues">
+                          <Text text="{review>from}" class="docaiAiFrom"/>
+                          <Text text="→" class="docaiAiArrow"/>
+                          <Text text="{review>to}" class="docaiAiTo"/>
+                        </HBox>
+                      </VBox>
+                    </VBox>
+                    <ObjectStatus text="{review>/ai/aiPart/suggestion/afterText}" state="{review>/ai/aiPart/suggestion/afterState}" icon="{review>/ai/aiPart/suggestion/afterIcon}" class="sapUiTinyMarginTop"/>
+                    <Text text="{review>/ai/aiPart/suggestion/reason}" visible="{= !!${review>/ai/aiPart/suggestion/reason} }" class="docaiMeta sapUiTinyMarginTop"/>
+                    <HBox renderType="Bare" alignItems="Center" wrap="Wrap" class="sapUiSmallMarginTop">
+                      <Button text="Apply suggestion" type="Emphasized" icon="sap-icon://accept" visible="{= !!${review>/ai/canApply} }" press=".onAiApply" class="sapUiTinyMarginEnd"/>
+                      <Button text="Dismiss" visible="{= !!${review>/ai/canDismiss} }" press=".onAiDismiss" class="sapUiSmallMarginEnd"/>
+                      <Text text="Applying changes the document and checks it again. It does not submit." visible="{= !!${review>/ai/canApply} }" class="docaiHint"/>
+                    </HBox>
+                  </VBox>
+                  <Link text="{review>/ai/aiPart/stepsLink}" visible="{= ${review>/ai/aiPart/stepCount} > 0 }" press=".onAiPartSteps" class="sapUiTinyMarginTop"/>
+                  <VBox renderType="Bare" visible="{= !!${review>/ai/aiPart/stepsOpen} }" items="{path: 'review>/ai/aiPart/steps', templateShareable: false}" class="docaiAiSteps">
+                    <HBox renderType="Bare" alignItems="Start" class="docaiAiStep">
+                      <core:Icon src="{review>icon}" color="{review>color}" class="sapUiTinyMarginEnd docaiAiStepIcon"/>
+                      <Text text="{review>line}"/>
+                    </HBox>
+                  </VBox>
                 </VBox>
               </VBox>
             </VBox>

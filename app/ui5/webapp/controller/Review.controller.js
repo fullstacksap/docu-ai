@@ -557,13 +557,12 @@ sap.ui.define([
         from: c.kind === "setSupplier" ? (c.from || "(none)") : (c.from || "(empty)"),
         to: c.kind === "setSupplier" ? (c.toName ? c.toName + " (" + c.to + ")" : c.to) : (c.to || "(empty)")
       });
-      let suggestion = null;
-      if (a.suggestion) {
-        const sg = a.suggestion;
+      const suggestionOf = (sg) => {
+        if (!sg) { return null; }
         const left = (sg.remaining || []).filter((r) => r.severity !== "warning");
         const warnings = (sg.remaining || []).filter((r) => r.severity === "warning");
         const words = (list) => list.map((r) => r.message || r.code).join(" · ");
-        suggestion = {
+        return {
           changes: (sg.changes || []).map(change),
           reason: sg.reason ? "Why: " + sg.reason : "",
           afterText: sg.wouldPass
@@ -572,7 +571,8 @@ sap.ui.define([
           afterState: sg.wouldPass ? "Success" : "Warning",
           afterIcon: sg.wouldPass ? "sap-icon://sys-enter-2" : "sap-icon://alert"
         };
-      }
+      };
+      const suggestion = suggestionOf(a.suggestion);
       let decision = null;
       if (a.decision) {
         const d = a.decision;
@@ -584,22 +584,47 @@ sap.ui.define([
           changes: (d.changes || []).map(change)
         };
       }
-      const steps = (a.steps || []).map((x) => ({
+      const stepsOf = (list) => (list || []).map((x) => ({
         line: x.step + ". " + x.text,
         icon: x.ok ? "sap-icon://accept" : "sap-icon://error",
         color: x.ok ? "Positive" : "Negative"
       }));
+      const steps = stepsOf(a.steps);
       const stepsOpen = !!(before && before.stepsOpen && before.fingerprint === a.fingerprint);
+      // what the AI model added to an exact check: its own part, with its own label and the AI disclaimer (D38).
+      // The server leaves it out while the AI check is off.
+      let aiPart = null;
+      if (rules && a.ai) {
+        const p = a.ai;
+        const pst = STATUS[p.status] || [p.status || "", "None"];
+        const pSteps = stepsOf(p.steps);
+        const pOpen = !!(before && before.aiPart && before.aiPart.stepsOpen && before.fingerprint === a.fingerprint);
+        aiPart = {
+          statusText: pst[0],
+          state: pst[1],
+          note: p.note || "",
+          explanations: p.explanations || [],
+          suggestion: suggestionOf(p.suggestion),
+          steps: pSteps,
+          stepCount: pSteps.length,
+          stepsOpen: pOpen,
+          stepsLink: (pOpen ? "Hide AI lookups (" : "Show AI lookups (") + pSteps.length + ")"
+        };
+      }
+      // the exact check's own chip: a suggestion only when it made one (the AI's is in its part)
+      const own = rules && a.status === "Proposed" && !a.suggestion ? STATUS.Explained : st;
       return {
         visible: true,
         key: String(a.status).toLowerCase(),
         title: rules ? "Exact check · no AI" : "AI check",
-        statusText: st[0],
-        state: st[1],
+        statusText: own[0],
+        state: own[1],
         off: off,
         offNote: off ? a.note : "",
-        // the AI's "switched off" note does not belong on a result of the exact check
-        note: off || (rules && a.status !== "Failed") ? "" : (a.note || ""),
+        // the AI's "switched off" note does not belong on a result of the exact check; its own Failed or Outdated does
+        note: off || (rules && a.status !== "Failed" && a.status !== "Outdated") ? "" : (a.note || ""),
+        // a result of the AI model alone carries the AI disclaimer too (D38); an exact check's AI part has its own
+        aiDisclaimer: !rules && !off && a.status !== "Running" && a.status !== "Failed",
         running: a.status === "Running",
         explanations: a.explanations || [],
         suggestion: suggestion,
@@ -609,6 +634,7 @@ sap.ui.define([
         stepCount: steps.length,
         stepsOpen: stepsOpen,
         stepsLink: (stepsOpen ? "Hide lookups (" : "Show lookups (") + steps.length + ")",
+        aiPart: aiPart,
         fingerprint: a.fingerprint,
         canApply: !!a.canApply,
         canDismiss: !!a.canDismiss,
@@ -621,6 +647,13 @@ sap.ui.define([
       const open = !model.getProperty("/ai/stepsOpen");
       model.setProperty("/ai/stepsOpen", open);
       model.setProperty("/ai/stepsLink", (open ? "Hide lookups (" : "Show lookups (") + model.getProperty("/ai/stepCount") + ")");
+    },
+
+    onAiPartSteps: function () {
+      const model = this.getView().getModel("review");
+      const open = !model.getProperty("/ai/aiPart/stepsOpen");
+      model.setProperty("/ai/aiPart/stepsOpen", open);
+      model.setProperty("/ai/aiPart/stepsLink", (open ? "Hide AI lookups (" : "Show AI lookups (") + model.getProperty("/ai/aiPart/stepCount") + ")");
     },
 
     /**
