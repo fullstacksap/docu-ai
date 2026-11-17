@@ -281,12 +281,14 @@
                 <VBox renderType="Bare" visible="{= !!${review>/ai/suggestion} }" class="docaiAiSuggest sapUiSmallMarginTop">
                   <Label text="Suggested change" design="Bold"/>
                   <VBox renderType="Bare" items="{path: 'review>/ai/suggestion/changes', templateShareable: false}">
-                    <HBox renderType="Bare" alignItems="Center" wrap="Wrap" class="docaiAiChange">
+                    <VBox renderType="Bare" class="docaiAiChange">
                       <Text text="{review>label}" class="docaiAiLabel"/>
-                      <Text text="{review>from}" class="docaiAiFrom"/>
-                      <Text text="→" class="docaiAiArrow"/>
-                      <Text text="{review>to}" class="docaiAiTo"/>
-                    </HBox>
+                      <HBox renderType="Bare" alignItems="Center" wrap="Wrap" class="docaiAiValues">
+                        <Text text="{review>from}" class="docaiAiFrom"/>
+                        <Text text="→" class="docaiAiArrow"/>
+                        <Text text="{review>to}" class="docaiAiTo"/>
+                      </HBox>
+                    </VBox>
                   </VBox>
                   <ObjectStatus text="{review>/ai/suggestion/afterText}" state="{review>/ai/suggestion/afterState}" icon="{review>/ai/suggestion/afterIcon}" class="sapUiTinyMarginTop"/>
                   <Text text="{review>/ai/suggestion/reason}" visible="{= !!${review>/ai/suggestion/reason} }" class="docaiMeta sapUiTinyMarginTop"/>
@@ -301,12 +303,14 @@
                 <VBox renderType="Bare" visible="{= !!${review>/ai/decision} }" class="sapUiSmallMarginTop">
                   <ObjectStatus text="{review>/ai/decision/text}" state="{review>/ai/decision/state}" icon="{review>/ai/decision/icon}"/>
                   <VBox renderType="Bare" items="{path: 'review>/ai/decision/changes', templateShareable: false}">
-                    <HBox renderType="Bare" alignItems="Center" wrap="Wrap" class="docaiAiChange">
+                    <VBox renderType="Bare" class="docaiAiChange">
                       <Text text="{review>label}" class="docaiAiLabel"/>
-                      <Text text="{review>from}" class="docaiAiFrom"/>
-                      <Text text="→" class="docaiAiArrow"/>
-                      <Text text="{review>to}" class="docaiAiTo"/>
-                    </HBox>
+                      <HBox renderType="Bare" alignItems="Center" wrap="Wrap" class="docaiAiValues">
+                        <Text text="{review>from}" class="docaiAiFrom"/>
+                        <Text text="→" class="docaiAiArrow"/>
+                        <Text text="{review>to}" class="docaiAiTo"/>
+                      </HBox>
+                    </VBox>
                   </VBox>
                   <MessageStrip text="{review>/ai/submitNote}" visible="{= !!${review>/ai/submitNote} }" type="Information" showIcon="true" class="sapUiTinyMarginTop"/>
                 </VBox>
