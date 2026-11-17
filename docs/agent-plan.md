@@ -35,7 +35,7 @@ and each customer can switch the AI part off. Version 1 lives inside Docu AI; co
 5. What is stored per document
 6. How the human confirms, and 6a. Joule-ready actions (phase 2)
 7. `llm-client.js` changes for AI Core
-8. `ask-rules.js` as the first tier of Ask AI
+8. `ask-rules.js` as the first tier of Ask AI, and 8a. The Ask AI screen (suggestions, labels, prompt bar)
 9. Test plan
 10. Decisions taken, and what is still to find out
 11. Suggested build order
@@ -733,6 +733,110 @@ Changes around it:
   Two AI runs could explain the same problem in two different ways.
 - For stakeholders: "Ask AI and the review screen give the same explanation for the same document, because it is written once and stored."
 
+
+## 8a. The Ask AI screen: suggestions, who answered, the prompt bar (built 17 Nov, branch `feat/ask-ui-polish`)
+
+UI polish of Ask AI in `app/ui5` (the Ask AI page and the Ask AI box on Home). Not purely UI: three small, additive
+backend fields, each with tests (`test/integration/ask-suggest.test.js`):
+
+- `config()` returns `askModel` (Boolean): an AI model stands behind the rules (`llm.mode() !== 'mock'`, the same test
+  `ask.js` uses). A model that is configured but paused still counts.
+- `AskResult` gets `intent` and `facts` (`AskFacts`): on an answer the rules understood, what was asked for
+  (`amount` | `groups` | `count` | `list`) and how (`status`, `period` as a phrase, `supplier` as the question spells
+  it, `group`, `op`, `field`, `topSupplier`). Null on a model answer and on the help text.
+- A group with no supplier is called "No supplier detected" (and with no currency "No currency detected"), in
+  `ask-tools.js`, so the rules and the model show the same words. It was "(none)".
+
+The shared code is `app/ui5/webapp/model/askSuggest.js` (`forEmpty`, `forHome`, `afterAnswer`).
+
+**D35. Suggested questions are chosen by code, from what the rules understood**
+- What: two or three chips under each answer, one module for the Ask AI page, its empty state and the Home box. After a
+  ranking by supplier: the top supplier's documents, documents with no supplier (model only), totals by supplier;
+  after a count by status: the waiting list, the failed list; and so on per intent. Full questions only, never "and
+  last month?"; never the question just asked. Clicking one asks it.
+- Alternatives: (a) the model writes the suggestions; (b) the screen reads the answer text (the Markdown table) for the
+  top supplier; (c) one field per case on `AskResult` (`topSupplier` only).
+- Why: (a) costs a model call per answer and does not exist without a model. (b) breaks the day the answer wording
+  changes, and copies the rules' logic into the browser. (c) needs a new field for every next case; `intent` plus a
+  small `facts` object covers all of them.
+- For stakeholders: "Under each answer, Ask AI offers two or three next questions that it can answer for sure."
+
+**D36. Without a model, only questions the rules answer**
+- What: with `askModel` false, every chip is a rule question. "Why did X fail", "which fields are flagged on X", "is X
+  ready to submit" and "which documents have no supplier" are offered only with a model, until build step 7 brings
+  "why is this blocked" to the rules. A test asks every suggestion the code can produce without a model (all intents,
+  filters, periods, document mixes on Home) and requires `understood: true`. A top supplier is only suggested when the
+  rules can read its name back (`canName` in `ask-rules.js`: "Smith and Sons" ends at "and" for them).
+- Alternatives: keep offering them and let the help text answer.
+- Why: a suggestion is a promise. A chip that answers "I do not understand this question" is worse than no chip.
+- For stakeholders: "Every suggested question works, also on a system without the AI."
+
+**D37. The screen asks the server whether there is a model (`config().askModel`)**
+- What: one Boolean in `config()`, read once per page. Until it arrives the screens assume no model.
+- Alternatives: guess from the first answer's `source`.
+- Why: the empty page and Home show suggestions before anything is asked. Assuming "no model" first is the safe side:
+  rule questions work in both cases.
+- For stakeholders: none needed (technical).
+
+**D38. Each answer says who wrote it**
+- What: a rule answer shows "✓ Exact answer from your documents · no AI" (from `source = 'rules'` with an `intent`). A
+  model answer (`source = 'ai'`) shows "AI can make mistakes. Check the linked documents." The rules' help text and the
+  "follow-up needs the model" line show neither: they are not answers. The line under the prompt keeps only "Enter
+  sends, Shift+Enter adds a line". With no model, the empty page says "Answers are exact, taken from your documents'
+  data". Same lines in the Home box.
+- Alternatives: one disclaimer under the prompt for every answer (before); a badge on every answer including the help text.
+- Why: the disclaimer under the prompt told users the rule answers might be wrong, which they are not. People should
+  be able to tell which answers to double-check.
+- For stakeholders: "You can see at a glance whether an answer came from the AI or is an exact count from the documents."
+
+**D39. "No supplier detected" instead of "(none)", on the server**
+- What: the label in `aggregateFields` (`NONE_LABEL`). When that group is the largest, "Which supplier has the most
+  documents?" says "Most documents have **no supplier detected** (3). Of the suppliers that were read, **X** has the
+  most documents (2)." (before: "**(none)** has the most documents").
+- Alternatives: replace "(none)" in the browser.
+- Why: the rules and the model read the same tool result; one place, the same words in both tiers and in the History
+  of an answer that was copied.
+- For stakeholders: "Documents where no supplier could be read are called that, not '(none)'."
+
+**D40. The prompt bar is a flex row aligned to the bottom, the same on both screens**
+- What: text area and send button in a flex row with `align-items: flex-end`. On one line the text area and the
+  button with its margins are both 2.75rem high, so the button is centred; as the text grows the button stays at the
+  bottom right. The Home box becomes the same growing text area (up to 4 lines, Enter asks, Shift+Enter adds a line)
+  instead of a one-line input with a separate button. UI5's own 4px input margin and 1px wrapper padding are switched
+  off inside the bar.
+- Alternatives: keep the absolutely positioned button and tune its offset.
+- Why: an absolute offset is right for one height only. Measured in headless Chromium and Firefox, light and dark: the
+  button centre is 0px off the bar centre on one line; at 4 lines it is 4px from the bottom and right edges.
+- For stakeholders: none needed (looks).
+
+**D41. New messages fade in once, nothing else moves**
+- What: 200 ms fade and 4px slide for a new message only (`data-fresh` for 300 ms; the list re-renders on every update,
+  so the animation is not tied to rendering). None with `prefers-reduced-motion: reduce`. No typing effect: the answer
+  appears when it is there.
+- Alternatives: animate every render (before: every message slid in again on each update); a typing effect.
+- Why: a fake typing effect pretends to stream and makes exact answers slower to read.
+- For stakeholders: none needed (looks).
+
+**D42. The chat's scrollbar is thin and shows while the pointer is over the chat**
+- What: `scrollbar-width: thin` with a transparent thumb, coloured on hover or keyboard focus (Firefox, Chrome and Edge
+  121+); the same with `::-webkit-scrollbar` for older Chrome and Edge. The track keeps its width, so nothing moves.
+- Alternatives: hide it (`scrollbar-width: none`): then nobody sees that the chat scrolls.
+- Why: as asked: quiet, but still there. Note for testing: Playwright's headless Firefox reports every element as
+  `scrollbar-width: none` (also with no CSS at all), and headless Chromium hides scrollbars in screenshots unless
+  started without `--hide-scrollbars`.
+- For stakeholders: none needed (looks).
+
+### Planned, not built: a "steps" area under model answers
+
+When the model answers (and later for the agent), a collapsed line "Looked at 3 things" under the answer, opening a
+list of the steps: one line per tool call, in words ("Searched documents from TS Supply Enterprise, this month: 4
+found"), never the raw tool result. Built from what the backend already records: `ask.js` gets the tool calls of a
+model answer as `steps: [{ tool, summary, rows, ms }]` on `AskResult` (the agent's trace in `agentResult` has the same
+one-line shape, `agent-tools.js`). Rule answers get no steps: the label "Exact answer ... no AI" says what happened.
+Open: whether steps are kept with the chat when it moves from Home to the Ask AI page (yes, they are small), and the
+words for each tool (one function in `ask-tools.js`, next to the definitions, so a new tool cannot ship without them).
+Not built because there is no model to produce steps yet (step 8).
+
 ---
 
 ## 9. Test plan
@@ -1063,6 +1167,8 @@ understood); they are improvements, not fixes.
 | B1 | **Document type as a rules filter**: invoice / purchase order / payment advice. "How many purchase orders are there?", "List the payment advices from today". | Declined ("purchase orders" is not understood). "Invoice" is still read as "any document", whatever its type, because "largest invoice" is a pinned answer. | A `docType` filter in `searchDocuments` and `aggregateFields` (`ask-tools.js`), built with `withFilters` like the others; the rules read the three type names (and their plurals) and pass the filter. **Decided 16 Nov: "invoice" will mean documents of type invoice only**, not "any document". "Documents" stays the word for all types. The pinned "largest invoice" answers (`test/ask-rules.js`, `ask-partial.test.js`, `ask-strict.test.js`) are updated when this item is built, not before. | The declined cases in `ask-partial.test.js` move to "answered"; every filter combination with `docType` in `ask-filters.test.js`; a mixed set of document types, in which "invoices" and "documents" give different counts and "largest invoice" ignores a larger purchase order. |
 | B2 | **The periods "last month" and "in <month>"**: "How many documents last month?", "How many documents in October?". | Declined (unknown period). Known today: today, yesterday, this week, this month, last 7 days. | Two more entries in `findPeriod` (`ask-rules.js`). "In October" with no year: the most recent October that has started, and the answer says the year ("in October 2026"), so the assumption is visible. "In October 2025" with a year is taken as written. No change in the tools: they already take `dateFrom` and `dateTo`. | The two declined cases move to "answered"; month boundaries (28, 29, 30 and 31 days), January ("last month" is December of the year before), a month later than the current one, and a fixed `now` so the tests do not depend on the day they run. |
 | B3 | **Cards for rule answers** (from step 3, decided 16 Nov to leave out): list answers from the rules show document cards with an Open button, like the model's answers, instead of a Markdown table. | Rule answers are a Markdown table with document links; model answers are a sentence plus cards. Both work; they look different. | `ask-rules.js` returns the listed documents as cards (built from tool results, as `ask.js` does with `remember`), and the answer text becomes one sentence with the count. Changes what production users see today, so it goes with a UI review. | The list cases in `ask-partial.test.js` and `ask-strict.test.js` check cards instead of `[doc:...]` links in a table; `test/access.js` ("List my documents") checks cards. |
+
+| B4 | **Streaming model answers** (from the Ask AI screen polish, 17 Nov): the model's answer appears as it is written, over server-sent events. | The answer appears when it is complete, with "Looking through your documents…" until then. Rule answers are instant and do not need it. | Once AI Core is connected (step 8): check the deployment streams (`stream: true`) with tool calls; a streaming route next to the `ask` action (CAP actions return one response), sending tool steps and text chunks; the screen appends chunks to the last message. No fake typing effect before that (D41). | Scripted model that streams in chunks; a model that stops mid-answer; the rules' answers unchanged (not streamed). |
 
 Still declined after B1 and B2, on purpose: who did something, a negation, two statuses, an amount condition, two
 calculations at once. Those need the model tier (step 3) or a real design, not one more rule.

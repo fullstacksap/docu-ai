@@ -149,7 +149,8 @@ function takeCards (answer, seen) {
 // A tool call the provider could not read (400 "tool_use_failed") is asked once more inside llm-client.js.
 const chat = args => llm.chat(args)
 
-const rulesReply = (answer, citations = []) => ({ answer, citations, cards: [], actions: [], source: 'rules' })
+// intent and facts: only on an answer the rules understood (what was asked for, for the suggested next questions)
+const rulesReply = (answer, citations = [], intent = null, facts = null) => ({ answer, citations, cards: [], actions: [], source: 'rules', intent, facts })
 
 /** Handler for the unbound action ask(question, history). `srv` is the ReviewService. */
 async function ask (srv, req) {
@@ -175,7 +176,7 @@ async function ask (srv, req) {
   }
   if (ruled?.understood) {
     log.info(`ask by ${user}: answered by rules, ${ruled.citations.length} citation(s)`)
-    return rulesReply(ruled.answer, ruled.citations)
+    return rulesReply(ruled.answer, ruled.citations, ruled.intent, ruled.facts)
   }
   // declined by the rules in a chat: most likely it refers back to an earlier answer
   const isFollowUp = history.length > 0

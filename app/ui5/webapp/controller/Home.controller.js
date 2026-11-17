@@ -6,11 +6,11 @@ sap.ui.define([
   "../model/api",
   "../model/stage",
   "../model/docFilter",
-  "../model/chatbot",
+  "../model/askSuggest",
   "./DocDetails",
   "../model/markdown",
   "./AskActions"
-], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, chatbot, DocDetails, markdown, AskActions) {
+], function (BaseController, JSONModel, MessageBox, MessageToast, api, stage, docFilter, askSuggest, DocDetails, markdown, AskActions) {
   "use strict";
 
   const FIRST = 10;   // rows shown at first
@@ -31,23 +31,10 @@ sap.ui.define([
     return parts.join(" · ");
   }
 
-  const short = (name) => (name.length > 28 ? name.slice(0, 26) + "…" : name);
-
-  /**
-   * Suggestions built from the documents themselves (no AI call): what is waiting, what failed, what is ready.
-   * At most 3; the general ones fill up when there is little to say.
-   */
-  function smartChips(all) {
-    const out = [];
-    const review = all.filter((d) => d.stageKey === "review").sort((a, b) => (b.flaggedCount || 0) - (a.flaggedCount || 0));
-    const failed = all.filter((d) => d.failed);
-    const ready = all.filter((d) => d.stageKey === "ready");
-    if (failed.length) { out.push("Why did " + short(failed[0].fileName) + " fail?"); }
-    if (review.length) { out.push("Which fields are flagged on " + short(review[0].fileName) + "?"); }
-    if (ready.length) { out.push("Is " + short(ready[0].fileName) + " ready to submit to SAP?"); }
-    if (all.length) { out.push("What changed today, and who did it?"); }
-    chatbot.suggestions.forEach((s) => { if (out.length < 3 && !out.includes(s)) { out.push(s); } });
-    return out.slice(0, 3).map((t) => ({ text: t }));
+  // same line as on the Ask AI page: "rules" = exact, no AI; "ai" = the model wrote it; "" = not an answer
+  function sourceLabel(r) {
+    if (r.source === "ai") { return "ai"; }
+    return r.source === "rules" && r.intent ? "rules" : "";
   }
 
   /** "Good morning, Siti": the first name from the login (api.me); "Guest" when there is no login name */
@@ -96,11 +83,23 @@ sap.ui.define([
         attention: [],
         empty: false,
         prompt: "",
-        chips: chatbot.suggestions.slice(0, 3).map((t) => ({ text: t })),
-        // the answer shown in the Ask AI card: { question, busy, html, cards }
-        ask: { question: "", busy: false, html: "", cards: [], actions: [] }
+        chips: askSuggest.forHome({ hasModel: false, docs: [] }).map((t) => ({ text: t })),
+        // the answer shown in the Ask AI card: { question, busy, html, cards, actions, label }
+        ask: { question: "", busy: false, html: "", cards: [], actions: [], label: "" }
       }), "home");
       this._chat = [];   // this card's conversation, so a follow-up question has context and can move to Ask AI
+      // an AI model behind the rules (config().askModel); until the server says so, rule questions only
+      this._hasModel = false;
+      api.config().then((c) => { this._hasModel = !!c.askModel; this._chips(); }, () => {});
+
+      // the prompt: Enter asks, Shift+Enter adds a line (same as the Ask AI page)
+      this.byId("homeAskInput").addEventDelegate({
+        onsapenter: function (e) {
+          if (e.shiftKey) { return; }
+          e.preventDefault();
+          this.onAsk();
+        }
+      }, this);
 
       this.getRouter().getRoute("home").attachPatternMatched(this._onMatched, this);
       this._subscribeDocs();
@@ -205,7 +204,13 @@ sap.ui.define([
         text = "Nothing is waiting for you.";
       }
       home.setProperty("/briefing", text);
-      home.setProperty("/chips", smartChips(this._all));
+      this._chips();
+    },
+
+    /** the suggestions under the prompt: the documents as they are, and only what this deployment can answer */
+    _chips: function () {
+      const list = askSuggest.forHome({ hasModel: this._hasModel, docs: this._all || [] });
+      this.getView().getModel("home").setProperty("/chips", list.map((t) => ({ text: t })));
     },
 
     _apply: function () {
@@ -266,7 +271,7 @@ sap.ui.define([
       if (home.getProperty("/ask/busy")) { return; }
       const history = this._chat.map((m) => ({ role: m.role, content: m.text }));
       this._chat.push({ role: "user", text: question, html: markdown.plain(question), cards: [] });
-      home.setProperty("/ask", { question: question, busy: true, html: "", cards: [], actions: [] });
+      home.setProperty("/ask", { question: question, busy: true, html: "", cards: [], actions: [], label: "" });
 
       let reply;
       let actions = [];
@@ -274,13 +279,18 @@ sap.ui.define([
         const r = await api.ask(question, history);
         const cards = (r.cards || []).map((c) => ({ documentId: c.documentId, fileName: c.fileName, status: c.status || "", subtitle: cardSubtitle(c) }));
         actions = await AskActions.decorate(r.actions);
-        reply = { role: "assistant", text: r.answer, html: markdown.render(r.answer, r.citations), citations: r.citations || [], cards: cards, actions: actions };
+        // the suggestions go with the chat to the Ask AI page ("Continue in Ask AI")
+        const next = askSuggest.afterAnswer({ hasModel: this._hasModel, source: r.source, intent: r.intent, facts: r.facts, question: question });
+        reply = {
+          role: "assistant", text: r.answer, html: markdown.render(r.answer, r.citations), citations: r.citations || [], cards: cards, actions: actions,
+          label: sourceLabel(r), suggestions: next.map((t) => ({ text: t }))
+        };
       } catch (err) {
         const why = (err && err.message) || "The AI could not answer.";
         reply = { role: "error", text: why, html: markdown.plain(why), cards: [], actions: [] };
       }
       this._chat.push(reply);
-      home.setProperty("/ask", { question: question, busy: false, html: reply.html, cards: reply.cards.slice(0, 5), actions: actions });
+      home.setProperty("/ask", { question: question, busy: false, html: reply.html, cards: reply.cards.slice(0, 5), actions: actions, label: reply.label || "" });
     },
 
     /** a button the AI proposed: run it (Submit / Delete ask first); a done button greys out */
@@ -306,7 +316,7 @@ sap.ui.define([
 
     onClearAsk: function () {
       this._chat = [];
-      this.getView().getModel("home").setProperty("/ask", { question: "", busy: false, html: "", cards: [], actions: [] });
+      this.getView().getModel("home").setProperty("/ask", { question: "", busy: false, html: "", cards: [], actions: [], label: "" });
     },
 
     _goAsk: function (question) {

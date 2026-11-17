@@ -769,15 +769,19 @@ sap.ui.define([
       await http("POST", "markAllRead", { body: {} });
     },
 
-    /** Settings decided by the server. Today: { confidenceThreshold } (fields under it are flagged). */
+    /**
+     * Settings decided by the server: { confidenceThreshold, target, sapLinks, askModel }.
+     * askModel: an AI model answers what the rules do not; false = Ask AI suggests rule questions only.
+     */
     async config() {
-      if (MOCK) { return { confidenceThreshold: 0.85, target: "Grow" }; }
+      if (MOCK) { return { confidenceThreshold: 0.85, target: "Grow", askModel: false }; }
       const r = await http("GET", "config()");
       sapLinks = r.sapLinks || {};
       return {
         confidenceThreshold: typeof r.confidenceThreshold === "number" ? r.confidenceThreshold : null,
         target: r.target || null,   // "Grow" | "RISE": the one SAP system of this deployment
-        sapLinks: sapLinks
+        sapLinks: sapLinks,
+        askModel: r.askModel === true
       };
     },
 
@@ -872,19 +876,24 @@ sap.ui.define([
 
     /**
      * Ask AI. history = recent [{ role: "user" | "assistant", content }] (the backend keeps the last 10).
-     * Returns { answer, citations: [{ documentId, label }], cards: [{ documentId, fileName, status, uploaded, supplier, amount }] }. In the answer text a document is written [doc:<id>].
+     * Returns { answer, citations: [{ documentId, label }], cards: [{ documentId, fileName, status, uploaded, supplier, amount }],
+     * actions, source: "rules" | "ai", intent, facts }. In the answer text a document is written [doc:<id>].
+     * intent and facts: what the rules understood (null for a model answer), for the suggested next questions (askSuggest.js).
      * Mock mode (?mock=1) answers from the mock document list.
      */
     async ask(question, history) {
       if (MOCK) {
         await mockLoad();
         const docs = mock.docs.map(normDoc);
-        return { answer: "(Mock mode) " + chatbot.demoAnswer(question, docs), citations: [], cards: chatbot.demoCards(question, docs) };
+        return { answer: "(Mock mode) " + chatbot.demoAnswer(question, docs), citations: [], cards: chatbot.demoCards(question, docs), actions: [], source: "mock", intent: null, facts: null };
       }
       const r = await http("POST", "ask", { body: { question: question, history: JSON.stringify(history || []) } });
       // the server sends a failed answer as { error: true, answer: <why> }; it is thrown like any other error
       if (r && r.error) { throw new Error(r.answer || "The AI could not answer."); }
-      return { answer: (r && r.answer) || "", citations: (r && r.citations) || [], cards: (r && r.cards) || [], actions: (r && r.actions) || [] };
+      return {
+        answer: (r && r.answer) || "", citations: (r && r.citations) || [], cards: (r && r.cards) || [], actions: (r && r.actions) || [],
+        source: (r && r.source) || null, intent: (r && r.intent) || null, facts: (r && r.facts) || null
+      };
     },
 
     /** Start extraction for a file that is already stored (for example one BPA delivered). */

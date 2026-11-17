@@ -186,6 +186,18 @@ function read (q, now = new Date()) {
   return { intent, status: status?.value || null, period: period?.value || null, supplier: supplier?.value || null, group: group?.value || null, op: op?.value || null, field: field?.value || 'grossAmount', leftover }
 }
 
+/**
+ * Can the rules read this supplier name back in a question? The screens suggest "List the documents from <name>"
+ * after a ranking by supplier (app/ui5/webapp/model/askSuggest.js); a name the rules would cut short ("Smith and
+ * Sons" ends at "and"), cannot read ("Acme (Asia)"), or that is no name ("No supplier detected") is not suggested.
+ */
+function canName (name) {
+  const n = String(name || '').replace(/\s+/g, ' ').trim()
+  if (!n || Object.values(tools.NONE_LABEL).includes(n)) return false
+  const r = read(` list the documents from ${n.toLowerCase()} `)
+  return r.intent === 'list' && r.supplier === n.toLowerCase().replace(/[.,]+$/, '') && !r.status && !r.period && !r.leftover.length
+}
+
 // ---- formatting -------------------------------------------------------------------------------
 const money = n => (n === null || n === undefined ? '-' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 const cell = v => String(v ?? '-').replace(/\|/g, '/').replace(/\s+/g, ' ').trim() || '-'
@@ -194,12 +206,15 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 // ---- answering --------------------------------------------------------------------------------
 /**
- * { answer, citations, understood }
+ * { answer, citations, understood, intent, facts }
  * understood: false = the rules did not answer (the answer is the help text). A caller with an AI model can pass the
  * question on to it; without one, the help text is the answer.
+ * intent and facts (understood answers only): what was asked for, for the suggested next questions on the screens.
+ * facts: { status, period (a phrase: 'this week'), supplier (as the question spells it), group, op, field, topSupplier }.
  */
 async function answer (srv, question, now = new Date()) {
-  const q = ` ${String(question).toLowerCase().replace(/\s+/g, ' ').trim()} `.replace(/[“”]/g, '"')
+  const typed = ` ${String(question).replace(/\s+/g, ' ').trim()} `.replace(/[“”]/g, '"')
+  const q = typed.toLowerCase()
   const seen = new Map()   // document id -> file name, for the links
   const { intent, status, period, supplier, group, op, field, leftover } = read(q, now)
 
@@ -219,10 +234,23 @@ async function answer (srv, question, now = new Date()) {
   const who = supplier ? ` from "${supplier}"` : ''
   const what = status ? ` with status ${status}` : ''
 
+  // the supplier as the question spells it ("TS Supply Enterprise", not "ts supply enterprise"), for the suggestions
+  const at = supplier && typed.length === q.length ? q.indexOf(supplier) : -1
+  const facts = {
+    status,
+    period: period ? period.label : null,
+    supplier: supplier ? (at >= 0 ? typed.slice(at, at + supplier.length) : supplier) : null,
+    group,
+    op: intent === 'amount' ? (op || 'sum') : null,
+    field: intent === 'amount' ? field : null,
+    topSupplier: null
+  }
   const done = async (text) => ({
     answer: text,
     citations: [...seen].filter(([id]) => text.includes(id)).map(([documentId, label]) => ({ documentId, label })),
-    understood: true
+    understood: true,
+    intent,
+    facts
   })
   const call = async (name, args) => {
     const out = await tools.run(srv, name, args)
@@ -249,7 +277,15 @@ async function answer (srv, question, now = new Date()) {
     if (!r.rows.length) return done(`I found no documents${what}${who}${when}.`)
     const rows = r.rows.slice().sort((a, b) => b.documents - a.documents).map(x => [x.group, x.documents])
     const head = { currencyCode: 'Currency', senderName: 'Supplier', status: 'Status' }[group]
-    const top = /\bmost\b/.test(q) && group === 'senderName' ? `**${cell(rows[0][0])}** has the most documents (${rows[0][1]}).\n\n` : ''
+    const noName = rows[0][0] === tools.NONE_LABEL.senderName
+    const top = /\bmost\b/.test(q) && group === 'senderName'
+      ? (noName
+          // the question is about suppliers: name the first one that was read, after saying most were not
+          ? `Most documents have **no supplier detected** (${rows[0][1]}).${rows[1] ? ` Of the suppliers that were read, **${cell(rows[1][0])}** has the most documents (${rows[1][1]}).` : ''}\n\n`
+          : `**${cell(rows[0][0])}** has the most documents (${rows[0][1]}).\n\n`)
+      : ''
+    // the first supplier the rules can name: "No supplier detected" may have the most documents
+    if (group === 'senderName') facts.topSupplier = rows.map(x => x[0]).find(canName) || null
     return done(`${top}${table([head, 'Documents'], rows)}\n\nLooked at ${plural(r.scanned, 'document', 'documents')}.`)
   }
 
@@ -274,4 +310,4 @@ async function answer (srv, question, now = new Date()) {
   return done(`**${plural(r.total, 'document', 'documents')}**${what}${who}${when}:\n\n${table(['Document', 'Supplier', 'Invoice no.', 'Gross amount', 'Status'], rows)}${more}`)
 }
 
-module.exports = { answer, HELP, _read: { statusOf, periodOf, supplierOf, groupOf, opOf, fieldOf, read } }
+module.exports = { answer, HELP, _read: { statusOf, periodOf, supplierOf, groupOf, opOf, fieldOf, read, canName } }

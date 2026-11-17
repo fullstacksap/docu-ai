@@ -5,6 +5,8 @@
  * No raw SQL. Arguments are checked before anything runs. Results are capped.
  */
 const MAX_ROWS = 25
+// What a group without a value is called (aggregateFields with groupBy). Shown to people as it is, by the rules and the model.
+const NONE_LABEL = { senderName: 'No supplier detected', currencyCode: 'No currency detected', status: '(none)' }
 const MAX_SCAN = 500   // documents looked at before filtering by field values
 
 const STATUSES = ['Uploaded', 'Needs type', 'Extracting', 'Extracted', 'Reviewed', 'Submitted', 'Duplicate', 'Failed']
@@ -330,7 +332,7 @@ const impl = {
     for (const d of docs) {
       const f = fields[d.ID] || {}
       if (filter.supplierOrCustomer && !contains(f.senderName, filter.supplierOrCustomer)) continue
-      const key = a.groupBy ? (a.groupBy === 'status' ? d.status : f[a.groupBy]) || '(none)' : 'all'
+      const key = a.groupBy ? (a.groupBy === 'status' ? d.status : f[a.groupBy]) || NONE_LABEL[a.groupBy] : 'all'
       const num = parseFloat(String(f[a.field] ?? '').replace(/,/g, ''))
       const g = (groups[key] ||= { documents: 0, values: [] })
       g.documents++
@@ -363,4 +365,4 @@ async function run (srv, name, args) {
   }
 }
 
-module.exports = { definitions, run, MAX_ROWS }
+module.exports = { definitions, run, MAX_ROWS, NONE_LABEL }
