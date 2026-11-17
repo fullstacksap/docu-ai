@@ -19,7 +19,9 @@
           <core:Icon src="sap-icon://da" size="2.5rem" class="docaiAskLogo"/>
           <!-- a different greeting each visit (Ask.controller.js _greet), with the login name or "Guest" -->
           <Title text="{ask>/greeting}" level="H2" visible="{= !!${ask>/greeting} }" class="docaiAskTitle sapUiTinyMarginTop"/>
-          <Text text="Counts, totals, status and field values from the documents you have extracted." class="docaiAskHint sapUiTinyMarginTop"/>
+          <!-- with no AI model the rules answer everything: say that the answers are exact -->
+          <Text text="{= ${ask>/hasModel} ? 'Counts, totals, status and field values from the documents you have extracted.' : 'Answers are exact, taken from your documents’ data: counts, totals, lists and status.' }"
+                class="docaiAskHint sapUiTinyMarginTop"/>
         </VBox>
 
         <ScrollContainer id="askScroll" vertical="true" horizontal="false" height="100%" class="docaiAskScroll"
@@ -28,6 +30,8 @@
             <HBox class="docaiMsg" renderType="Bare">
               <customData>
                 <core:CustomData key="role" value="{ask>role}" writeToDom="true"/>
+                <!-- "yes" for ~300 ms after it was added: only then the fade/slide-in runs (style.css .docaiMsg[data-fresh]) -->
+                <core:CustomData key="fresh" value="{= ${ask>fresh} ? 'yes' : 'no' }" writeToDom="true"/>
               </customData>
               <VBox class="docaiMsgBody" renderType="Bare">
                 <core:HTML content="{ask>html}" visible="{= ${ask>role} !== 'thinking' }"/>
@@ -44,6 +48,19 @@
                     <Button text="Open" press=".onOpenCard" class="docaiCardOpen"/>
                   </HBox>
                 </VBox>
+                <!-- who wrote the answer (source in the answer): the rules, exactly; or the AI model, which can be wrong.
+                     A rule reply that answers nothing (help text, "follow-up needs the model") gets neither. -->
+                <HBox renderType="Bare" alignItems="Center" class="docaiAnsSource" visible="{= ${ask>label} === 'rules' }">
+                  <core:Icon src="sap-icon://accept" class="docaiAnsSourceIcon"/>
+                  <Text text="Exact answer from your documents · no AI" class="docaiAnsSourceText"/>
+                </HBox>
+                <Text text="AI can make mistakes. Check the linked documents." visible="{= ${ask>label} === 'ai' }"
+                      class="docaiAnsSource docaiAnsSourceText"/>
+                <!-- what to ask next: full questions (askSuggest.js afterAnswer), asked when clicked -->
+                <HBox wrap="Wrap" renderType="Bare" items="{path: 'ask>suggestions', templateShareable: false}"
+                      visible="{= (${ask>suggestions} || []).length > 0 }" class="docaiNextChips">
+                  <Button text="{ask>text}" press=".onChip" enabled="{= !${ask>/busy} }" class="docaiChip docaiChipSm sapUiTinyMarginEnd sapUiTinyMarginTop"/>
+                </HBox>
                 <HBox alignItems="Center" renderType="Bare" class="docaiThinking" visible="{= ${ask>role} === 'thinking' }">
                   <core:HTML content="&lt;span class='docaiDots'&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;/span&gt;"/>
                   <Text text="{ask>status}" class="docaiAskHint"/>
@@ -61,15 +78,19 @@
         </ScrollContainer>
 
         <VBox class="docaiAskColumn docaiAskComposerWrap" renderType="Bare">
-          <VBox class="docaiAskComposer" renderType="Bare">
+          <!-- a flex row aligned to the bottom: one line high, the send button is centred; as the text grows, it stays
+               bottom-right (style.css .docaiAskComposer) -->
+          <HBox class="docaiAskComposer" renderType="Bare" alignItems="End">
             <TextArea id="askInput" value="{ask>/prompt}" liveChange=".onLiveChange"
                       placeholder="Ask about your documents…" rows="1" growing="true" growingMaxLines="6"
-                      width="100%" maxLength="2000" class="docaiAskInput"/>
+                      width="100%" maxLength="2000" class="docaiAskInput">
+              <layoutData><FlexItemData growFactor="1" baseSize="0" minWidth="0"/></layoutData>
+            </TextArea>
             <Button icon="sap-icon://paper-plane" tooltip="Send" type="Transparent" press=".onSend"
                     enabled="{= !${ask>/busy} &amp;&amp; !!${ask>/prompt} }" class="docaiAskSend"/>
-          </VBox>
-          <!-- right under the prompt bar -->
-          <Text text="AI can make mistakes. Check the linked documents. Enter sends, Shift+Enter adds a line." textAlign="Center" width="100%" class="docaiAskHint docaiAskNote"/>
+          </HBox>
+          <!-- right under the prompt bar. "AI can make mistakes" is under each model answer instead -->
+          <Text text="Enter sends, Shift+Enter adds a line." textAlign="Center" width="100%" class="docaiAskHint docaiAskNote"/>
           <HBox visible="{= ${ask>/messages}.length === 0 }" wrap="Wrap" items="{ask>/chips}" justifyContent="Center" class="docaiChips">
             <Button text="{ask>text}" press=".onChip" class="docaiChip sapUiTinyMarginEnd sapUiTinyMarginTop"/>
           </HBox>

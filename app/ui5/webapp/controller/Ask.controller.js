@@ -2,11 +2,11 @@ sap.ui.define([
   "sap/ui/core/mvc/Controller",
   "sap/ui/model/json/JSONModel",
   "sap/m/MessageToast",
-  "../model/chatbot",
+  "../model/askSuggest",
   "../model/api",
   "../model/markdown",
   "./AskActions"
-], function (Controller, JSONModel, MessageToast, chatbot, api, markdown, AskActions) {
+], function (Controller, JSONModel, MessageToast, askSuggest, api, markdown, AskActions) {
   "use strict";
 
   // what the "thinking" line says, in turn, while the answer is being worked out
@@ -50,6 +50,18 @@ sap.ui.define([
     return parts.join(" · ");
   }
 
+  // how long a new message keeps data-fresh="yes": the CSS fade/slide-in is 200 ms
+  const FRESH_MS = 300;
+
+  /**
+   * The line under an answer: "rules" = exact, from the documents, no AI; "ai" = the model wrote it ("AI can make
+   * mistakes"); "" = neither (the rules' help text or "follow-up needs the model": not an answer; demo mode).
+   */
+  function sourceLabel(r) {
+    if (r.source === "ai") { return "ai"; }
+    return r.source === "rules" && r.intent ? "rules" : "";
+  }
+
   return Controller.extend("doccap.ui5.controller.Ask", {
 
     onInit: function () {
@@ -58,8 +70,11 @@ sap.ui.define([
         busy: false,
         greeting: "",
         messages: [],
-        chips: chatbot.suggestions.map((t) => ({ text: t }))
+        // an AI model behind the rules (config().askModel). Until the server says so: none, so only rule questions
+        hasModel: false,
+        chips: askSuggest.forEmpty().map((t) => ({ text: t }))
       }), "ask");
+      api.config().then((c) => { this.getView().getModel("ask").setProperty("/hasModel", !!c.askModel); }, () => {});
 
       // Enter sends, Shift+Enter adds a new line
       this.byId("askInput").addEventDelegate({
@@ -198,12 +213,13 @@ sap.ui.define([
         .map((m) => ({ role: m.role, content: m.text }));
 
       const messages = model.getProperty("/messages").slice();
-      messages.push({ role: "user", text: question, html: markdown.plain(question), cards: [] });
-      messages.push({ role: "thinking", text: "", html: "", status: STATUS[0][1], cards: [] });
+      messages.push({ role: "user", text: question, html: markdown.plain(question), cards: [], fresh: true });
+      messages.push({ role: "thinking", text: "", html: "", status: STATUS[0][1], cards: [], fresh: true });
       model.setProperty("/messages", messages);
       model.setProperty("/prompt", "");
       model.setProperty("/busy", true);
       this._syncLayout();
+      this._settle();
 
       // the thinking line changes wording when the answer takes a while
       const started = Date.now();
@@ -220,14 +236,18 @@ sap.ui.define([
         const r = await api.ask(question, history);
         const cards = (r.cards || []).map((c) => ({ documentId: c.documentId, fileName: c.fileName, status: c.status || "", subtitle: cardSubtitle(c) }));
         const actions = await AskActions.decorate(r.actions);
+        const next = askSuggest.afterAnswer({
+          hasModel: model.getProperty("/hasModel"), source: r.source, intent: r.intent, facts: r.facts, question: question
+        });
         reply = {
           role: "assistant", text: r.answer,
           html: markdown.render(r.answer, r.citations) + AskActions.asHtml(actions),
-          citations: r.citations || [], cards: cards, actions: actions
+          citations: r.citations || [], cards: cards, actions: actions,
+          label: sourceLabel(r), suggestions: next.map((t) => ({ text: t })), fresh: true
         };
       } catch (err) {
         const why = (err && err.message) || "The AI could not answer.";
-        reply = { role: "error", text: why, html: markdown.plain(why), cards: [] };
+        reply = { role: "error", text: why, html: markdown.plain(why), cards: [], fresh: true };
       } finally {
         clearInterval(ticker);
       }
@@ -237,6 +257,19 @@ sap.ui.define([
       model.setProperty("/messages", done);
       model.setProperty("/busy", false);
       this._syncLayout();
+      this._settle();
+    },
+
+    /**
+     * New messages animate once. A JSON model update renders the whole list again, so the animation is tied to
+     * data-fresh and switched off shortly after; older messages never slide in a second time.
+     */
+    _settle: function () {
+      clearTimeout(this._freshTimer);
+      this._freshTimer = setTimeout(() => {
+        const model = this.getView().getModel("ask");
+        (model.getProperty("/messages") || []).forEach((m, i) => { if (m.fresh) { model.setProperty("/messages/" + i + "/fresh", false); } });
+      }, FRESH_MS);
     },
 
     // empty state: everything centred; chat state: input docked at the bottom, newest message in view

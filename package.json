@@ -25,6 +25,7 @@
     "test:validation": "node test/validation-flow.js",
     "test:submit-failure": "node test/submit-failure.js",
     "test:askrules": "node test/ask-rules.js",
+    "test:asksuggest": "node test/ask-suggest.js",
     "test:strict": "node test/strict.js",
     "test:destination": "node test/destination.js",
     "test:sapcheck": "node test/sap-check.js",

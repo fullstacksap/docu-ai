@@ -42,6 +42,8 @@ jobs:
         run: npm run test:purge
       - name: Ask AI answer renderer test
         run: npm run test:markdown
+      - name: Ask AI suggested questions (shape; the rules answer them in test:integration)
+        run: npm run test:asksuggest
       - name: Real SAP path against a fake SAP
         run: npm run test:s4
       - name: Matching rules against the purchase order (fake SAP)

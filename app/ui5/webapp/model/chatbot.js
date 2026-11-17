@@ -1,17 +1,9 @@
 /**
- * Suggestions for the Ask AI page, and the demo answers used in mock mode (?mock=1).
+ * The demo answers used in mock mode (?mock=1). The suggested questions are in askSuggest.js.
  * The real answers come from the CAP action "ask" (see api.ask and srv/lib/ask.js).
  */
 sap.ui.define([], function () {
   "use strict";
-
-  // Questions the AI tools can answer (document list, one document, totals / counts by field).
-  const SUGGESTIONS = [
-    "Which documents are still waiting to be reviewed?",
-    "List the documents that were submitted",
-    "What is the total gross amount by currency?",
-    "Which supplier has the most documents?"
-  ];
 
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 
@@ -52,7 +44,6 @@ sap.ui.define([], function () {
   }
 
   return {
-    suggestions: SUGGESTIONS,
     demoAnswer: demoAnswer,
     demoCards: demoCards
   };

@@ -12,6 +12,7 @@
   --docai-field-border: #556b81;
   --docai-border: #e5e5e5;
   --docai-hover: #eaecee;
+  --docai-scroll-thumb: rgba(85, 107, 130, 0.45);   /* the chat's scrollbar while hovered */
   --docai-selected-bg: #ebf8ff;
   --docai-text: #1d2d3e;
   --docai-label: #556b82;
@@ -45,6 +46,7 @@ html.docaiDark {
   --docai-field: #242c35;
   --docai-field-border: #8396a8;
   --docai-border: #34404c;
+  --docai-scroll-thumb: rgba(168, 179, 189, 0.45);
   --docai-hover: #29313a;
   --docai-selected-bg: #1c3550;
   --docai-text: #eaecee;
@@ -495,9 +497,22 @@ html.docaiDark {
 .docaiAskHint { color: var(--docai-label); font-size: var(--docai-font-small); }
 .docaiAskScroll { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; justify-content: center; }
 .docaiAskScroll > .sapMScrollContScroll { width: 100%; display: flex; justify-content: center; }
+/* the chat's scrollbar: thin, the thumb shows while the pointer is over the chat or focus is in it. The track keeps
+   its width, so nothing moves when it appears. Firefox and Chrome/Edge 121+: scrollbar-width / scrollbar-color.
+   Older Chrome/Edge (and Safari): the ::-webkit-scrollbar rules, which those browsers ignore once scrollbar-color is set. */
+.docaiAskScroll { scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color 0.2s; }
+.docaiAskScroll:hover, .docaiAskScroll:focus-within { scrollbar-color: var(--docai-scroll-thumb) transparent; }
+.docaiAskScroll::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+.docaiAskScroll::-webkit-scrollbar-track { background: transparent; }
+.docaiAskScroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 4px; }
+.docaiAskScroll:hover::-webkit-scrollbar-thumb, .docaiAskScroll:focus-within::-webkit-scrollbar-thumb { background: var(--docai-scroll-thumb); }
 .docaiAskMessages { padding: 0.5rem 0 1rem; margin: 0 auto; }
 /* messages (Claude-style): the user's words in a small grey bubble on the right, the answer as plain text across the column */
-.docaiMsg { margin: 0 0 1rem; line-height: 1.6; animation: docaiFadeIn 0.2s ease-out; }
+.docaiMsg { margin: 0 0 1rem; line-height: 1.6; }
+/* a new message fades and slides in once (Ask.controller.js sets data-fresh for ~300 ms; a re-render of the list
+   does not replay it). Nothing moves for people who asked their system for less motion. */
+.docaiMsg[data-fresh="yes"] { animation: docaiFadeIn 0.2s ease-out; }
+@media (prefers-reduced-motion: reduce) { .docaiMsg[data-fresh="yes"] { animation: none; } }
 .docaiMsg[data-role="user"] { justify-content: flex-end; }
 .docaiMsg[data-role="user"] .docaiMsgBody {
   background: #e5e7eb;
@@ -559,8 +574,11 @@ html.docaiDark {
 .docaiAskLayoutEmpty .docaiChips { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.9rem; }
 @media (max-width: 600px) { .docaiAskLayoutEmpty .docaiChips { grid-template-columns: 1fr; } }
 .docaiAskComposerWrap { flex: 0 0 auto; }
+/* the prompt bar (Ask AI page and Home): a flex row aligned to the bottom. The text area is exactly 2.75rem high on one
+   line, and the button with its margins too, so on one line the button is centred; as the text grows the button stays
+   at the bottom right. No absolute positioning. */
 .docaiAskComposer {
-  position: relative; width: 100%;
+  display: flex; align-items: flex-end; width: 100%; box-sizing: border-box;
   background: var(--docai-field, #fff);
   border: 1px solid var(--docai-field-border);
   border-radius: 1.5rem;
@@ -571,8 +589,25 @@ html.docaiDark {
 .docaiAskInput.sapMTextArea,
 .docaiAskInput.sapMTextArea .sapMTextAreaInner,
 .docaiAskInput.sapMTextArea .sapMTextAreaInner:focus { border: none; background: transparent; box-shadow: none; outline: none; }
-.docaiAskInput.sapMTextArea .sapMTextAreaInner { padding: 0.7rem 3.25rem 0.7rem 1.1rem; }
-.docaiAskSend.sapMBtn { position: absolute; right: 0.4rem; bottom: 0.4rem; border-radius: 50%; min-width: 2.25rem; width: 2.25rem; height: 2.25rem; }
+/* UI5 gives an input 4px margin above and below (sapMInputBaseHeightMargin) and its wrapper 1px padding; in the bar
+   they would push the button off centre */
+.docaiAskInput.sapMTextArea, .docaiAskInput.sapMInputBaseHeightMargin.sapMTextArea { min-width: 0; margin: 0; }
+.docaiAskInput.sapMTextArea .sapMInputBaseContentWrapper { padding: 0; }
+/* the same padding and line height on the text area and on the mirror UI5 measures it with (growing). The mirror keeps
+   content-box sizing: UI5's max-height for growingMaxLines (set inline on it) is meant without the padding. */
+.docaiAskInput.sapMTextArea .sapMTextAreaInner,
+.docaiAskInput.sapMTextArea .sapMTextAreaMirror { padding: 0.6875rem 0.5rem 0.6875rem 1.1rem; line-height: 1.375rem; }
+.docaiAskInput.sapMTextArea .sapMTextAreaInner { min-height: 2.75rem; box-sizing: border-box; }
+.docaiAskSend.sapMBtn { flex: 0 0 auto; margin: 0.25rem 0.25rem 0.25rem 0; padding: 0; border-radius: 50%; min-width: 2.25rem; width: 2.25rem; height: 2.25rem; }
+.docaiAskSend.sapMBtn .sapMBtnInner { width: 2.25rem; height: 2.25rem; min-width: 2.25rem; border-radius: 50%; }
+/* Home: the same bar in the card, a little less round */
+.docaiAskComposerSm { border-radius: 1.375rem; }
+
+/* under an answer: who wrote it, and what to ask next */
+.docaiAnsSource { display: flex; margin-top: 0.4rem; }
+.docaiAnsSource .docaiAnsSourceIcon { color: var(--docai-positive); font-size: 0.75rem; margin-right: 0.3rem; }
+.docaiAnsSourceText.sapMText, .docaiAnsSource.sapMText { font-size: 0.75rem; color: var(--docai-label); }
+.docaiNextChips { margin-top: 0.25rem; }
 .docaiAskNote.sapMText { display: block; text-align: center; margin-top: 0.5rem; }
 /* UI5 draws its own focus frame on the text area; the rounded box around it already shows focus */
 .docaiAskInput, .docaiAskInput *, .docaiAskInput::before, .docaiAskInput::after,
@@ -714,6 +749,12 @@ html.docaiDark {
   line-height: 1.35;
   font-size: var(--docai-font);
 }
+
+/* under an answer: smaller pills with a border, so they read as "ask this next" and not as part of the answer */
+.docaiChipSm.sapMBtn .sapMBtnInner { min-height: 1.875rem; padding: 0.3rem 0.75rem; border-radius: 1rem; background: transparent; border-color: var(--docai-border); }
+.docaiChipSm.sapMBtn:hover .sapMBtnInner { background: var(--docai-hover); }
+.docaiChipSm.sapMBtn .sapMBtnContent { font-size: var(--docai-font-small); color: var(--docai-link); }
+.docaiChipSm.sapMBtnDisabled { opacity: 0.6; }
 
 /* Ask AI page: white cards with a soft border on the grey page, two per row */
 .docaiAskLayoutEmpty .docaiChips { margin-top: 1rem; gap: 0.5rem; }

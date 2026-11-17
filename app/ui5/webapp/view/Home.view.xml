@@ -100,27 +100,34 @@
             </VBox>
 
             <!-- AI prompt: answers right here (with document cards); "Continue in Ask AI" carries the chat over.
-                 The suggestions are built from the documents themselves (Home.controller.js _chips). -->
+                 The suggestions come from the documents and what this deployment can answer (model/askSuggest.js forHome). -->
             <VBox renderType="Bare" class="docaiAskCard">
               <HBox renderType="Bare" alignItems="Center" class="sapUiTinyMarginBottom">
                 <core:Icon src="sap-icon://ai" class="docaiBriefIcon sapUiTinyMarginEnd"/>
                 <Title text="Ask AI" level="H5"/>
               </HBox>
               <Text text="Ask about your documents in plain words." class="docaiAskHint"/>
-              <HBox renderType="Bare" alignItems="Center" class="sapUiSmallMarginTop">
-                <Input
+              <!-- the same prompt bar as the Ask AI page: grows to 4 lines, send centred on one line, bottom-right after.
+                   Enter asks, Shift+Enter adds a line (Home.controller.js onInit). -->
+              <HBox renderType="Bare" alignItems="End" class="docaiAskComposer docaiAskComposerSm sapUiSmallMarginTop">
+                <TextArea
+                  id="homeAskInput"
                   width="100%"
-                  placeholder="e.g. Which invoices need attention?"
+                  rows="1"
+                  growing="true"
+                  growingMaxLines="4"
+                  maxLength="2000"
+                  placeholder="e.g. Which documents are still waiting to be reviewed?"
                   value="{home>/prompt}"
-                  submit=".onAsk"
+                  valueLiveUpdate="true"
                   enabled="{= !${home>/ask/busy} }"
-                  class="docaiAiPrompt">
+                  class="docaiAskInput">
                   <layoutData>
-                    <FlexItemData growFactor="1" baseSize="0"/>
+                    <FlexItemData growFactor="1" baseSize="0" minWidth="0"/>
                   </layoutData>
-                </Input>
-                <Button icon="sap-icon://paper-plane" tooltip="Ask" type="Emphasized" press=".onAsk"
-                        enabled="{= !${home>/ask/busy} }" class="sapUiTinyMarginBegin"/>
+                </TextArea>
+                <Button icon="sap-icon://paper-plane" tooltip="Ask" type="Transparent" press=".onAsk"
+                        enabled="{= !${home>/ask/busy} }" class="docaiAskSend"/>
               </HBox>
 
               <!-- suggestions until something is asked -->
@@ -137,6 +144,13 @@
                   <Text text="Looking through your documents…" class="docaiAskHint"/>
                 </HBox>
                 <FormattedText htmlText="{home>/ask/html}" visible="{= !${home>/ask/busy} &amp;&amp; !!${home>/ask/html} }" class="docaiMd docaiHomeA"/>
+                <!-- who wrote it: same line as on the Ask AI page -->
+                <HBox renderType="Bare" alignItems="Center" class="docaiAnsSource" visible="{= !${home>/ask/busy} &amp;&amp; ${home>/ask/label} === 'rules' }">
+                  <core:Icon src="sap-icon://accept" class="docaiAnsSourceIcon"/>
+                  <Text text="Exact answer from your documents · no AI" class="docaiAnsSourceText"/>
+                </HBox>
+                <Text text="AI can make mistakes. Check the linked documents." visible="{= !${home>/ask/busy} &amp;&amp; ${home>/ask/label} === 'ai' }"
+                      class="docaiAnsSource docaiAnsSourceText"/>
                 <List
                   items="{path: 'home>/ask/cards', templateShareable: false}"
                   visible="{= !${home>/ask/busy} &amp;&amp; ${home>/ask/cards}.length > 0 }"
