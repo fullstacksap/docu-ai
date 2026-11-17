@@ -150,7 +150,10 @@ cf deploy mta_archives/doc-extractor_0.1.0.mtar -e company.mtaext -f
   supplier) from the real documents, and nothing leaves the system (`srv/lib/ask-rules.js`). With a model, those
   questions are still answered by the rules, also in a chat; the model gets only what the rules decline, with the chat
   history. Without a model, a question the rules decline in a chat gets a line asking for the full question. If the
-  model cannot be reached, Ask AI says so and keeps answering by rules. The document type is then
+  model cannot be reached, Ask AI says so and keeps answering by rules. Each answer says which one wrote it ("Exact
+  answer from your documents · no AI", or "AI can make mistakes"), and while no model is configured the suggested
+  questions on the Ask AI page and on Home are only ones the rules answer (`config().askModel`,
+  `app/ui5/webapp/model/askSuggest.js`). The document type is then
   decided by rules alone; an unsure document waits in "Needs type" for a person.
   **In strict mode the only AI model used is our own on SAP AI Core** (`AICORE_AUTH_URL`, `AICORE_CLIENT_ID`,
   `AICORE_CLIENT_SECRET`, `AICORE_API_URL`, `AICORE_DEPLOYMENT_ID`, optional `AICORE_RESOURCE_GROUP` and `LLM_MODEL`).
