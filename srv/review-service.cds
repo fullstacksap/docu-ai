@@ -63,13 +63,28 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   //   check.result     Valid | Invalid | NotChecked
   //   aiCheck.status   null (on, never ran) | Running | Explained | Proposed | Applied | Dismissed | Failed |
   //                    Outdated (the fields changed after it) | Off (switched off, or no model of our own; see note)
+  //   aiCheck.source   ai (the AI model) | rules (the rules-based check, no model: shown also when the AI is Off) | null
+  //   aiCheck.fingerprint   the field values the result is about; applyAgentProposal takes exactly this
+  //   aiCheck.steps    the SAP lookups it made, one sentence each, written by the program (never the model's text)
+  //   aiCheck.decision who applied or dismissed the proposal, when, and what was applied
+  //   submitNote       what Submit will do, from this deployment's submit mode (park | post); null when it cannot submit
   type DocumentCheck  { result : String; checkedAt : Timestamp; problems : many ValidationIssue; }
   type AiExplanation  { issueCode : String; text : String; }
-  type AiSuggestion   { summary : String; wouldPass : Boolean; }
-  type AiCheck        { status : String; note : String; checkedAt : Timestamp; explanations : many AiExplanation; suggestion : AiSuggestion; }
+  // kind setSupplier (field null; label "SAP supplier" / "SAP customer") | setField; from / to: the value before and after
+  type AiChange       { kind : String; field : String; label : String; lineNo : Integer; ![from] : String; to : String; toName : String; }
+  type AiProblem      { code : String; severity : String; message : String; }
+  // remaining: what the SAP check would still say with the change applied (the dry run)
+  type AiSuggestion   { summary : String; wouldPass : Boolean; reason : String; changes : many AiChange; remaining : many AiProblem; }
+  type AiStep         { step : Integer; text : String; ok : Boolean; ms : Integer; }
+  type AiDecision     { action : String; byName : String; at : Timestamp; changes : many AiChange; }
+  type AiCheck        {
+    status : String; note : String; checkedAt : Timestamp; source : String; fingerprint : String;
+    explanations : many AiExplanation; suggestion : AiSuggestion; steps : many AiStep; decision : AiDecision;
+    canApply : Boolean; canDismiss : Boolean; canCheckAgain : Boolean;
+  }
   type DocumentStatus {
     documentId : UUID; fileName : String; docType : String; status : String; stage : String; target : String;
-    check : DocumentCheck; aiCheck : AiCheck; readyToSubmit : Boolean; sapReference : String;
+    check : DocumentCheck; aiCheck : AiCheck; readyToSubmit : Boolean; sapReference : String; submitNote : String;
   }
 
   // how: picked (on the review screen) | alias (picked before for this name) | exact | same-name | ambiguous | none | unavailable

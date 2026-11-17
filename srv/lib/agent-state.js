@@ -8,11 +8,15 @@
  *                                          and its proposal is not shown.
  *   availability(env)                      is the AI check switched on here, and if not, why
  *   documentStatus(doc, fields, env)       the DocumentStatus shape of getDocumentStatus / checkDocument
+ *   stepText(entry, kind)                  one lookup of the trace as a sentence, for the "AI check" panel
+ *   submitNote(doc, { env, target })       what Submit will do, from the deployment's submit mode (park | post)
  *
  * Pure: no database, no network. The handler (srv/handlers/agent.js) reads the rows and hands them in.
  */
 const crypto = require('crypto')
 const llm = require('./llm-client')
+const s4config = require('./s4-config')
+const strict = require('./strict')
 
 const POSTABLE = ['invoice', 'purchaseOrder', 'paymentAdvice']
 const ACTIVE = ['Extracted', 'Reviewed']
@@ -42,33 +46,133 @@ function availability (env = process.env) {
 }
 
 const parse = text => { if (!text) return null; try { return JSON.parse(text) } catch { return null } }
+const clip = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n)
+const partyKind = docType => (docType === 'purchaseOrder' || docType === 'paymentAdvice' ? 'customer' : 'supplier')
 
+// ---- the lookups as readable steps ---------------------------------------------------------------
+// One sentence per lookup, written here from the tool, its arguments and the one-line summary the tool wrote
+// (agent-tools.js traceEntry). Never from the model's text. A step of the rules-based check brings its own text.
+const arg = v => (v == null || v === '' ? '?' : clip(v, 100))
+const DOES = {
+  searchParties: (a, k) => `Searched the SAP ${k}s for "${arg(a.text)}"`,
+  findParties: (a, k) => `Looked for the SAP ${k} matched to "${arg(a.name)}"`,
+  getParty: (a, k) => `Read SAP ${k} ${arg(a.number)}`,
+  getPurchaseOrder: a => `Read purchase order ${arg(a.number)}`,
+  findOpenPurchaseOrders: a => `Listed the open purchase orders of supplier ${arg(a.supplier)}`,
+  findInvoice: a => `Looked in SAP for invoice ${arg(a.reference)} of supplier ${arg(a.supplier)}`,
+  findSalesOrder: a => `Looked in SAP for the sales order ${arg(a.reference)} of customer ${arg(a.customer)}`,
+  customerMaterials: a => `Read the materials customer ${arg(a.customer)} ordered before`,
+  preparePayment: a => a.customer ? `Matched the payment to the open SAP items of customer ${arg(a.customer)}` : 'Matched the payment to the open SAP items'
+}
+/** One trace entry as a sentence: "Read SAP supplier 100010: Domestic MY Supplier 1, not blocked". */
+function stepText (entry, kind = 'supplier') {
+  if (entry.text) return clip(entry.text, 300)
+  const does = DOES[entry.tool] ? DOES[entry.tool](entry.args || {}, kind) : `Asked for "${arg(entry.tool)}"`
+  const said = clip(entry.summary, 200)
+  if (entry.ok === false) return `${does}: failed${said ? ': ' + said : ''}`
+  return said ? `${does}: ${said}` : does
+}
+
+// ---- a proposal, as the panel shows it -------------------------------------------------------------
+function labelOf (fields, name, lineNo) {
+  const f = (fields || []).find(x => (Number(x.lineNo) || 0) === lineNo && x.name === name)
+  const label = (f && f.label) || name
+  return lineNo ? `${label} (line ${lineNo})` : label
+}
+/** The changes of a proposal: what, its label, the value before and after. A supplier change has no field. */
+function changesOf (changes, fields, kind) {
+  return (changes || []).map(c => {
+    const lineNo = Number(c.lineNo) || 0
+    return c.kind === 'setSupplier'
+      ? { kind: 'setSupplier', field: null, label: `SAP ${kind}`, lineNo: 0, from: c.from ?? null, to: c.supplier ?? c.to ?? null, toName: c.toName ?? null }
+      : { kind: 'setField', field: c.field || null, label: labelOf(fields, c.field, lineNo), lineNo, from: c.from ?? null, to: c.to ?? null, toName: null }
+  })
+}
+function suggestionOf (proposal, fields, kind) {
+  const after = proposal.after || {}
+  // results stored before the dry run kept its messages have the codes only
+  const remaining = Array.isArray(after.remaining)
+    ? after.remaining.map(r => ({ code: r.code || null, severity: r.severity || null, message: r.message || null }))
+    : (after.remainingCodes || []).map(code => ({ code, severity: null, message: null }))
+  return {
+    summary: String(proposal.summary || ''),
+    wouldPass: after.valid === true,
+    reason: proposal.reason ? String(proposal.reason) : null,
+    changes: changesOf(proposal.changes, fields, kind),
+    remaining
+  }
+}
+/** Who applied or dismissed it, and what was applied. The name only: the user id stays in agentResult and History. */
+const decisionOf = (d, fields, kind) => d && d.action
+  ? { action: d.action, byName: d.byName || null, at: d.at || null, changes: changesOf(d.changes, fields, kind) }
+  : null
+
+const NONE = {
+  status: null, note: null, checkedAt: null, source: null, fingerprint: null, explanations: [], suggestion: null,
+  steps: [], decision: null, canApply: false, canDismiss: false, canCheckAgain: false
+}
+// "Check again" (checkDocument): offered when a person asking again can change something
+const AGAIN = ['Failed', 'Outdated', 'Dismissed']
+
+/**
+ * The aiCheck part of DocumentStatus. source: 'ai' (the model) or 'rules' (the rules-based check of the next build
+ * step: it needs no model, so its result is shown also when the AI is off). Every field is always there.
+ */
 function aiCheckOf (doc, fields, env) {
   const off = availability(env)
-  const none = { status: null, note: null, checkedAt: null, explanations: [], suggestion: null }
-  if (!off.on) return { ...none, status: 'Off', note: off.note }
-  const pausedNote = llm.paused() ? 'The AI model is not available right now. The AI check runs again when it is.' : null
-  if (!doc.agentStatus) return { ...none, note: pausedNote }
-  if (doc.agentStatus === 'Running') return { ...none, status: 'Running', note: pausedNote }
-
   const result = parse(doc.agentResult) || {}
-  const explanations = (result.explanations || []).map(e => ({ issueCode: e.issueCode || null, text: String(e.text || '') }))
-  const base = { status: doc.agentStatus, note: pausedNote, checkedAt: doc.agentAt || null, explanations, suggestion: null }
-  if (doc.agentStatus === 'Failed') return { ...base, note: result.error || 'The AI check did not finish.' }
+  const source = result.source === 'rules' ? 'rules' : 'ai'
+  if (!off.on && !(doc.agentStatus && source === 'rules')) return { ...NONE, status: 'Off', note: off.note }
+
+  const kind = partyKind(doc.docType)
+  const pausedNote = off.on && llm.paused() ? 'The AI model is not available right now. The AI check runs again when it is.' : null
+  const note = off.on ? pausedNote : off.note
+  // the document can still be changed and checked: postable, extracted, not sent
+  const open = POSTABLE.includes(doc.docType || 'invoice') && ACTIVE.includes(doc.status) && !doc.submittedRef
+  if (!doc.agentStatus) return { ...NONE, note }
+  if (doc.agentStatus === 'Running') return { ...NONE, status: 'Running', source, note }
+
+  const base = {
+    ...NONE,
+    status: doc.agentStatus,
+    note,
+    checkedAt: doc.agentAt || null,
+    source,
+    fingerprint: result.fingerprint || null,
+    explanations: (result.explanations || []).map(e => ({ issueCode: e.issueCode || null, text: String(e.text || '') })),
+    steps: (result.trace || []).map((e, i) => ({ step: Number(e.step) || i + 1, text: stepText(e, kind), ok: e.ok !== false, ms: e.ms ?? null })),
+    decision: decisionOf(result.decision, fields, kind)
+  }
+  const again = status => ({ canCheckAgain: off.on && open && AGAIN.includes(status) })
+  if (doc.agentStatus === 'Failed') return { ...base, note: result.error || 'The AI check did not finish.', ...again('Failed') }
 
   // about other values than the document has now: kept for the record, its proposal not shown
   if (result.fingerprint && result.fingerprint !== fingerprint(fields, { sapSupplier: doc.sapSupplier })) {
-    return { ...base, status: 'Outdated', note: 'The fields changed after this AI check. It runs again with the next SAP check.' }
+    return { ...base, status: 'Outdated', note: 'The fields changed after this AI check. It runs again with the next SAP check.', ...again('Outdated') }
   }
   if (doc.agentStatus === 'Proposed' && result.proposal) {
-    return { ...base, suggestion: { summary: String(result.proposal.summary || ''), wouldPass: result.proposal.after?.valid === true } }
+    return { ...base, suggestion: suggestionOf(result.proposal, fields, kind), canApply: open, canDismiss: open }
   }
-  return base
+  return { ...base, ...again(doc.agentStatus) }
+}
+
+// ---- what Submit will do ---------------------------------------------------------------------------
+// Read from the deployment's settings (S4_<TARGET>_SUBMIT_MODE / S4_SUBMIT_MODE, srv/lib/s4-config.js), never fixed text.
+function submitNote (doc, { env = process.env, target } = {}) {
+  const docType = doc.docType || 'invoice'
+  if (!POSTABLE.includes(docType) || doc.submittedRef || doc.status === 'Submitted') return null
+  if (s4config.mode(env) === 'mock') {
+    return strict.on(env) ? 'Submit is not possible here: no SAP system is connected.' : 'Submit sends this to the demo SAP: no SAP system is connected.'
+  }
+  if (docType === 'purchaseOrder') return 'Submit will create a sales order in SAP.'
+  if (docType === 'paymentAdvice') return 'Submit will post the incoming payment in SAP.'
+  const mode = s4config.settings(target || doc.validationTarget || 'Grow', env).mode
+  return `Submit will ${mode === 'post' ? 'post' : 'park'} this invoice in SAP.`
 }
 
 /**
  * The DocumentStatus shape. Every field is always there: null or an empty list rather than a missing field.
- * doc: a row of ReviewService.Documents (with stage and flaggedCount); fields: its ExtractedFields rows.
+ * doc: a row of ReviewService.Documents (with stage and flaggedCount); fields: its ExtractedFields rows (with label).
  */
 function documentStatus (doc, fields, { env = process.env, target } = {}) {
   const issues = parse(doc.validationIssues) || []
@@ -89,8 +193,9 @@ function documentStatus (doc, fields, { env = process.env, target } = {}) {
     aiCheck: aiCheckOf(doc, fields, env),
     // what Submit would say now: a postable document, checked and valid, nothing flagged, not sent yet
     readyToSubmit: postable && ACTIVE.includes(doc.status) && doc.validationStatus === 'Valid' && !doc.submittedRef && !(doc.flaggedCount > 0),
-    sapReference: doc.submittedRef || null
+    sapReference: doc.submittedRef || null,
+    submitNote: submitNote(doc, { env, target })
   }
 }
 
-module.exports = { fingerprint, availability, documentStatus }
+module.exports = { fingerprint, availability, documentStatus, stepText, changesOf, submitNote }

@@ -29,7 +29,7 @@ module.exports = (srv, ctx) => {
   const documentStatusOf = async ID => {
     const doc = await db.run(SELECT.one.from(Documents).columns(...COLUMNS).where({ ID }))
     if (!doc) return null
-    const fields = await db.run(SELECT.from(Fields).columns('lineNo', 'name', 'value').where({ document_ID: ID }))
+    const fields = await db.run(SELECT.from(Fields).columns('lineNo', 'name', 'label', 'value').where({ document_ID: ID }))
     return documentStatus(doc, fields, { target: pickTarget() })
   }
 
