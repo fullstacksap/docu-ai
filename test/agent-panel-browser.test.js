@@ -103,7 +103,13 @@ let browser, page
 const errors = []
 const panel = () => page.locator('[id$="--aiPanel"]')
 const panelText = async () => (await panel().innerText()).replace(/\s+/g, ' ')
-const shot = async name => { if (SHOT_DIR) await page.screenshot({ path: path.join(SHOT_DIR, `ai-panel-${name}.png`), fullPage: false }) }
+// the panel itself, and the whole screen around it
+const shot = async name => {
+  if (!SHOT_DIR) return
+  await panel().scrollIntoViewIfNeeded()
+  await panel().screenshot({ path: path.join(SHOT_DIR, `ai-panel-${name}.png`) })
+  await page.screenshot({ path: path.join(SHOT_DIR, `screen-${name}.png`) })
+}
 async function open (ID) {
   await page.goto(`${test.url}/ui5/webapp/index.html#/review/${ID}`)
   await panel().waitFor({ state: 'visible' })
@@ -195,7 +201,8 @@ describe('the AI check panel on the review screen', () => {
     assert.equal(await button('Apply suggestion').count(), 0)
     // the re-check shows on the screen: the supplier is set and the SAP check passed
     await page.waitForFunction(() => /Passed validation/.test(document.body.innerText))
-    assert.equal((await page.locator('[id$="--supplierInput-inner"]').inputValue()).includes('100010'), true)
+    // the supplier box is read again from the server after Apply (a moment later)
+    await page.waitForFunction(() => (document.querySelector('[id$="--supplierInput-inner"]')?.value || '').includes('100010'))
     assert.equal(sap.state.posts.length, posts, 'the panel posted to SAP')
     await shot('applied')
   })
