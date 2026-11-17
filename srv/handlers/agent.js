@@ -21,14 +21,14 @@
  * The shape is built in srv/lib/agent-state.js.
  */
 const cds = require('@sap/cds')
-const { documentStatus, fingerprint, availability } = require('../lib/agent-state')
+const { documentStatus, fingerprint, availability, proposalOf: storedProposal } = require('../lib/agent-state')
 const agent = require('../lib/agent')
 const { pickTarget, idOf, isPostable, partyKind, whoIs } = require('./shared')
 
 const OPEN = ['Extracted', 'Reviewed']   // a document that can still be changed and checked
 const parse = text => { if (!text) return null; try { return JSON.parse(text) } catch { return null } }
-// what the History calls it: the AI's suggestion, or one of the rules-based check (no model)
-const nameOf = result => (result.source === 'rules' ? 'exact-check suggestion' : 'AI suggestion')
+// what the History calls it: the AI's suggestion, or one of the exact check (no model, srv/lib/agent-rules.js)
+const nameOf = found => (found.byAi ? 'AI suggestion' : 'exact-check suggestion')
 
 const COLUMNS = ['ID', 'fileName', 'docType', 'status', 'stage', 'flaggedCount', 'validationStatus', 'validationTarget', 'validationIssues',
   'validatedAt', 'submittedRef', 'sapSupplier', 'agentStatus', 'agentResult', 'agentAt']
@@ -65,8 +65,10 @@ module.exports = (srv, ctx) => {
     if (!doc) return void req.error(404, 'Document not found')
     if (doc.status === 'Submitted' || doc.submittedRef) return void req.error(409, `Already submitted, a suggestion cannot be ${verb} any more.`)
     const result = parse(doc.agentResult) || {}
-    if (doc.agentStatus !== 'Proposed' || !result.proposal?.changes?.length) return void req.error(409, `There is no suggestion to ${verb === 'applied' ? 'apply' : 'dismiss'}.`)
-    return { doc, result }
+    // the exact check's proposal, or else the one the AI added (agent-state.js proposalOf)
+    const found = storedProposal(result)
+    if (doc.agentStatus !== 'Proposed' || !found?.proposal?.changes?.length) return void req.error(409, `There is no suggestion to ${verb === 'applied' ? 'apply' : 'dismiss'}.`)
+    return { doc, result, proposal: found.proposal, byAi: found.byAi }
   }
   const decisionBy = (user, action, changes = []) => {
     const who = whoIs(user)
@@ -79,9 +81,9 @@ module.exports = (srv, ctx) => {
     if (!fp) return req.error(400, 'Send the fingerprint of the values the suggestion was shown for.')
     const found = await proposalOf(req, ID, 'applied')
     if (!found) return
-    const { doc, result } = found
+    const { doc, result, proposal } = found
     if (!isPostable(doc.docType) || !OPEN.includes(doc.status)) return req.error(409, `A suggestion cannot be applied in status ${doc.status}.`)
-    if (result.source !== 'rules' && !availability().on) return req.error(409, 'The AI check is switched off on this system, so its suggestion cannot be applied.')
+    if (found.byAi && !availability().on) return req.error(409, 'The AI check is switched off on this system, so its suggestion cannot be applied.')
 
     // only for exactly the values it was made and verified for, and the ones the person saw
     const fields = await db.run(SELECT.from(Fields).where({ document_ID: ID }))
@@ -92,7 +94,7 @@ module.exports = (srv, ctx) => {
     // everything is checked before anything is written: SAP is asked again about a supplier (blocked since?)
     const kind = partyKind(doc.docType)
     const plan = []
-    for (const c of result.proposal.changes) {
+    for (const c of proposal.changes) {
       if (c.kind === 'setSupplier') {
         const ok = await ctx.checkParty(kind, c.supplier, c.toName)
         if (ok.code) return req.error(ok.code, ok.message)
@@ -127,14 +129,14 @@ module.exports = (srv, ctx) => {
         applied.push({ kind: 'setField', field: c.field, lineNo, from: f.value ?? null, to: c.to })
       }
     }
-    await ctx.logHistory(ID, `Applied the ${nameOf(result)}: ${lines.join('; ')}`, req.user)
+    await ctx.logHistory(ID, `Applied the ${nameOf(found)}: ${lines.join('; ')}`, req.user)
 
     // the result now belongs to the values it produced: a later edit makes it Outdated
     const after = await db.run(SELECT.from(Fields).columns('lineNo', 'name', 'value').where({ document_ID: ID }))
     await db.run(UPDATE(Docs, ID).with({
       agentResult: JSON.stringify({ ...result, fingerprint: fingerprint(after, { sapSupplier }), decision: decisionBy(req.user, 'Applied', applied) })
     }))
-    ctx.log.info(`document ${ID}: ${nameOf(result)} applied by ${req.user.id}`)
+    ctx.log.info(`document ${ID}: ${nameOf(found)} applied by ${req.user.id}`)
 
     // the SAP check again; Submit stays the person's own next step
     try { await ctx.runValidation(ID, pickTarget()) } catch (e) { ctx.log.warn(`document ${ID}: validation after applying a suggestion failed: ${e.message}`) }
@@ -145,14 +147,14 @@ module.exports = (srv, ctx) => {
     const ID = idOf(req)
     const found = await proposalOf(req, ID, 'dismissed')
     if (!found) return
-    const { result } = found
+    const { result, proposal } = found
     const done = await db.run(UPDATE(Docs).where({ ID, agentStatus: 'Proposed' }).with({
       agentStatus: 'Dismissed',
       agentResult: JSON.stringify({ ...result, decision: decisionBy(req.user, 'Dismissed') }),
       agentAt: new Date().toISOString()
     }))
     if (!done) return req.error(409, 'This suggestion was just applied or dismissed.')
-    await ctx.logHistory(ID, `Dismissed the ${nameOf(result)}: ${result.proposal.summary || ''}`.trim(), req.user)
+    await ctx.logHistory(ID, `Dismissed the ${nameOf(found)}: ${proposal.summary || ''}`.trim(), req.user)
     return documentStatusOf(ID)
   })
 

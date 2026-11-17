@@ -112,14 +112,30 @@ const decisionOf = (d, fields, kind) => d && d.action
 
 const NONE = {
   status: null, note: null, checkedAt: null, source: null, fingerprint: null, explanations: [], suggestion: null,
-  steps: [], decision: null, canApply: false, canDismiss: false, canCheckAgain: false
+  steps: [], decision: null, canApply: false, canDismiss: false, canCheckAgain: false, ai: null
 }
 // "Check again" (checkDocument): offered when a person asking again can change something
 const AGAIN = ['Failed', 'Outdated', 'Dismissed']
 
+const explanationsOf = list => (list || []).map(e => ({ issueCode: e.issueCode || null, text: String(e.text || '') }))
+const stepsOf = (trace, kind) => (trace || []).map((e, i) => ({ step: Number(e.step) || i + 1, text: stepText(e, kind), ok: e.ok !== false, ms: e.ms ?? null }))
+
 /**
- * The aiCheck part of DocumentStatus. source: 'ai' (the model) or 'rules' (the rules-based check of the next build
- * step: it needs no model, so its result is shown also when the AI is off). Every field is always there.
+ * Which proposal of a stored result a person may apply: the exact check's (agentResult.proposal), or else the model's
+ * part (agentResult.ai.proposal). { proposal, byAi } or null. A result of the model alone keeps its proposal at the top.
+ */
+function proposalOf (result) {
+  if (!result) return null
+  if (result.proposal) return { proposal: result.proposal, byAi: result.source !== 'rules' }
+  if (result.source === 'rules' && result.ai?.proposal) return { proposal: result.ai.proposal, byAi: true }
+  return null
+}
+
+/**
+ * The aiCheck part of DocumentStatus. source: 'ai' (the model alone) or 'rules' (the exact check, agent-rules.js: it
+ * needs no model, so its result is shown also when the AI is off). What the model added to an exact check is the
+ * separate part `ai` ({ status, note, checkedAt, explanations, suggestion, steps }), null while the AI is off.
+ * Every field is always there.
  */
 function aiCheckOf (doc, fields, env) {
   const off = availability(env)
@@ -135,6 +151,11 @@ function aiCheckOf (doc, fields, env) {
   if (!doc.agentStatus) return { ...NONE, note }
   if (doc.agentStatus === 'Running') return { ...NONE, status: 'Running', source, note }
 
+  // what the model added to the exact check: shown only while the AI check is on
+  const part = source === 'rules' && result.ai && off.on ? result.ai : null
+  const ai = part
+    ? { status: part.status || null, note: part.status === 'Failed' ? (part.error || 'The AI check did not finish.') : pausedNote, checkedAt: part.at || doc.agentAt || null, explanations: explanationsOf(part.explanations), suggestion: null, steps: stepsOf(part.trace, kind) }
+    : null
   const base = {
     ...NONE,
     status: doc.agentStatus,
@@ -142,20 +163,29 @@ function aiCheckOf (doc, fields, env) {
     checkedAt: doc.agentAt || null,
     source,
     fingerprint: result.fingerprint || null,
-    explanations: (result.explanations || []).map(e => ({ issueCode: e.issueCode || null, text: String(e.text || '') })),
-    steps: (result.trace || []).map((e, i) => ({ step: Number(e.step) || i + 1, text: stepText(e, kind), ok: e.ok !== false, ms: e.ms ?? null })),
-    decision: decisionOf(result.decision, fields, kind)
+    explanations: explanationsOf(result.explanations),
+    steps: stepsOf(result.trace, kind),
+    decision: decisionOf(result.decision, fields, kind),
+    ai
   }
-  const again = status => ({ canCheckAgain: off.on && open && AGAIN.includes(status) })
-  if (doc.agentStatus === 'Failed') return { ...base, note: result.error || 'The AI check did not finish.', ...again('Failed') }
+  // Check again: when a person asking can change something. The exact check runs without a model, so its result can
+  // be checked again also while the AI is off; the model's part only while it is on
+  const again = status => ({ canCheckAgain: open && ((AGAIN.includes(status) && (off.on || source === 'rules')) || part?.status === 'Failed') })
+  if (doc.agentStatus === 'Failed') return { ...base, note: result.error || (source === 'rules' ? 'The exact check did not finish.' : 'The AI check did not finish.'), ...again('Failed') }
 
   // about other values than the document has now: kept for the record, its proposal not shown
   if (result.fingerprint && result.fingerprint !== fingerprint(fields, { sapSupplier: doc.sapSupplier })) {
-    return { ...base, status: 'Outdated', note: 'The fields changed after this AI check. It runs again with the next SAP check.', ...again('Outdated') }
+    const what = source === 'rules' ? 'check' : 'AI check'
+    return { ...base, status: 'Outdated', note: `The fields changed after this ${what}. It runs again with the next SAP check.`, ai: ai && { ...ai, suggestion: null }, ...again('Outdated') }
   }
-  if (doc.agentStatus === 'Proposed' && result.proposal) {
-    return { ...base, suggestion: suggestionOf(result.proposal, fields, kind), canApply: open, canDismiss: open }
+  const p = doc.agentStatus === 'Proposed' ? proposalOf(result) : null
+  if (p && !p.byAi) return { ...base, suggestion: suggestionOf(p.proposal, fields, kind), canApply: open, canDismiss: open }
+  if (p && p.byAi && source === 'rules') {
+    // the model's proposal on top of an exact check: in its own part, and only while the AI check is on
+    if (!ai) return { ...base, status: 'Explained', ...again('Explained') }
+    return { ...base, ai: { ...ai, suggestion: suggestionOf(p.proposal, fields, kind) }, canApply: open, canDismiss: open }
   }
+  if (p) return { ...base, suggestion: suggestionOf(p.proposal, fields, kind), canApply: open, canDismiss: open }
   return { ...base, ...again(doc.agentStatus) }
 }
 
@@ -201,4 +231,4 @@ function documentStatus (doc, fields, { env = process.env, target } = {}) {
   }
 }
 
-module.exports = { fingerprint, availability, documentStatus, stepText, changesOf, submitNote }
+module.exports = { fingerprint, availability, documentStatus, stepText, changesOf, submitNote, proposalOf }

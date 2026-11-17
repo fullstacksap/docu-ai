@@ -72,7 +72,10 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   //   check.result     Valid | Invalid | NotChecked
   //   aiCheck.status   null (on, never ran) | Running | Explained | Proposed | Applied | Dismissed | Failed |
   //                    Outdated (the fields changed after it) | Off (switched off, or no model of our own; see note)
-  //   aiCheck.source   ai (the AI model) | rules (the rules-based check, no model: shown also when the AI is Off) | null
+  //   aiCheck.source   ai (the AI model alone) | rules (the exact check, no model: shown also when the AI is Off) | null
+  //   aiCheck.ai       on an exact check (source rules): what the AI model added, as its own part with its own status,
+  //                    explanations, suggestion (when the exact check had none) and lookups. null when the model added
+  //                    nothing, and while the AI check is Off (then its suggestion cannot be applied either)
   //   aiCheck.fingerprint   the field values the result is about; applyAgentProposal takes exactly this
   //   aiCheck.steps    the SAP lookups it made, one sentence each, written by the program (never the model's text)
   //   aiCheck.decision who applied or dismissed the proposal, when, and what was applied
@@ -86,10 +89,12 @@ service ReviewService @(path: '/odata/v4/review', requires: ['user', 'admin']) {
   type AiSuggestion   { summary : String; wouldPass : Boolean; reason : String; changes : many AiChange; remaining : many AiProblem; }
   type AiStep         { step : Integer; text : String; ok : Boolean; ms : Integer; }
   type AiDecision     { action : String; byName : String; at : Timestamp; changes : many AiChange; }
+  // status: Explained | Proposed | Failed (note: why)
+  type AiPart         { status : String; note : String; checkedAt : Timestamp; explanations : many AiExplanation; suggestion : AiSuggestion; steps : many AiStep; }
   type AiCheck        {
     status : String; note : String; checkedAt : Timestamp; source : String; fingerprint : String;
     explanations : many AiExplanation; suggestion : AiSuggestion; steps : many AiStep; decision : AiDecision;
-    canApply : Boolean; canDismiss : Boolean; canCheckAgain : Boolean;
+    canApply : Boolean; canDismiss : Boolean; canCheckAgain : Boolean; ai : AiPart;
   }
   type DocumentStatus {
     documentId : UUID; fileName : String; docType : String; status : String; stage : String; target : String;
