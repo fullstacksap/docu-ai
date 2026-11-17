@@ -53,3 +53,13 @@ if (why.length) {
   process.exit(1)
 }
 console.log(`PASS  gen/srv does not ask for ${DK} or devDependencies` + (fs.existsSync(path.join(BUNDLE, 'node_modules')) ? ', and it is not installed' : ''))
+
+// npm run check:agent-lookups runs as a Cloud Foundry task inside the deployed app (cf run-task doc-extractor-srv ...):
+// the script and its npm script must be in the bundle
+const TASK = 'srv/scripts/check-agent-lookups.js'
+const taskScript = (json('package.json').scripts || {})['check:agent-lookups']
+if (!fs.existsSync(path.join(BUNDLE, TASK)) || taskScript !== `node ${TASK}`) {
+  console.error(`FAIL  gen/srv must contain ${TASK} and the npm script check:agent-lookups ("node ${TASK}"), for cf run-task`)
+  process.exit(1)
+}
+console.log('PASS  gen/srv contains the check:agent-lookups task script')

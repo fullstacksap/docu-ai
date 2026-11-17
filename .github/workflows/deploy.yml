@@ -52,6 +52,8 @@ jobs:
         run: npm run test:agenttools
       - name: The exact check, the agent's rules without an AI model (pure, scripted lookups, fake SAP)
         run: npm run test:agentrules
+      - name: The read-only lookup check for the real SAP system (check:agent-lookups), against the fake SAP
+        run: npm run test:agentlookups
       - name: Lost extraction recovery and bound settings test
         run: npm run test:recovery
       - name: Failed submit test (the mock SAP rejects on purpose)
