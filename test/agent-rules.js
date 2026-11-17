@@ -22,6 +22,11 @@ process.exitCode = 1   // until the last line
 for (const k of Object.keys(process.env)) if (/^(S4_|MATCH_|AGENT_RULES_)/.test(k)) delete process.env[k]
 
 ;(async () => {
+  // ---- nothing in the exact check can post ---------------------------------------------------------
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../srv/lib/agent-rules.js'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+  check('agent-rules.js does not load the submit code (s4.js, s4-sales, s4-payment)', !/require\(['"]\.\/(s4|s4-sales|s4-payment)['"]\)/.test(src))
+  check('...and makes no POST', !/\.submit\s*\(|\.post\s*\(|method:\s*['"]POST/i.test(src))
+
   const rules = require('../srv/lib/agent-rules')
   const match = require('../srv/lib/match-rules')
 
