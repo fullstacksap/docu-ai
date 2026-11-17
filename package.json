@@ -47,19 +47,20 @@
     "check:bundle": "node test/bundle-check.js",
     "test:prodmodel": "node test/prod-model.js",
     "test:approuter": "node test/approuter-browser.js",
-    "test:agentpanel": "node --test test/agent-panel-browser.test.js"
+    "test:agentpanel": "node --test test/agent-panel-browser.test.js",
+    "test:agentrules": "node test/agent-rules.js"
   },
   "dependencies": {
     "@cap-js/postgres": "^3",
+    "@sap-cloud-sdk/connectivity": "^4",
+    "@sap-cloud-sdk/http-client": "^4",
+    "@sap-cloud-sdk/resilience": "^4",
     "@sap/cds": "^10.1.1",
     "@sap/cds-fiori": "^2.3.0",
     "@sap/xssec": "^4",
     "express": "^4.21.0",
     "pdfjs-dist": "4.10.38",
-    "undici": "^7.0.0",
-    "@sap-cloud-sdk/connectivity": "^4",
-    "@sap-cloud-sdk/http-client": "^4",
-    "@sap-cloud-sdk/resilience": "^4"
+    "undici": "^7.0.0"
   },
   "devDependencies": {
     "@cap-js/cds-test": "^1.0.2",
@@ -93,12 +94,16 @@
           "kind": "mocked",
           "users": {
             "ana": {
-                    "password": "ana",
-                    "roles": ["user"]
-                  },
+              "password": "ana",
+              "roles": [
+                "user"
+              ]
+            },
             "ben": {
-                    "password": "ben",
-                    "roles": ["user"]
+              "password": "ben",
+              "roles": [
+                "user"
+              ]
             },
             "ceo": {
               "password": "ceo",
