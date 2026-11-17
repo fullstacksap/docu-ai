@@ -55,7 +55,7 @@ const run = (argv, env) => new Promise(resolve => execFile(process.execPath, [SC
     const o = r.out
     check('exit 0, all lookups answered', r.code === 0 && /All lookups answered\./.test(o), o + r.err)
     check('searchParties: numbers, names and the exact check\'s scores, best first', /0\.95 {2}100010 {2}Domestic MY Supplier 1\n {3}0\.89 {2}100011 {2}Domestic MY Supplier 2/.test(o), o)
-    check('...what the exact check would do with them', /would suggest nothing: the best is not clearly ahead/.test(o), o)
+    check('...what the exact check would do with them', /would suggest nothing \(the best is not clearly ahead/.test(o), o)
     check('getPurchaseOrder: found, its supplier number and name, its item numbers', /found: supplier 100010 {2}Domestic MY Supplier 1; 1 item that can still be invoiced: 10/.test(o), o)
     check('findOpenPurchaseOrders for the PO\'s supplier: numbers and item counts', /for supplier 100010/.test(o) && /4500000188 {2}1 open item/.test(o) && /4500000174 {2}1 open item/.test(o), o)
     check('...and whether the PO is among them', /4500000174 is among them\./.test(o))
@@ -67,7 +67,7 @@ const run = (argv, env) => new Promise(resolve => execFile(process.execPath, [SC
     check('GET requests only', sap.state.requests.length > 0 && sap.state.requests.every(q => q.method === 'GET'), sap.state.requests.map(q => q.method).join())
 
     r = await run(['--supplier=100010'], ENV)
-    check('a supplier number: its open POs without a --po', r.code === 0 && /findOpenPurchaseOrders for supplier 100010/.test(r.out), r.out)
+    check('a supplier number: found as a number, its open POs without a --po', r.code === 0 && /number {2}100010 {2}Domestic MY Supplier 1/.test(r.out) && /findOpenPurchaseOrders for supplier 100010/.test(r.out) && !/would suggest/.test(r.out), r.out)
 
     // ---- SAP failing: exit 1, the status only ----------------------------------------------------------
     sap.state.failNextGets = 100

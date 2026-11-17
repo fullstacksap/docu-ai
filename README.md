@@ -102,6 +102,31 @@ exists. All SAP field names are in `srv/lib/s4-map.js` (`NAMES`). Parking needs 
 status `A`, use `S4_SUBMIT_MODE=post` or ask your SAP team.
 `npm run test:s4` tests all of this against a fake SAP (`test/fake-s4.js`); only a real tenant can prove SAP accepts the data.
 
+### Checking the agent's lookups against the real system (read-only)
+
+The exact check and the AI check look up supplier candidates (`searchParties`) and a supplier's open purchase orders
+(`findOpenPurchaseOrders`). Both are tested against the fake SAP only, so check them once against Grow with a supplier
+and a PO you choose. The check sends GET requests only and prints SAP numbers, names, counts and similarity scores:
+no URL, destination detail, user, amount, quantity or SAP error text (an error shows its HTTP status only).
+
+Run it as a Cloud Foundry task of the deployed app, so it uses the bound destination and settings and no secret
+touches your machine:
+
+```bash
+cf run-task doc-extractor-srv --name check-agent-lookups \
+  --command "npm run check:agent-lookups -- --supplier 'Domestic MY Supplier 1' --po 4500000174"
+cf logs doc-extractor-srv --recent        # the output, source TASK/check-agent-lookups
+```
+
+`--supplier` takes a name (scored the way the exact check scores it, with what it would suggest) or a SAP supplier
+number; `--po` (optional) is read and its supplier's open POs are listed, with whether the PO is among them;
+`--target RISE` checks RISE instead. Exit code 0: every lookup answered; 1: a lookup failed; 2: wrong arguments or no
+system configured.
+
+Locally (optional): bind the destination service with `cds bind` (or set `S4_GROW_*` in `.env`), then
+`npm run check:agent-lookups -- --supplier '...' --po ...`. `npm run test:agentlookups` tests the script against the
+fake SAP.
+
 ## Not done yet
 
 - Automatic retry of DOX failures (a failed extraction waits for the Extract button)
@@ -167,6 +192,16 @@ cf deploy mta_archives/doc-extractor_0.1.0.mtar -e company.mtaext -f
   (`S4_<TARGET>_SUBMIT_MODE=post`) and a warning when they are parked. Settings, all optional:
   `MATCH_PRICE_TOLERANCE_PCT`, `MATCH_PRICE_TOLERANCE_ABS`, `MATCH_QTY_TOLERANCE_PCT` (default 0: exact), and
   `MATCH_PO_REQUIRED=true` to refuse invoices without a purchase order number (default: a warning).
+- **The exact check** (`srv/lib/agent-rules.js`, `docs/agent-plan.md` D43 to D59) runs without any AI model, also with
+  `AGENT_ENABLED=false`: a price, quantity or unit difference is explained with both values, the difference and this
+  system's tolerance; a duplicate with SAP's invoice; a misspelt supplier is compared with SAP's candidates (case,
+  punctuation and legal suffixes such as Sdn Bhd ignored) and suggested only when it is clearly ahead
+  (`AGENT_RULES_MIN_SCORE`, default 0.85, and `AGENT_RULES_MIN_LEAD`, default 0.10, ahead of the next; never a blocked
+  one); an invoice without a known PO gets one only when exactly one open PO of the supplier is in the invoice's
+  currency, has its net amount within the price tolerance and items that fit. Otherwise the candidates are listed. Its
+  suggestion is checked against SAP by the same program as the AI's, and the panel shows it as "Exact check · no AI".
+  When a model is configured, it is asked only about what the exact check could not resolve; what it adds appears
+  under the exact check as its own "AI check" part, which disappears (and cannot be applied) while the AI check is off.
 - The AI check of a document (`docs/agent-plan.md`) only ever uses our own model on SAP AI Core. `AGENT_ENABLED=false`
   switches it off for a system; the SAP check still runs. After the model could not be reached, Ask AI and the AI check
   leave it alone for `LLM_PAUSE_MS` (default 5 minutes). `getDocumentStatus` and `checkDocument` on a document give its
@@ -180,7 +215,7 @@ cf deploy mta_archives/doc-extractor_0.1.0.mtar -e company.mtaext -f
   It explains the problem and may propose a change that it has checked against SAP; it never changes the document and
   never posts. A check lost in a restart is run again (up to 3 attempts). Limits: `AGENT_RUN_MS` (90 s),
   `AGENT_MAX_ROUNDS` (6), `AGENT_MAX_TOOL_CALLS` (12), `AGENT_LOST_MS` (10 min), `AGENT_MAX_ATTEMPTS` (3),
-  `AGENT_LIMIT_PER_DAY` (500 per app instance).
+  `AGENT_LIMIT_PER_DAY` (500 runs with the model per app instance; the exact check is not counted).
 
 
 ### Deploying from GitHub

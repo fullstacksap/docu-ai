@@ -49,7 +49,8 @@
     "test:approuter": "node test/approuter-browser.js",
     "test:agentpanel": "node --test test/agent-panel-browser.test.js",
     "test:agentrules": "node test/agent-rules.js",
-    "test:agentlookups": "node test/check-agent-lookups.js"
+    "test:agentlookups": "node test/check-agent-lookups.js",
+    "check:agent-lookups": "node srv/scripts/check-agent-lookups.js"
   },
   "dependencies": {
     "@cap-js/postgres": "^3",
