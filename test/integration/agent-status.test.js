@@ -76,9 +76,10 @@ async function storeResult (ID, status, result, { fingerprint } = {}) {
 const resetModel = () => { llm._setScript(null); llm._resetPause?.(); for (const k of ['LLM_MOCK', 'LLM_API_KEY', 'LLM_BASE_URL', 'AGENT_ENABLED']) process.env[k] = '' }
 const scriptedModel = () => { process.env.LLM_MOCK = 'true'; llm._setScript(() => ({ content: 'not used in 5a' })) }
 
-const TOP = ['aiCheck', 'check', 'docType', 'documentId', 'fileName', 'readyToSubmit', 'sapReference', 'stage', 'status', 'target']
+const TOP = ['aiCheck', 'check', 'docType', 'documentId', 'fileName', 'readyToSubmit', 'sapReference', 'stage', 'status', 'submitNote', 'target']
 const CHECK = ['checkedAt', 'problems', 'result']
-const AI = ['checkedAt', 'explanations', 'note', 'status', 'suggestion']
+// step 6 (the AI check panel): source, the fingerprint Apply is checked against, readable steps, the decision, the buttons
+const AI = ['canApply', 'canCheckAgain', 'canDismiss', 'checkedAt', 'decision', 'explanations', 'fingerprint', 'note', 'source', 'status', 'steps', 'suggestion']
 const assertShape = s => {
   assert.deepEqual(Object.keys(strip(s)).sort(), TOP, JSON.stringify(s))
   assert.deepEqual(Object.keys(strip(s.check)).sort(), CHECK)
@@ -197,7 +198,9 @@ describe('getDocumentStatus', () => {
     assert.equal(s.aiCheck.status, 'Proposed')
     assert.ok(s.aiCheck.checkedAt)
     assert.deepEqual(s.aiCheck.explanations.map(strip), [{ issueCode: 'vendor', text: 'The name on the invoice is spelt differently in SAP.' }])
-    assert.deepEqual(strip(s.aiCheck.suggestion), { summary: 'Use SAP supplier 100010 (Domestic MY Supplier 1).', wouldPass: true })
+    const { summary, wouldPass } = s.aiCheck.suggestion
+    assert.deepEqual({ summary, wouldPass }, { summary: 'Use SAP supplier 100010 (Domestic MY Supplier 1).', wouldPass: true })
+    assert.deepEqual(Object.keys(strip(s.aiCheck.suggestion)).sort(), ['changes', 'reason', 'remaining', 'summary', 'wouldPass'])
   })
 
   it('the model is paused (not reachable a moment ago): the stored result stands, with a note', async () => {
