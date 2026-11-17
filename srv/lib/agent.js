@@ -93,7 +93,7 @@ const inputKeyOf = (fp, issues, target) => crypto.createHash('sha256')
  * @param {string} ID
  * @param {{ result: object, target: string, auto?: boolean, force?: boolean }} o
  *   auto   started by a SAP check (Validate, after extraction): skipped with AGENT_AUTO=false
- *   force  a person asked (checkDocument): a Failed result with the same input is run again
+ *   force  a person asked (checkDocument): a Failed or Dismissed result with the same input is run again
  * @returns {Promise<{ started: boolean, why?: string }>}
  */
 async function start (ID, { result, target, auto = false, force = false } = {}) {
@@ -107,8 +107,9 @@ async function start (ID, { result, target, auto = false, force = false } = {}) 
 
     const issues = (result.issues || []).filter(i => AGENT_CODES.has(i.code))
     if (!issues.length) {
-      // nothing for the agent: an older AI result is about problems that are gone
-      if (doc.agentStatus) await cds.run(UPDATE(Docs).where({ ID, agentStatus: doc.agentStatus }).with({ agentStatus: null, agentResult: null, agentAt: null }))
+      // nothing for the agent: an older AI result is about problems that are gone. An applied suggestion stays:
+      // it is what made them go, and the panel says who applied it (build step 6).
+      if (doc.agentStatus && doc.agentStatus !== 'Applied') await cds.run(UPDATE(Docs).where({ ID, agentStatus: doc.agentStatus }).with({ agentStatus: null, agentResult: null, agentAt: null }))
       return { started: false, why: 'no problem for the agent' }
     }
     if (llm.paused()) return { started: false, why: 'paused' }
@@ -117,7 +118,8 @@ async function start (ID, { result, target, auto = false, force = false } = {}) 
     const fp = fingerprint(fields, { sapSupplier: doc.sapSupplier })
     const inputKey = inputKeyOf(fp, issues, target)
     const before = parse(doc.agentResult)
-    if (before?.inputKey === inputKey && !(force && doc.agentStatus === 'Failed')) return { started: false, why: 'same input' }
+    // a person asking again (checkDocument, "Check again") after a failed or dismissed result: run it again
+    if (before?.inputKey === inputKey && !(force && ['Failed', 'Dismissed'].includes(doc.agentStatus))) return { started: false, why: 'same input' }
     if (!takeBudget()) { log.warn(`document ${ID}: no AI check, the daily limit (AGENT_LIMIT_PER_DAY) is used up`); return { started: false, why: 'daily limit' } }
 
     const claimed = await cds.run(UPDATE(Docs).where`ID = ${ID} and (agentStatus is null or agentStatus <> 'Running')`.with({
@@ -382,10 +384,13 @@ async function verify (proposal, { doc, docType, fields, check, evidence, option
     : k.lineNo ? `Line ${k.lineNo}: change ${k.field} from ${k.from ?? '(empty)'} to ${k.to}.`
       : `Change the ${k.field === 'purchaseOrderNumber' ? 'purchase order number' : k.field} from ${k.from ?? '(empty)'} to ${k.to}.`).join(' ')
   return {
-    proposal: { changes: kept, reason: proposal.reason, summary, after: { valid: after.valid, remainingCodes: [...left] }, fixes: fixed },
+    proposal: { changes: kept, reason: proposal.reason, summary, after: { valid: after.valid, remainingCodes: [...left], remaining: remainingOf(after) }, fixes: fixed },
     dropped
   }
 }
+
+// what the SAP check would still say after the change, in its own words, for the panel ("1 problem remains: ...")
+const remainingOf = r => (r.issues || []).slice(0, 10).map(i => ({ code: i.code, severity: i.severity || null, message: clip(i.message, 300) }))
 
 // ---- restarts --------------------------------------------------------------------------------------
 /**
